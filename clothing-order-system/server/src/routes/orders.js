@@ -22,6 +22,7 @@ import {
 import { generateOrderBarcodeValue, operationalItemBarcode, operationalPartBarcode } from "../utils/barcode.js";
 import { buildSingleLabelPdf, buildBatchLabelPdf } from "../utils/labelPdf.js";
 import { hydrateOrder, hydrateOrders } from "../utils/orderHydrate.js";
+import { autoPlanOrder } from "../utils/workerPlan.js";
 import {
   createItemsForOrder,
   replaceItemsForOrder,
@@ -512,6 +513,7 @@ router.post(
       });
 
       await refreshStatisticSnapshot();
+      await autoPlanOrder(created.id);
       const full = await prisma.order.findUnique({ where: { id: created.id } });
       res.status(201).json(await hydrateOrder(full));
     } catch (e) {
@@ -619,6 +621,7 @@ router.put(
       });
 
       await refreshStatisticSnapshot();
+      await autoPlanOrder(updated.id);
       const full = await prisma.order.findUnique({ where: { id: updated.id } });
       res.json(await hydrateOrder(full));
     } catch (e) {

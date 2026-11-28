@@ -11,8 +11,11 @@ import {
   isGarmentCompleteStage,
   isPartReadyForAssembly,
   isTopLevelItem,
+  routeForCheckpoints,
   stageMatchesStep
 } from "./productionModel.js";
+import { planSteps, publicSteps } from "./workerPlan.js";
+import { pileOrder } from "./workerPile.js";
 import { itemOffSiteStages, offSiteTripSummary } from "./offSite.js";
 
 function daysUntil(date) {
@@ -58,6 +61,9 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
         })
       : []
   ]);
+
+  const allStaff = await prisma.staff.findMany({ where: { tenantId: DEFAULT_TENANT_ID } });
+  const staffById = new Map(allStaff.map((st) => [st.id, st]));
 
   const cpByItem = new Map();
   for (const cp of checkpoints) {
@@ -177,6 +183,33 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
         };
       });
 
+    // The garment's worker plan (top-level rows only; parts are inside it).
+    let plan = null;
+    if (isTopLevelItem(item)) {
+      const famParts = (partsByParent.get(item.id) || []).filter((p) => !p.assembledAt);
+      const famIds = new Set([item.id, ...famParts.map((p) => p.id)]);
+      const fam = {
+        garment: item,
+        parts: famParts,
+        order,
+        info: new Map(),
+        assignments: openAssignments.filter((a) => famIds.has(a.orderItemId)),
+        staffById
+      };
+      for (const row of [item, ...famParts]) {
+        const si = row === item ? seqInfo : await seqFor(row.clothingType, row.clothingCode, row.skipStages);
+        const rc = cpByItem.get(row.id) || [];
+        fam.info.set(row.id, {
+          item: row,
+          route: routeForCheckpoints(si.stageSequence, rc),
+          off: itemOffSiteStages(row, si.offSiteStages),
+          cps: rc
+        });
+      }
+      plan = publicSteps(planSteps(fam));
+    }
+    const holderStaff = open && open.stage !== "OFF_SITE" ? staffById.get(open.checkedInByStaffId) : null;
+
     rows.push({
       itemId: item.id,
       barcodeValue: item.barcodeValue,
@@ -238,9 +271,30 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
               : null
           }
         : null,
-      path
+      path,
+      plan,
+      holder: holderStaff ? { _id: holderStaff.id, name: holderStaff.name } : null,
+      // At a worker: being worked on, or waiting in their pile (position set below).
+      started: holderStaff ? Boolean(open.startedAt) : null,
+      pilePosition: null,
+      _pile: holderStaff && !open.startedAt ? { staffId: holderStaff.id, checkedInAt: open.checkedInAt, order } : null
     });
   }
+
+  // Each worker's pile, most urgent first (same order the next one starts in).
+  const piles = new Map();
+  for (const row of rows) {
+    if (!row._pile) continue;
+    if (!piles.has(row._pile.staffId)) piles.set(row._pile.staffId, []);
+    piles.get(row._pile.staffId).push(row);
+  }
+  for (const list of piles.values()) {
+    list.sort((a, b) => pileOrder(a._pile, b._pile));
+    list.forEach((row, i) => {
+      row.pilePosition = i + 1;
+    });
+  }
+  for (const row of rows) delete row._pile;
 
   if (includeRecommendations) {
     const waitingForRecommend = rows.filter((r) => r.boardStatus === "waiting" && !r.inProgress);

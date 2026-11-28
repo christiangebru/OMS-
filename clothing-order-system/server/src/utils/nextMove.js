@@ -1,6 +1,7 @@
 import { prisma } from "../db/prisma.js";
 import { nextExpectedStage } from "./stageSequence.js";
-import { rankStaffForAssignment } from "./assignmentScore.js";
+import { autoPlan, plannedWorker } from "./workerPlan.js";
+import { workerPile } from "./workerPile.js";
 import {
   OFF_SITE_STAGE,
   currentOffSiteWindow,
@@ -12,8 +13,7 @@ import {
   assemblyStage,
   expandSkipStages,
   isGarmentCompleteStage,
-  isPartReadyForAssembly,
-  stageMatchesStep
+  isPartReadyForAssembly
 } from "./productionModel.js";
 import { CANONICAL_WORKSTATION_STAGES, canonicalStage } from "../constants/production.js";
 
@@ -75,6 +75,21 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
     }
   }
 
+  // A part's own route ends before assembly: from there the whole garment
+  // moves, so a finished part goes back to the manager to wait for the others.
+  let partDone = false;
+  const assembleAtForPart = item.itemKind === "part" ? assemblyStage(stageSequence) : null;
+  if (
+    assembleAtForPart &&
+    toStage &&
+    toStage !== OFF_SITE_STAGE &&
+    stageSequence.indexOf(toStage) >= stageSequence.indexOf(assembleAtForPart)
+  ) {
+    toStage = null;
+    partDone = true;
+    if (kind !== "transfer" && kind !== "back") kind = "none";
+  }
+
   // A garment made as separate parts: until they are ready, the parts move, not it.
   let parts = null;
   if (item.itemKind !== "part" && (kind === "start" || kind === "receive")) {
@@ -107,28 +122,60 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
         )?.stages || [])
       : [];
 
-  // Who should take it next: the worker already assigned, else the top suggestion.
+  // Who takes it next: the worker planned for that step. A step with no one
+  // planned yet is planned now (automatically), so the scanner never asks.
   let worker = null;
-  let suggested = false;
-  if (needsWorker && ["start", "transfer", "back", "receive"].includes(kind)) {
-    const asg = await prisma.staffAssignment.findFirst({
-      where: { orderItemId: item.id, completedAt: null },
-      include: { staff: true },
-      orderBy: { assignedAt: "desc" }
-    });
-    if (asg?.staff && stageMatchesStep(asg.stage, toStage, stageSequence)) {
-      worker = brief(asg.staff);
-    } else {
+  const suggested = false;
+  if (needsWorker && ["start", "transfer", "back"].includes(kind)) {
+    let planned = await plannedWorker(item.id, toStage, stageSequence);
+    if (!planned) {
       try {
-        const top = (await rankStaffForAssignment(item.id, toStage)).rankings[0];
-        if (top?.staff) {
-          worker = { _id: top.staff._id, name: top.staff.name, status: top.staff.status };
-          suggested = true;
-        }
+        await autoPlan([item.id]);
+        planned = await plannedWorker(item.id, toStage, stageSequence);
       } catch {
-        worker = null;
+        planned = null;
       }
     }
+    worker = brief(planned);
+    if (worker) {
+      // Busy with another garment? Then this one goes on their pile.
+      const held = await workerPile(worker._id);
+      worker.busy = held.working.some((c) => c.orderItemId !== item.id);
+      worker.pile = held.pile.filter((c) => c.orderItemId !== item.id).length;
+    }
+  }
+
+  // At a worker but not started: it waits in their pile.
+  let holder = null;
+  if (open && open.checkedInByStaffId && open.stage !== OFF_SITE_STAGE) {
+    const st = await prisma.staff.findUnique({ where: { id: open.checkedInByStaffId } });
+    const held = await workerPile(open.checkedInByStaffId);
+    const pos = held.pile.findIndex((c) => c.id === open.id);
+    holder = {
+      _id: open.checkedInByStaffId,
+      name: st?.name || "",
+      started: Boolean(open.startedAt),
+      pilePosition: pos >= 0 ? pos + 1 : null,
+      workingOn: open.startedAt ? null : held.working[0]?.orderItem?.clothingType || null
+    };
+  }
+
+  // First scan: it only arrives at the manager. Nothing about the next step.
+  if (kind === "receive") {
+    return {
+      kind,
+      received,
+      fromStage: null,
+      toStage: null,
+      toOffSite: false,
+      offSiteFor: [],
+      needsWorker: false,
+      worker: null,
+      suggested: false,
+      holder: null,
+      partDone: false,
+      parts
+    };
   }
 
   return {
@@ -141,6 +188,8 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
     needsWorker,
     worker,
     suggested,
+    holder,
+    partDone,
     parts
   };
 }

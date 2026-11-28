@@ -12,7 +12,10 @@ describe("buildStageStates", () => {
     const stages = buildStageStates([], SKIP_EMBROIDERY_SEQUENCE);
     const embroidery = stages.find((s) => s.stage === "EMBROIDERY");
     expect(embroidery.status).toBe("skipped");
-    expect(stages.find((s) => s.stage === "RECEIVED").status).toBe("skipped");
+    expect(stages.find((s) => s.stage === "RECEIVED").status).toBe("waiting");
+    const now = new Date();
+    const received = buildStageStates([{ stage: "RECEIVED", checkedInAt: now, checkedOutAt: now }], SKIP_EMBROIDERY_SEQUENCE);
+    expect(received.find((s) => s.stage === "RECEIVED").status).toBe("completed");
     expect(stages.find((s) => s.stage === "SEWING_CUTTING").status).toBe("next");
   });
 

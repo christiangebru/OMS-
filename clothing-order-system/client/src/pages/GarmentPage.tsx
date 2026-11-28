@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiJson, ApiError, apiBaseUrl, authToken } from "@/lib/api";
 import type { ScanDetails } from "@/lib/types";
-import { daysLabel, formatDate, formatMoney, stageLabel, boardStatusLabel, handoverLabel, shortOrderId } from "@/lib/format";
+import { daysLabel, formatDate, formatMoney, stageLabel, boardStatusLabel, shortOrderId } from "@/lib/format";
 import { PageHeader, ErrorState, Skeleton, Badge } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { BarcodeImage } from "@/components/BarcodeImage";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
-import { AssignmentChain } from "@/components/AssignmentChain";
+import { WorkerPlan } from "@/components/WorkerPlan";
 import { StageStrip } from "@/components/StageStrip";
 import { SpecSheet } from "@/components/SpecSheet";
 import { ReferenceGallery } from "@/components/ReferenceGallery";
@@ -75,8 +75,9 @@ export function GarmentPage() {
     );
   }
 
-  const assignment = details.production?.assignment;
-  const worker = assignment?.staff;
+  const plan = details.production?.plan || [];
+  const nowStep = plan.find((s) => s.state === "now");
+  const nextStep = plan.find((s) => s.state === "next");
   const next = details.production?.nextAction;
   const board = details.production?.boardStatus || "waiting";
   const barcode = details.item.labelBarcode || details.item.barcodeValue || "";
@@ -106,9 +107,9 @@ export function GarmentPage() {
                   to: `/orders/${encodeURIComponent(details.order.orderId)}/edit`
                 },
                 {
-                  label: "Set assignment path",
+                  label: "Change workers",
                   hidden: !manager,
-                  to: "/distribution"
+                  to: `/distribution?q=${encodeURIComponent(barcode)}`
                 }
               ]}
             />
@@ -175,18 +176,13 @@ export function GarmentPage() {
           </div>
           <div>
             <p className="ui-label">Worker</p>
-            <p className="mt-1 text-lg font-semibold text-ink">{worker?.name || "Unassigned"}</p>
-            <p className="text-xs text-ink-muted">
-              Next {details.production?.nextWorker?.name || "—"}
+            <p className="mt-1 text-lg font-semibold text-ink">
+              {nowStep?.offSite ? "Off-site" : nowStep?.staff?.name || "With the manager"}
             </p>
             <p className="text-xs text-ink-muted">
-              {assignment?.receivedAt
-                ? "Assigned — not the same as busy"
-                : assignment?.distributedAt
-                  ? "Handed over — not received"
-                  : assignment
-                    ? "Assigned — queued, not busy"
-                    : "Waiting for assignment"}
+              {nextStep
+                ? `Next: ${stageLabel(nextStep.stage)} · ${nextStep.offSite ? "off-site" : nextStep.staff?.name || "no worker yet"}`
+                : "No more in-shop steps"}
             </p>
           </div>
           <div>
@@ -225,35 +221,10 @@ export function GarmentPage() {
           {details.order.priority && details.order.priority !== "NORMAL" && (
             <Badge tone={details.order.priority === "VIP" ? "accent" : "warn"}>{details.order.priority}</Badge>
           )}
-          {assignment?.stage && (
-            <span className="text-xs capitalize text-ink-muted">
-              {stageLabel(assignment.stage)}
-              {handoverLabel(
-                assignment.receivedAt ? "received" : assignment.distributedAt ? "handed_over" : "assigned"
-              )
-                ? ` · ${handoverLabel(
-                    assignment.receivedAt ? "received" : assignment.distributedAt ? "handed_over" : "assigned"
-                  )}`
-                : ""}
-            </span>
-          )}
         </div>
       </section>
 
       <section className="space-y-3">
-        {next?.code === "assign" && manager && (
-          <p className="rounded-control bg-canvas px-3 py-2 text-sm text-ink-muted">
-            Assignment is planned on Distribution. Physical movement uses the scanner.
-            <Link to="/distribution" className="ml-1 font-semibold text-accent">
-              Open distribution
-            </Link>
-          </p>
-        )}
-        {next?.code === "assign" && !manager && (
-          <p className="rounded-control bg-canvas px-3 py-2 text-sm text-ink-muted">
-            Waiting for assignment at {stageLabel(next.stage)}. Ask a manager to assign a worker.
-          </p>
-        )}
         <div className="flex flex-col gap-2 sm:flex-row">
           <Link to={scanTo} className="block w-full sm:w-auto">
             <Button size="lg" className="min-h-12 w-full">
@@ -277,8 +248,18 @@ export function GarmentPage() {
         </div>
       </section>
 
-      {manager && details.item._id && (
-        <AssignmentChain orderItemId={details.item._id} scan={details} onSaved={load} />
+      {plan.length > 0 && (
+        <section className="ui-card p-4 sm:p-5">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink">Workers</h2>
+            {manager && (
+              <Link to={`/distribution?q=${encodeURIComponent(barcode)}`} className="text-xs font-semibold text-accent underline">
+                Change workers
+              </Link>
+            )}
+          </div>
+          <WorkerPlan steps={plan} />
+        </section>
       )}
 
       <div className="flex gap-2">

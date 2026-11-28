@@ -95,7 +95,7 @@ export function nextStepOf(g: BoardGroup) {
 
 /** Worker currently holding it (at a station) or planned for its next step. */
 export function workerOf(g: BoardGroup) {
-  const names = [...new Set(g.rows.map((r) => r.assignment?.staff?.name).filter(Boolean))];
+  const names = [...new Set(g.rows.map((r) => r.holder?.name || r.assignment?.staff?.name).filter(Boolean))];
   return names.join(", ");
 }
 

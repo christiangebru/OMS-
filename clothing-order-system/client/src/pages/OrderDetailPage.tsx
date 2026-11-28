@@ -226,7 +226,7 @@ export function OrderDetailPage() {
                             {boardStatusLabel(it.boardStatus)}
                           </Badge>
                         )}
-                        <p className="mt-1 text-xs text-ink-muted">{it.workerName || "Unassigned"}</p>
+                        <p className="mt-1 text-xs text-ink-muted">{it.workerName || "No worker yet"}</p>
                         <p className="text-xs capitalize text-ink-muted">{locationLabel}</p>
                       </div>
                     </div>

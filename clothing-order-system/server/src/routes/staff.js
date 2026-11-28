@@ -158,7 +158,7 @@ router.get("/:id/workload", param("id").custom(isRecordId), async (req, res) => 
   });
 
   const durations = checkpoints
-    .map((c) => new Date(c.checkedOutAt) - new Date(c.checkedInAt))
+    .map((c) => new Date(c.checkedOutAt) - new Date(c.startedAt || c.checkedInAt))
     .filter((d) => d > 0);
   const avgStageDurationMs = durations.length
     ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
