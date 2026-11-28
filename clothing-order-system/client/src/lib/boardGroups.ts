@@ -1,11 +1,13 @@
 import type { QueueItem, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
+import { partName } from "@/lib/labels";
 
 /**
  * Floor / Distribution share one picture: WHERE each garment physically is.
  *
  *   new       not received yet (still at the office/showroom)
- *   storage   with the manager, waiting to be given to the next station
+ *   storage   with the manager, just received — nothing done yet
+ *   ready     with the manager, scanned out of a step — waiting for the next
  *   <STAGE>   at a station (checked in)
  *   OFF_SITE  with an outside person
  *
@@ -30,11 +32,12 @@ const NOT_SHOWN = new Set(["waiting_parts", "ready_for_assembly"]);
 
 export const STATIONS = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"];
 /** Floor columns, left to right. */
-export const PLACES = ["new", "storage", ...STATIONS, "OFF_SITE"];
+export const PLACES = ["new", "storage", "ready", ...STATIONS, "OFF_SITE"];
 
 export function placeLabel(place: string) {
   if (place === "new") return "Not received";
-  if (place === "storage") return "With manager";
+  if (place === "storage") return "Received";
+  if (place === "ready") return "Ready for next step";
   if (place === "done") return "Finished";
   return stageLabel(place);
 }
@@ -86,6 +89,19 @@ export function groupBoard(items: QueueItem[]): BoardGroup[] {
     g.rows.sort((a, b) => (a.partCode || "").localeCompare(b.partCode || ""));
   }
   return [...groups.values()];
+}
+
+/** "Upper body, Lower body" — full part names, not the label codes. */
+export function partNames(rows: QueueItem[]) {
+  return rows.map((r) => partName(r.partCode)).join(", ");
+}
+
+/** What was just finished: "Embroidery", or "All parts" when the parts are done. */
+export function lastDoneLabel(stage?: string | null) {
+  if (!stage) return "";
+  if (stage === "PARTS") return "All parts";
+  if (stage === "OFF_SITE") return "Off-site trip";
+  return stageLabel(stage);
 }
 
 /** Next step for a group waiting with the manager (or new). */

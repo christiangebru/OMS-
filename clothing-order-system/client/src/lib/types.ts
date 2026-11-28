@@ -701,8 +701,10 @@ export interface QueueItem {
     parts: Array<{ itemId: string; partCode: string; ready: boolean; stage: string | null; inProgress: boolean }>;
   } | null;
   readyForAssembly?: boolean;
-  /** Where it physically is: new | storage (with the manager) | a stage | OFF_SITE | done. */
+  /** Where it physically is: new | storage (just received) | ready (scanned out of a step) | a stage | OFF_SITE | done. */
   place?: string;
+  /** Last step it was scanned out of ("PARTS" when every part is done). */
+  lastDone?: string | null;
   received?: boolean;
   inProgress?: boolean;
   assignment?: {
