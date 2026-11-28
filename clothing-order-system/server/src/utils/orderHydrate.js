@@ -164,10 +164,11 @@ async function itemPresence(items, checkpoints, assignments) {
     const itemOff = itemOffSiteStages(it, offSiteStages);
     const cps = cpsByItem.get(it.id) || [];
     const nextStage = nextExpectedStage(cps, stageSequence, itemOff);
+    // The worker who has it now (at a station), else the one planned for its next step.
+    const open = cps.find((c) => c.checkedInAt && !c.checkedOutAt && c.stage !== "OFF_SITE");
+    const own = asgByItem.get(it.id) || [];
     const assignment =
-      (asgByItem.get(it.id) || []).find((a) => a.stage === nextStage) ||
-      (asgByItem.get(it.id) || [])[0] ||
-      null;
+      (open && own.find((a) => a.stage === open.stage)) || own.find((a) => a.stage === nextStage) || null;
     const parts = items.filter((p) => p.parentItemId === it.id);
     map.set(it.id, {
       currentStage: deriveCurrentStage(cps, stageSequence, itemOff),

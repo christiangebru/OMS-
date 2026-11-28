@@ -62,7 +62,7 @@ router.get("/:id/timeline", param("id").custom(isRecordId), async (req, res) => 
     const outStaff = c.checkedOutByStaffId ? staffMap.get(c.checkedOutByStaffId) : null;
     const durationMs =
       c.checkedInAt && c.checkedOutAt
-        ? new Date(c.checkedOutAt) - new Date(c.checkedInAt)
+        ? new Date(c.checkedOutAt) - new Date(c.startedAt || c.checkedInAt)
         : c.checkedInAt && !c.checkedOutAt
           ? Date.now() - new Date(c.checkedInAt).getTime()
           : null;

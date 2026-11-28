@@ -56,6 +56,24 @@ export function buildStageStates(checkpoints = [], stageSequence = [], options =
 
   return FULL_STAGE_SEQUENCE.map((stage) => {
     const canon = canonicalStage(stage) || stage;
+    // The first scan (arrived at the manager) is on every route.
+    if (stage === "RECEIVED") {
+      const rec = checkpoints.find((c) => c.stage === "RECEIVED");
+      return {
+        stage,
+        status: rec ? "completed" : "waiting",
+        checkedInAt: rec?.checkedInAt || null,
+        checkedOutAt: rec?.checkedOutAt || null,
+        durationMs: null,
+        waitingMs: null,
+        open: false,
+        isCurrent: false,
+        overdue: false,
+        assigned: false,
+        assignedTo: null,
+        offSite: false
+      };
+    }
     if (!inSequence.has(canon) && !sequence.includes(stage)) {
       return {
         stage,
@@ -149,9 +167,9 @@ export function buildStageStates(checkpoints = [], stageSequence = [], options =
     const open = Boolean(cp.checkedInAt && !cp.checkedOutAt);
     const durationMs =
       cp.checkedInAt && cp.checkedOutAt
-        ? new Date(cp.checkedOutAt) - new Date(cp.checkedInAt)
-        : open
-          ? Date.now() - new Date(cp.checkedInAt).getTime()
+        ? new Date(cp.checkedOutAt) - new Date(cp.startedAt || cp.checkedInAt)
+        : open && cp.startedAt !== null
+          ? Date.now() - new Date(cp.startedAt || cp.checkedInAt).getTime()
           : null;
 
     const wait = waitingMs(lastCompletedAt, cp.checkedInAt);

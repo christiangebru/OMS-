@@ -256,8 +256,10 @@ describe("real production routes", () => {
       }
       q = await queue();
       row = q.items.find((r) => r.itemId === dress._id);
-      expect(row.boardStatus).toBe("waiting");
+      // Final sewing was planned automatically (the only skilled worker).
+      expect(row.boardStatus).toBe("received");
       expect(row.nextStage).toBe("FINAL_SEWING");
+      expect(row.plan.find((s) => s.stage === "FINAL_SEWING")).toMatchObject({ state: "next", staff: { name: "All" } });
       expect(q.items.filter((r) => r.parentItemId === dress._id).every((r) => r.boardStatus === "ready_for_assembly")).toBe(true);
       expect(q.byStage.FINAL_SEWING.items.map((r) => r.itemId)).toEqual([dress._id]);
     });
@@ -274,21 +276,21 @@ describe("real production routes", () => {
   describe("one-tap moves (scanner)", () => {
     const move = async (code) => (await lookup(code)).body.scanDetails.production.move;
 
-    it("received → storage → give → done → next station, with the next worker suggested", async () => {
+    it("received → storage → give → done → next station, with the planned worker", async () => {
       const worker = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
       const designer = await createStaff({ name: "Meron", stages: ["DESIGN"] });
       const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
       const item = res.body.items[0];
       const code = item.labelBarcode;
 
+      // First scan: only "received", nothing about the next step.
       let m = await move(code);
-      expect(m.kind).toBe("receive");
-      expect(m.toStage).toBe("SEWING_CUTTING");
-      expect(m.worker.name).toBe("Sara");
+      expect(m).toMatchObject({ kind: "receive", toStage: null, worker: null, needsWorker: false });
 
       const rec = await request(app).post(`/api/production/items/${item._id}/receive`).set(auth(token)).send({});
       expect(rec.status).toBe(200);
-      expect(rec.body.scanDetails.production.move.kind).toBe("start");
+      expect(rec.body.scanDetails.production.move).toMatchObject({ kind: "start", toStage: "SEWING_CUTTING" });
+      expect(rec.body.scanDetails.production.move.worker.name).toBe("Sara");
       const q = (await request(app).get("/api/production/queue?lite=1").set(auth(token))).body;
       expect(q.items[0].place).toBe("storage");
 
@@ -319,6 +321,144 @@ describe("real production routes", () => {
       const l = await lookup(item.labelBarcode);
       expect(l.body.scanDetails.timing.nextExpectedStage).toBe("FINAL_SEWING");
       expect((await scan(item.labelBarcode, "FINAL_SEWING", worker._id)).status).toBe(200);
+    });
+  });
+
+
+  describe("worker plan", () => {
+    const plan = async (id) => (await request(app).get(`/api/production/plan/${id}`).set(auth(token))).body.steps;
+
+    it("is filled automatically for every in-shop step when the order is created", async () => {
+      await createStaff({ name: "Sara", stages: ["SEWING_CUTTING", "FINAL_SEWING"] });
+      await createStaff({ name: "Meron", stages: ["DESIGN", "EMBROIDERY"] });
+      await createStaff({ name: "Tigist", stages: ["FINISHING"] });
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const steps = await plan(res.body.items[0]._id);
+      expect(steps.map((s) => [s.stage, s.staff?.name, s.state])).toEqual([
+        ["SEWING_CUTTING", "Sara", "next"],
+        ["DESIGN", "Meron", "later"],
+        ["EMBROIDERY", "Meron", "later"],
+        ["FINAL_SEWING", "Sara", "later"],
+        ["FINISHING", "Tigist", "later"]
+      ]);
+    });
+
+    it("the scanner uses the plan, and a manager change is used on the next scan", async () => {
+      const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
+      const abe = await createStaff({ name: "Abe", stages: ["SEWING_CUTTING"] });
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const item = res.body.items[0];
+      const first = (await plan(item._id))[0].staff._id;
+      const other = first === sara._id ? abe : sara;
+      const changed = await request(app)
+        .post("/api/production/plan")
+        .set(auth(token))
+        .send({ itemId: item._id, stage: "SEWING_CUTTING", staffId: other._id });
+      expect(changed.status).toBe(200);
+      expect(changed.body.steps[0].staff.name).toBe(other.name);
+      await request(app).post(`/api/production/items/${item._id}/receive`).set(auth(token)).send({});
+      const m = (await lookup(item.labelBarcode)).body.scanDetails.production.move;
+      expect(m.worker.name).toBe(other.name);
+      expect((await scan(item.labelBarcode, "SEWING_CUTTING", other._id)).status).toBe(200);
+      const steps = await plan(item._id);
+      expect(steps[0]).toMatchObject({ state: "now", staff: { name: other.name } });
+    });
+
+    it("a garment made in parts: early steps are planned on the parts, receiving one receives all", async () => {
+      await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"] });
+      const res = await createOrder(
+        [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+        { partLabelMode: "all" }
+      );
+      const dress = res.body.items.find((i) => i.itemKind !== "part");
+      const parts = res.body.items.filter((i) => i.itemKind === "part");
+      const lb = parts.find((p) => p.partCode === "LB");
+      const steps = await plan(lb._id);
+      expect(steps.find((s) => s.stage === "EMBROIDERY").partCodes.sort()).toEqual(["UB", "WR"]);
+      expect(steps.find((s) => s.stage === "SEWING_CUTTING").partCodes.sort()).toEqual(["LB", "UB", "WR"]);
+      expect(steps.every((s) => s.staff?.name === "All")).toBe(true);
+      const asg = await prisma.staffAssignment.findMany({ where: { orderItemId: lb._id, completedAt: null } });
+      expect(asg.map((a) => a.stage).sort()).toEqual(["SEWING_CUTTING"]);
+
+      expect((await request(app).post(`/api/production/items/${lb._id}/receive`).set(auth(token)).send({})).status).toBe(200);
+      const received = await prisma.stageCheckpoint.count({ where: { stage: "RECEIVED" } });
+      expect(received).toBe(4);
+      const m = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
+      expect(m).toMatchObject({ kind: "start", toStage: "SEWING_CUTTING", worker: { name: "All" } });
+      expect(dress).toBeTruthy();
+    });
+
+    it("the belt goes through every step the dress does", async () => {
+      const res = await createOrder([{ ...base, clothingCode: "BELT", clothingType: "Belt", setChoice: "belt" }]);
+      const l = await lookup(res.body.items[0].labelBarcode || res.body.items[0].barcodeValue);
+      expect(l.body.scanDetails.timing.stageSequence).toEqual([
+        "SEWING_CUTTING",
+        "DESIGN",
+        "EMBROIDERY",
+        "FINAL_SEWING",
+        "FINISHING",
+        "SHOWROOM"
+      ]);
+    });
+  });
+
+  describe("worker pile", () => {
+    const queue = async () => (await request(app).get("/api/production/queue?lite=1").set(auth(token))).body;
+    const dress = { ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" };
+
+    it("a busy worker can be given more; they wait in a pile and the most urgent starts next", async () => {
+      const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
+      const a = (await createOrder([dress], { requiredCompletionDate: "2027-03-01" })).body.items[0];
+      const b = (await createOrder([dress], { requiredCompletionDate: "2027-02-01" })).body.items[0];
+      const c = (await createOrder([dress], { requiredCompletionDate: "2027-01-20" })).body.items[0];
+      for (const it of [a, b, c]) {
+        expect((await scan(it.labelBarcode, "SEWING_CUTTING", sara._id)).status).toBe(200);
+      }
+      let rows = (await queue()).items;
+      const row = (it) => rows.find((r) => r.itemId === it._id);
+      expect(row(a)).toMatchObject({ started: true, pilePosition: null, place: "SEWING_CUTTING" });
+      expect(row(c)).toMatchObject({ started: false, pilePosition: 1 });
+      expect(row(b)).toMatchObject({ started: false, pilePosition: 2 });
+
+      const m = (await lookup(c.labelBarcode)).body.scanDetails.production.move;
+      expect(m.holder).toMatchObject({ name: "Sara", started: false, pilePosition: 1 });
+
+      // Sara finishes A: C (due soonest) starts by itself.
+      expect((await scan(a.labelBarcode, "SEWING_CUTTING", sara._id)).status).toBe(200);
+      rows = (await queue()).items;
+      expect(row(c)).toMatchObject({ started: true });
+      expect(row(b)).toMatchObject({ started: false, pilePosition: 1 });
+
+      // She picks B first instead: C goes back on the pile.
+      expect((await request(app).post(`/api/production/items/${b._id}/start`).set(auth(token)).send({})).status).toBe(200);
+      rows = (await queue()).items;
+      expect(row(b)).toMatchObject({ started: true });
+      expect(row(c)).toMatchObject({ started: false, pilePosition: 1 });
+    });
+
+    it("a part's last own step sends it back to the manager, not to final sewing", async () => {
+      const w = await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING"] });
+      const res = await createOrder(
+        [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+        { partLabelMode: "all" }
+      );
+      const lb = res.body.items.find((i) => i.partCode === "LB");
+      expect((await scan(lb.labelBarcode, "SEWING_CUTTING", w._id)).status).toBe(200);
+      const m = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
+      expect(m).toMatchObject({ kind: "transfer", fromStage: "SEWING_CUTTING", toStage: null, partDone: true, needsWorker: false });
+      expect((await scan(lb.labelBarcode, "SEWING_CUTTING", w._id)).status).toBe(200);
+      const after = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
+      expect(after).toMatchObject({ kind: "none", partDone: true });
+    });
+
+    it("the scanner says when the next worker is busy and how big their pile is", async () => {
+      const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
+      const a = (await createOrder([dress])).body.items[0];
+      const b = (await createOrder([dress])).body.items[0];
+      await scan(a.labelBarcode, "SEWING_CUTTING", sara._id);
+      await request(app).post(`/api/production/items/${b._id}/receive`).set(auth(token)).send({});
+      const m = (await lookup(b.labelBarcode)).body.scanDetails.production.move;
+      expect(m.worker).toMatchObject({ name: "Sara", busy: true, pile: 0 });
     });
   });
 });

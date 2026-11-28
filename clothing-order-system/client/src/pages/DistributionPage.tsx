@@ -1,47 +1,57 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
-import type { ProductionQueue, Staff } from "@/lib/types";
-import { daysLabel, stageLabel } from "@/lib/format";
+import type { PlanStep, ProductionQueue, QueueItem, Staff } from "@/lib/types";
+import { daysLabel } from "@/lib/format";
 import { PageHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/PageHeader";
-import { Button } from "@/components/ui/Button";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useToast } from "@/context/ToastContext";
+import { WorkerPlan, unplannedSteps } from "@/components/WorkerPlan";
+import { groupBoard, itemCode, placeLabel } from "@/lib/boardGroups";
 import clsx from "clsx";
-import {
-  byUrgency,
-  canDo,
-  groupBoard,
-  nextStepOf,
-  STATIONS,
-  type BoardGroup
-} from "@/lib/boardGroups";
+
+type Filter = "all" | "missing" | "late";
 
 /**
- * Assign: the garments that are with the manager (or not received yet) and
- * who should get each one next. Choosing a worker plans it; scanning the
- * garment is the hand-over.
+ * Assign: every garment's worker plan. Each step gets a worker automatically
+ * (when the order is made and when it is received); change one here if
+ * needed. The scanner always uses this plan.
  */
 export function DistributionPage() {
   const { push } = useToast();
+  const [params] = useSearchParams();
   const [board, setBoard] = useState<ProductionQueue | null>(null);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [step, setStep] = useState<string>("ALL");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState(params.get("q") || "");
   const [busy, setBusy] = useState<string | null>(null);
-  const [choice, setChoice] = useState<Record<string, string>>({});
   const hydrated = useRef(false);
+  const filledOnce = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const [data, workers] = await Promise.all([
-        apiJson<ProductionQueue>("/api/production/queue"),
+        apiJson<ProductionQueue>("/api/production/queue?lite=1"),
         apiJson<Staff[]>("/api/staff?includeInactive=false")
       ]);
       hydrated.current = true;
       setBoard(data);
       setStaff(workers);
       setErr(null);
+      // Garments from before plans existed (or a new skill on the team): fill
+      // the gaps once, automatically.
+      if (!filledOnce.current) {
+        filledOnce.current = true;
+        const gaps = data.items.filter((r) => unplannedSteps(r.plan, workers).length).map((r) => r.itemId);
+        if (gaps.length) {
+          const res = await apiJson<{ filled: number }>("/api/production/auto-plan", {
+            method: "POST",
+            body: JSON.stringify({ itemIds: gaps })
+          });
+          if (res.filled) setBoard(await apiJson<ProductionQueue>("/api/production/queue?lite=1"));
+        }
+      }
     } catch (e) {
       if (!hydrated.current) setErr(describeApiError(e, "Could not load"));
     }
@@ -52,46 +62,66 @@ export function DistributionPage() {
   }, [load]);
   useLiveRefresh(load, 20000);
 
-  const waiting = board
-    ? groupBoard(board.items)
-        .filter((g) => g.place === "new" || g.place === "storage")
-        .sort(byUrgency)
+  const groups = board ? groupBoard(board.items) : [];
+  const garments = board
+    ? board.items
+        .filter((r) => r.itemKind !== "part" && r.place !== "done" && r.plan && r.plan.some((s) => s.state !== "done"))
+        .sort(urgent)
     : [];
-  const steps = [...new Set(waiting.map(nextStepOf))];
-  const shown = waiting.filter((g) => step === "ALL" || nextStepOf(g) === step);
-  const needWorker = waiting.filter((g) => STATIONS.includes(nextStepOf(g)) && !assignedId(g)).length;
+  const missing = (r: QueueItem) => (r.plan || []).some((s) => !s.offSite && !s.staff && s.state !== "done" && s.state !== "now");
+  const q = query.trim().toLowerCase();
+  const shown = garments.filter(
+    (r) =>
+      (filter === "all" || (filter === "missing" ? missing(r) : r.overdue)) &&
+      (!q ||
+        (r.customer?.name || "").toLowerCase().includes(q) ||
+        itemCode(r).toLowerCase().includes(q) ||
+        q.startsWith(`${itemCode(r).toLowerCase()}-`) ||
+        r.orderId.toLowerCase().includes(q))
+  );
 
-  async function assign(g: BoardGroup, staffId: string) {
-    setBusy(g.key);
+  async function change(row: QueueItem, stage: string, staffId: string) {
+    setBusy(`${row.itemId}:${stage}`);
     try {
-      const rec = g.rows.find((r) => r.recommended)?.recommended;
-      for (const row of g.rows) {
-        await apiJson("/api/production/assignments", {
-          method: "POST",
-          body: JSON.stringify({
-            staffId,
-            orderItemId: row.itemId,
-            stage: row.nextStage,
-            suggestedStaffId: rec?.staff._id || staffId,
-            followedSuggestion: !rec || rec.staff._id === staffId
-          })
-        });
-      }
-      push(`${g.lead.customer?.name || g.code} → ${staff.find((s) => s._id === staffId)?.name || "worker"}`, "ok");
+      const res = await apiJson<{ steps: PlanStep[] }>("/api/production/plan", {
+        method: "POST",
+        body: JSON.stringify({ itemId: row.itemId, stage, staffId })
+      });
+      setBoard((b) =>
+        b ? { ...b, items: b.items.map((r) => (r.itemId === row.itemId ? { ...r, plan: res.steps } : r)) } : b
+      );
+      push(`${row.customer?.name || itemCode(row)}: ${staff.find((s) => s._id === staffId)?.name || "worker"}`, "ok");
       setErr(null);
-      await load();
     } catch (e) {
-      setErr(describeApiError(e, "Could not assign"));
+      setErr(describeApiError(e, "Could not change the worker"));
     } finally {
       setBusy(null);
     }
   }
 
+  function whereNow(row: QueueItem) {
+    const mine = groups.filter((g) => g.lead.itemId === row.itemId);
+    if (!mine.length) return placeLabel(row.place || "storage");
+    return mine
+      .map((g) => {
+        const who = g.rows.map((r) => r.holder?.name).find(Boolean);
+        const parts = g.isParts ? ` (${g.rows.map((r) => r.partCode).join(" ")})` : "";
+        return `${placeLabel(g.place)}${parts}${who ? ` · ${who}` : ""}`;
+      })
+      .join(" · ");
+  }
+
+  const counts = {
+    all: garments.length,
+    missing: garments.filter(missing).length,
+    late: garments.filter((r) => r.overdue).length
+  };
+
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader
         title="Assign"
-        description="Garments with you. Pick who gets each one next, then scan it to hand it over."
+        description="Every step of every garment gets a worker automatically. Change one here if you need to — the scanner follows this."
       />
 
       {err && <ErrorState message={err} />}
@@ -100,50 +130,88 @@ export function DistributionPage() {
         <Skeleton className="h-40" />
       ) : (
         <>
-          <p className="text-sm text-ink-muted">
-            <span className="font-semibold text-ink">{waiting.length}</span> with you ·{" "}
-            <span className={clsx("font-semibold", needWorker ? "text-amber-800" : "text-ink")}>{needWorker}</span> need a
-            worker
-          </p>
-
-          {steps.length > 1 && (
-            <div className="flex flex-wrap gap-2" aria-label="Next step">
-              {["ALL", ...steps].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  aria-pressed={step === st}
-                  onClick={() => setStep(st)}
-                  className={clsx(
-                    "min-h-9 rounded-control border px-3 text-xs font-medium",
-                    step === st ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-ink-muted"
-                  )}
-                >
-                  {st === "ALL" ? "All" : stageLabel(st)}{" "}
-                  <span className="tabular">
-                    {st === "ALL" ? waiting.length : waiting.filter((g) => nextStepOf(g) === st).length}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ["all", "All"],
+                ["missing", "Missing a worker"],
+                ["late", "Late"]
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={clsx(
+                  "min-h-9 rounded-control border px-3 text-xs font-medium",
+                  filter === key
+                    ? "border-accent bg-accent-soft text-accent"
+                    : key === "missing" && counts.missing
+                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                      : "border-line bg-surface text-ink-muted"
+                )}
+              >
+                {label} <span className="tabular">{counts[key]}</span>
+              </button>
+            ))}
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Name or code"
+              className="ui-input mt-0 min-h-9 w-40 flex-1 text-sm sm:flex-none"
+              aria-label="Find a garment"
+            />
+          </div>
 
           {shown.length === 0 ? (
-            <EmptyState title="Nothing waiting" body="Every garment is at a station or away." />
+            <EmptyState
+              title={filter === "missing" ? "Every step has a worker" : "Nothing here"}
+              body={filter === "missing" ? "The scanner will hand each garment to the planned worker." : "No garments in production match."}
+            />
           ) : (
             <ul className="divide-y divide-line border border-line bg-surface">
-              {shown.map((g) => (
-                <AssignRow
-                  key={g.key}
-                  g={g}
-                  staff={staff}
-                  busy={busy === g.key}
-                  value={choice[g.key]}
-                  onChoose={(id) => setChoice((c) => ({ ...c, [g.key]: id }))}
-                  onAssign={(id) => void assign(g, id)}
-                />
+              {shown.map((row) => (
+                <li key={row.itemId} className="space-y-2 px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <Link
+                      to={`/scan?barcode=${encodeURIComponent(itemCode(row))}`}
+                      className="min-w-0 hover:text-accent"
+                    >
+                      <span className="font-semibold text-ink">{row.customer?.name || "—"}</span>
+                      {row.priority !== "NORMAL" && (
+                        <span className="ml-2 text-xs font-bold text-amber-800">{row.priority}</span>
+                      )}
+                      <span className="ml-2 text-xs text-ink-muted">
+                        {row.clothingType} · <span className="font-mono">{itemCode(row)}</span>
+                      </span>
+                    </Link>
+                    <p className="text-xs text-ink-muted">
+                      <span className="text-ink">{whereNow(row)}</span> ·{" "}
+                      <span className={row.overdue ? "font-semibold text-red-700" : ""}>
+                        {daysLabel(row.daysRemaining, row.overdue)}
+                      </span>
+                    </p>
+                  </div>
+                  <WorkerPlan
+                    steps={row.plan || []}
+                    staff={staff}
+                    busyStage={busy?.startsWith(`${row.itemId}:`) ? busy.split(":")[1] : null}
+                    onChange={(stage, id) => void change(row, stage, id)}
+                  />
+                </li>
               ))}
             </ul>
+          )}
+
+          {counts.missing > 0 && (
+            <p className="text-xs text-ink-muted">
+              A step stays empty when no one on duty has its skill.{" "}
+              <Link to="/staff" className="font-semibold text-accent underline">
+                Add skills under Staff
+              </Link>
+              .
+            </p>
           )}
         </>
       )}
@@ -151,103 +219,11 @@ export function DistributionPage() {
   );
 }
 
-function assignedId(g: BoardGroup) {
-  const ids = [...new Set(g.rows.map((r) => r.assignment?.staff?._id).filter(Boolean))];
-  return ids.length === 1 && g.rows.every((r) => r.assignment?.staff) ? (ids[0] as string) : "";
-}
-
-function AssignRow({
-  g,
-  staff,
-  busy,
-  value,
-  onChoose,
-  onAssign
-}: {
-  g: BoardGroup;
-  staff: Staff[];
-  busy: boolean;
-  value?: string;
-  onChoose: (id: string) => void;
-  onAssign: (id: string) => void;
-}) {
-  const lead = g.lead;
-  const next = nextStepOf(g);
-  const station = STATIONS.includes(next);
-  const current = assignedId(g);
-  const suggested = g.rows.find((r) => r.recommended)?.recommended?.staff._id || "";
-  const selected = value ?? (current || suggested);
-  // The worker already assigned always shows, even without the skill on record.
-  const eligible = staff
-    .filter((s) => (s.active !== false && canDo(s, next)) || s._id === current)
-    .sort(
-      (a, b) =>
-        Number(b._id === suggested) - Number(a._id === suggested) ||
-        (a.activeAssignmentCount || 0) - (b.activeAssignmentCount || 0)
-    );
-  const scanCode = g.isParts ? g.rows[0].labelBarcode || g.rows[0].barcodeValue : g.code;
-
+/** Late first, then RUSH/VIP, then the nearest due date. */
+function urgent(a: QueueItem, b: QueueItem) {
+  const rank = (r: QueueItem) => (r.overdue ? 0 : r.priority && r.priority !== "NORMAL" ? 1 : 2);
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <Link to={`/scan?barcode=${encodeURIComponent(scanCode)}`} className="min-w-0 flex-1 hover:text-accent">
-        <p className="truncate font-semibold text-ink">
-          {lead.customer?.name || "—"}
-          {lead.priority !== "NORMAL" && <span className="ml-2 text-xs font-bold text-amber-800">{lead.priority}</span>}
-        </p>
-        <p className="truncate text-xs text-ink-muted">
-          {g.title} · <span className="font-mono">{g.code}</span>
-          {g.isParts && <span className="font-semibold"> · {g.rows.map((r) => r.partCode).join(" ")}</span>}
-        </p>
-        <p className={clsx("text-xs", lead.overdue ? "font-semibold text-red-700" : "text-ink-faint")}>
-          {g.place === "new" ? "Not received yet · " : ""}
-          {daysLabel(lead.daysRemaining, lead.overdue)}
-        </p>
-      </Link>
-
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <span className="text-xs text-ink-muted">Next: <span className="font-semibold text-ink">{stageLabel(next)}</span></span>
-        {next === "OFF_SITE" ? (
-          <Link
-            to="/off-site"
-            className="inline-flex min-h-9 items-center rounded-control bg-accent px-3 text-xs font-semibold text-white"
-          >
-            Send off-site
-          </Link>
-        ) : station ? (
-          eligible.length ? (
-            <>
-              <select
-                className="min-h-9 rounded-control border border-line bg-surface px-2 text-sm"
-                value={selected}
-                onChange={(e) => onChoose(e.target.value)}
-                aria-label={`Worker for ${stageLabel(next)}`}
-              >
-                {!selected && <option value="">Choose…</option>}
-                {eligible.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.name}
-                    {s._id === current ? " (assigned)" : s._id === suggested ? " (suggested)" : ""}{!canDo(s, next) ? " · no skill" : ""} · {s.activeAssignmentCount || 0} in queue
-                    {s.status === "OFF_DUTY" ? " · off" : ""}
-                  </option>
-                ))}
-              </select>
-              {current && current === selected ? (
-                <span className="min-w-[72px] text-center text-xs font-semibold text-accent">✓ Assigned</span>
-              ) : (
-                <Button size="sm" disabled={!selected || busy} onClick={() => onAssign(selected)}>
-                  {busy ? "…" : current ? "Change" : g.rows.length > 1 ? `Assign (${g.rows.length})` : "Assign"}
-                </Button>
-              )}
-            </>
-          ) : (
-            <Link to="/staff" className="text-xs font-semibold text-red-700 underline">
-              No one has the {stageLabel(next)} skill
-            </Link>
-          )
-        ) : (
-          <span className="text-xs text-ink-muted">Scan it to move it</span>
-        )}
-      </div>
-    </li>
+    rank(a) - rank(b) ||
+    new Date(a.requiredCompletionDate || 0).getTime() - new Date(b.requiredCompletionDate || 0).getTime()
   );
 }

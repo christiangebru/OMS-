@@ -21,6 +21,9 @@ export function ProductionFloorPage() {
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [roleStages, setRoleStages] = useState<string[] | null>(null);
   const [lateOnly, setLateOnly] = useState(false);
+  const [view, setView] = useState<"places" | "workers">(
+    () => (localStorage.getItem("floorView") as "places" | "workers") || "places"
+  );
   const [err, setErr] = useState<string | null>(null);
   const hydrated = useRef(false);
 
@@ -67,6 +70,29 @@ export function ProductionFloorPage() {
         }
       />
 
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            ["places", "By place"],
+            ["workers", "By worker"]
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => {
+              setView(key);
+              localStorage.setItem("floorView", key);
+            }}
+            className={clsx(
+              "min-h-9 rounded-control border px-3 text-xs font-semibold",
+              view === key ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-ink-muted"
+            )}
+          >
+            {label}
+          </button>
+        ))}
       {lateCount > 0 && (
         <button
           type="button"
@@ -80,9 +106,12 @@ export function ProductionFloorPage() {
           {lateOnly ? "Showing late only · show all" : `${lateCount} late`}
         </button>
       )}
+      </div>
 
       {groups.length === 0 ? (
         <EmptyState title="Nothing in production" body="New orders appear here once they are created." />
+      ) : view === "workers" ? (
+        <WorkersView groups={groups} items={items} />
       ) : (
         <div className="-mx-4 overflow-x-auto px-4 pb-2">
           <div
@@ -117,7 +146,12 @@ export function ProductionFloorPage() {
 function FloorCard({ g }: { g: BoardGroup }) {
   const lead = g.lead;
   const trip = g.rows.find((r) => r.offSiteTrip)?.offSiteTrip;
-  const who = trip ? trip.handlerName || "Outside" : workerOf(g);
+  const piled = g.rows.find((r) => r.started === false);
+  const who = trip
+    ? trip.handlerName || "Outside"
+    : piled?.holder
+      ? `${piled.holder.name}'s pile #${piled.pilePosition || "?"}`
+      : workerOf(g);
   const target = g.isParts ? itemCode(g.rows[0]) : g.code;
   return (
     <Link
@@ -142,6 +176,100 @@ function FloorCard({ g }: { g: BoardGroup }) {
         {who ? `${who} · ` : ""}
         {daysLabel(lead.daysRemaining, lead.overdue)}
       </p>
+    </Link>
+  );
+}
+
+type WorkerCard = {
+  id: string;
+  name: string;
+  working: BoardGroup[];
+  pile: BoardGroup[];
+  planned: QueueItem[];
+};
+
+/** One card per worker: what they are working on, their pile in order, and what is planned for them next. */
+function WorkersView({ groups, items }: { groups: BoardGroup[]; items: QueueItem[] }) {
+  const cards = new Map<string, WorkerCard>();
+  const card = (id: string, name: string) => {
+    if (!cards.has(id)) cards.set(id, { id, name, working: [], pile: [], planned: [] });
+    return cards.get(id)!;
+  };
+  for (const g of groups) {
+    const held = g.rows.find((r) => r.holder);
+    if (!held?.holder) continue;
+    const c = card(held.holder._id, held.holder.name);
+    if (g.rows.some((r) => r.started)) c.working.push(g);
+    else c.pile.push(g);
+  }
+  for (const it of items) {
+    const next = (it.plan || []).find((st) => st.state === "next");
+    if (next?.staff && !next.offSite && it.place !== "done") card(next.staff._id, next.staff.name).planned.push(it);
+  }
+  const pos = (g: BoardGroup) => Math.min(...g.rows.map((r) => r.pilePosition || 99));
+  const list = [...cards.values()]
+    .map((c) => ({ ...c, pile: c.pile.sort((a, b) => pos(a) - pos(b)) }))
+    .sort((a, b) => b.working.length + b.pile.length - (a.working.length + a.pile.length) || a.name.localeCompare(b.name));
+
+  if (!list.length) return <EmptyState title="No one has work yet" body="Garments show here once they are given to a worker." />;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map((c) => (
+        <section key={c.id} className="border border-line bg-surface p-3">
+          <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
+            <h2 className="font-semibold text-ink">{c.name}</h2>
+            <span className="text-xs text-ink-muted">
+              {c.working.length ? "Working" : "Free"} · {c.pile.length} in pile
+            </span>
+          </div>
+          <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Working on</p>
+          {c.working.length ? (
+            c.working.map((g) => <WorkerRow key={g.key} g={g} />)
+          ) : (
+            <p className="text-xs text-ink-faint">Nothing right now</p>
+          )}
+          {c.pile.length > 0 && (
+            <>
+              <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                Pile · next one starts when this is done
+              </p>
+              <ol>
+                {c.pile.map((g, i) => (
+                  <WorkerRow key={g.key} g={g} n={i + 1} />
+                ))}
+              </ol>
+            </>
+          )}
+          {c.planned.length > 0 && (
+            <p className="mt-2 text-xs text-ink-muted">
+              Planned next: <span className="font-semibold text-ink">{c.planned.length}</span> garment
+              {c.planned.length === 1 ? "" : "s"} (not given yet)
+            </p>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function WorkerRow({ g, n }: { g: BoardGroup; n?: number }) {
+  const target = g.isParts ? itemCode(g.rows[0]) : g.code;
+  return (
+    <Link
+      to={`/scan?barcode=${encodeURIComponent(target)}`}
+      className={clsx("flex items-baseline gap-2 py-1 text-sm hover:text-accent", g.lead.overdue && "text-red-700")}
+    >
+      {n != null && <span className="w-4 shrink-0 text-xs tabular text-ink-faint">{n}.</span>}
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-semibold">{g.lead.customer?.name || "—"}</span>{" "}
+        <span className="text-xs text-ink-muted">
+          {g.title}
+          {g.isParts ? ` (${g.rows.map((r) => r.partCode).join(" ")})` : ""} · {placeLabel(g.place)}
+        </span>
+      </span>
+      <span className={clsx("shrink-0 text-xs", g.lead.overdue ? "font-semibold" : "text-ink-muted")}>
+        {daysLabel(g.lead.daysRemaining, g.lead.overdue)}
+      </span>
     </Link>
   );
 }

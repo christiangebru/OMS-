@@ -7,7 +7,7 @@ import { isManagerRole, isFloorRole, canSee } from "@/lib/roles";
 import { stageLabel, shortOrderId, daysLabel, formatDate, formatMoney, labelBarcode } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
-import { AssignmentChain } from "@/components/AssignmentChain";
+import { WorkerPlan } from "@/components/WorkerPlan";
 import { SpecSheet } from "@/components/SpecSheet";
 import { CameraScanPane } from "@/components/CameraScanPane";
 import { SmartImage } from "@/components/SmartImage";
@@ -33,8 +33,9 @@ export function ScanPage() {
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  // Next-step worker (pre-filled with the assigned or suggested one).
+  // Next-step worker (pre-filled with the planned one; "Change" to pick another).
   const [workerId, setWorkerId] = useState("");
+  const [picking, setPicking] = useState(false);
   const [workers, setWorkers] = useState<Staff[]>([]);
   // Off-site trip: who takes it is free text, never a staff record.
   const [tripName, setTripName] = useState("");
@@ -61,6 +62,7 @@ export function ScanPage() {
   // New garment or new step: reset the form to the suggestion.
   useEffect(() => {
     setWorkerId(move?.worker?._id || "");
+    setPicking(false);
     setTripName("");
     setTripPhone("");
     setTripDue("");
@@ -107,6 +109,22 @@ export function ScanPage() {
     });
   }
 
+  const workerName = () =>
+    workers.find((w) => w._id === workerId)?.name || (workerId === move?.worker?._id ? move?.worker?.name : undefined);
+
+  /** The chosen worker is busy with another garment: this one joins their pile. */
+  const busyNote = () => {
+    const name = workerName();
+    if (move?.worker && workerId === move.worker._id) {
+      if (!move.worker.busy) return "";
+      const place = (move.worker.pile || 0) + 1;
+      return `${name} is busy now — this goes on ${name}'s pile (#${place}) and starts when ${name} is free.`;
+    }
+    return workers.find((w) => w._id === workerId)?.status === "BUSY"
+      ? `${name} is busy now — this goes on ${name}'s pile.`
+      : "";
+  };
+
   const trip = () => ({
     offSiteHandlerName: tripName.trim(),
     offSiteHandlerPhone: tripPhone.trim(),
@@ -114,18 +132,20 @@ export function ScanPage() {
   });
 
   /** Do the main move. A transfer is two scans: out of here, into the next. */
-  async function doMove(m: NextMove, opts: { skipStorage?: boolean } = {}) {
+  async function doMove(m: NextMove) {
     if (!details?.item?._id) return;
     setBusy(true);
     setFeedback(null);
     let step = "";
     try {
       let result: ScanResult | { message: string; scanDetails: ScanDetails } | null = null;
-      if (m.kind === "receive" && !opts.skipStorage) {
+      if (m.kind === "receive") {
         result = await apiJson(`/api/production/items/${details.item._id}/receive`, { method: "POST", body: "{}" });
-      } else if (m.kind === "send" || (m.kind === "receive" && m.toOffSite)) {
+      } else if (m.kind === "send") {
         result = await scanCall("OFF_SITE", undefined, trip());
-      } else if (m.kind === "start" || m.kind === "receive" || m.kind === "back") {
+      } else if (m.kind === "back" && !m.toStage) {
+        result = await scanCall("OFF_SITE");
+      } else if (m.kind === "start" || m.kind === "back") {
         result = await scanCall(m.toStage!, workerId);
       } else if (m.kind === "transfer") {
         const holder =
@@ -138,12 +158,36 @@ export function ScanPage() {
       }
       if (result) {
         setDetails(result.scanDetails);
-        setFeedback({ ok: true, message: moveDoneMessage(m, workers.find((w) => w._id === workerId)?.name, tripName) });
+        const piled = m.needsWorker && !m.toOffSite && m.kind !== "send" && busyNote();
+        setFeedback({
+          ok: true,
+          message: piled
+            ? `Given to ${workerName()} — on the pile, starts when ${workerName()} is free`
+            : moveDoneMessage(m, workerName(), tripName)
+        });
       }
     } catch (e) {
       const message = e instanceof ApiError ? e.message : "Could not move it";
       await lookupBarcode(barcode);
       setFeedback({ ok: false, message: step ? `${step}, but: ${message}` : message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The worker takes this garment from their pile now (the current one goes back on it). */
+  async function startNow() {
+    if (!details?.item?._id) return;
+    setBusy(true);
+    try {
+      const r = await apiJson<{ scanDetails: ScanDetails }>(`/api/production/items/${details.item._id}/start`, {
+        method: "POST",
+        body: "{}"
+      });
+      setDetails(r.scanDetails);
+      setFeedback({ ok: true, message: `${move?.holder?.name || "Worker"} is working on it now` });
+    } catch (e) {
+      setFeedback({ ok: false, message: e instanceof ApiError ? e.message : "Could not start it" });
     } finally {
       setBusy(false);
     }
@@ -253,20 +297,54 @@ export function ScanPage() {
                 <section className="space-y-3 border-2 border-accent bg-surface p-4">
                   <MoveBody move={move} />
 
-                  {move.needsWorker && ["receive", "start", "transfer", "back"].includes(move.kind) && (
-                    <label className="block text-sm">
-                      <span className="ui-label">{stageLabel(toStage)} worker</span>
-                      <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="ui-input text-base">
-                        <option value="">Choose…</option>
-                        {workers.map((s) => (
-                          <option key={s._id} value={s._id}>
-                            {s.name}
-                            {s._id === move.worker?._id ? (move.suggested ? " (suggested)" : " (assigned)") : ""} ·{" "}
-                            {s.activeAssignmentCount || 0} in queue
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  {move.needsWorker && ["start", "transfer", "back"].includes(move.kind) && (
+                    <div className="space-y-1 text-sm">
+                      {!picking && workerId ? (
+                        <p className="flex items-center justify-between gap-2">
+                          <span>
+                            <span className="text-ink-muted">{stageLabel(toStage)}: </span>
+                            <span className="font-semibold text-ink">{workerName()}</span>
+                            {move.worker?.status === "OFF_DUTY" && workerId === move.worker._id && (
+                              <span className="ml-1 text-xs font-semibold text-amber-800">(off duty)</span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPicking(true)}
+                            className="text-xs font-semibold text-accent underline"
+                          >
+                            Change
+                          </button>
+                        </p>
+                      ) : workers.length ? (
+                        <label className="block">
+                          <span className="ui-label">{stageLabel(toStage)} worker</span>
+                          <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="ui-input text-base">
+                            <option value="">Choose…</option>
+                            {move.worker && !workers.some((w) => w._id === move.worker!._id) && (
+                              <option value={move.worker._id}>{move.worker.name} (planned) · no skill on record</option>
+                            )}
+                            {workers.map((s) => (
+                              <option key={s._id} value={s._id}>
+                                {s.name}
+                                {s._id === move.worker?._id ? " (planned)" : ""}
+                                {s.status === "BUSY" ? " · busy" : ""} · {s.activeAssignmentCount || 0} in queue
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <p className="text-amber-900">
+                          No one has the {stageLabel(toStage)} skill.{" "}
+                          {manager && (
+                            <Link to="/staff" className="font-semibold underline">
+                              Add it under Staff
+                            </Link>
+                          )}
+                        </p>
+                      )}
+                      {workerId && busyNote() && <p className="text-xs text-amber-900">{busyNote()}</p>}
+                    </div>
                   )}
 
                   {goingOffSite && move.kind !== "receive" && (
@@ -280,26 +358,32 @@ export function ScanPage() {
                     </div>
                   )}
 
+                  {move.holder && !move.holder.started && (
+                    <p className="text-xs text-ink-muted">
+                      Waiting in {move.holder.name}'s pile
+                      {move.holder.pilePosition ? ` (#${move.holder.pilePosition})` : ""}
+                      {move.holder.workingOn ? ` — working on a ${move.holder.workingOn} now` : ""}.
+                    </p>
+                  )}
                   {move.kind !== "none" && move.kind !== "parts" && (
                     <Button
                       type="button"
                       size="lg"
                       className="w-full"
-                      disabled={busy || (move.needsWorker && move.kind !== "receive" && !workerId)}
+                      disabled={busy || (move.needsWorker && !workerId)}
                       onClick={() => void doMove(move)}
                     >
-                      {busy ? "Working…" : moveButtonLabel(move, workers.find((w) => w._id === workerId)?.name)}
+                      {busy ? "Working…" : moveButtonLabel(move, workerName())}
                     </Button>
                   )}
-                  {move.kind === "receive" && move.toStage && (
+                  {move.holder && !move.holder.started && (
                     <button
                       type="button"
-                      disabled={busy || (move.needsWorker && !workerId)}
-                      onClick={() => void doMove(move, { skipStorage: true })}
+                      disabled={busy}
+                      onClick={() => void startNow()}
                       className="w-full text-center text-sm font-semibold text-accent disabled:opacity-50"
                     >
-                      Or give it straight to {move.toOffSite ? "off-site" : stageLabel(move.toStage)}
-                      {move.needsWorker && workerId ? ` (${workers.find((w) => w._id === workerId)?.name || ""})` : ""}
+                      {move.holder.name} starts this one now
                     </button>
                   )}
                 </section>
@@ -331,7 +415,6 @@ export function ScanPage() {
                   busy={busy}
                   move={move}
                   onRoute={changeRoute}
-                  onRefresh={() => lookupBarcode(barcode)}
                 />
               )}
             </>
@@ -350,8 +433,12 @@ function whereNow(d: ScanDetails) {
     return `Off-site${t.handlerName ? ` with ${t.handlerName}` : ""}${t.expectedReturnAt ? ` · back ${formatDate(t.expectedReturnAt)}` : ""}`;
   }
   if (m?.kind === "transfer" && m.fromStage) {
-    const who = p?.currentWorker?.name;
-    return `${stageLabel(m.fromStage)}${who ? ` · ${who}` : ""}`;
+    const h = m.holder;
+    if (h && !h.started) {
+      return `${stageLabel(m.fromStage)} · in ${h.name}'s pile${h.pilePosition ? ` (#${h.pilePosition})` : ""}`;
+    }
+    const who = h?.name || p?.currentWorker?.name;
+    return `${stageLabel(m.fromStage)}${who ? ` · ${who} working on it` : ""}`;
   }
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
   if (m && !m.received && (m.kind === "receive")) return "Not received yet";
@@ -365,15 +452,16 @@ function MoveBody({ move }: { move: NextMove }) {
       return (
         <div>
           <p className="ui-label">First scan</p>
-          <p className="text-lg font-semibold text-ink">Mark it received, then store it</p>
-          <p className="text-xs text-ink-muted">Next step after that: {to}</p>
+          <p className="text-lg font-semibold text-ink">It arrived at the manager</p>
         </div>
       );
     case "transfer":
       return (
         <div>
           <p className="ui-label">Finished at {stageLabel(move.fromStage || "")}?</p>
-          <p className="text-lg font-semibold text-ink">Next: {to}</p>
+          <p className="text-lg font-semibold text-ink">
+            {move.partDone ? "Back to the manager — waits for the other parts" : `Next: ${to}`}
+          </p>
           {move.toOffSite && move.offSiteFor.length > 0 && (
             <p className="text-xs text-ink-muted">For {move.offSiteFor.map((s) => stageLabel(s)).join(", ")}</p>
           )}
@@ -383,7 +471,9 @@ function MoveBody({ move }: { move: NextMove }) {
       return (
         <div>
           <p className="ui-label">Came back?</p>
-          <p className="text-lg font-semibold text-ink">Next: {to}</p>
+          <p className="text-lg font-semibold text-ink">
+            {move.partDone ? "Back to the manager — waits for the other parts" : `Next: ${to}`}
+          </p>
         </div>
       );
     case "parts":
@@ -400,6 +490,15 @@ function MoveBody({ move }: { move: NextMove }) {
         </div>
       );
     case "none":
+      if (move.partDone) {
+        return (
+          <div>
+            <p className="ui-label">Part done</p>
+            <p className="text-lg font-semibold text-ink">Waiting for the other parts</p>
+            <p className="text-xs text-ink-muted">Scan the garment label when every part is ready — it goes to final sewing.</p>
+          </div>
+        );
+      }
       return (
         <div>
           <p className="ui-label">Nothing to do</p>
@@ -422,6 +521,8 @@ function MoveBody({ move }: { move: NextMove }) {
 function moveButtonLabel(m: NextMove, workerName?: string) {
   const to = m.toOffSite ? "send off-site" : stageLabel(m.toStage || "");
   const who = m.needsWorker && workerName ? ` · ${workerName}` : "";
+  if (m.partDone && m.kind === "transfer") return "Done → back to the manager";
+  if (m.partDone && m.kind === "back") return "Back → to the manager";
   switch (m.kind) {
     case "receive":
       return "Received at the shop";
@@ -438,6 +539,7 @@ function moveButtonLabel(m: NextMove, workerName?: string) {
 
 function moveDoneMessage(m: NextMove, workerName?: string, tripName?: string) {
   if (m.kind === "receive") return "Received — put it in storage";
+  if (m.partDone) return "Done — back to the manager, waiting for the other parts";
   if (m.toOffSite || m.kind === "send") return `Sent off-site${tripName ? ` with ${tripName}` : ""}`;
   return `Now at ${stageLabel(m.toStage || "")}${workerName && m.needsWorker ? ` · ${workerName}` : ""}`;
 }
@@ -460,19 +562,17 @@ function ItemDetails({
   manager,
   busy,
   move,
-  onRoute,
-  onRefresh
+  onRoute
 }: {
   details: ScanDetails;
   manager: boolean;
   busy: boolean;
   move?: NextMove;
   onRoute: (stage: string, offSite: boolean) => void;
-  onRefresh: () => void;
 }) {
   const next = move?.toStage;
   const canSendOut =
-    manager && next && !move?.toOffSite && !STAFF_OPTIONAL.includes(next) && ["receive", "start", "transfer", "back"].includes(move?.kind || "");
+    manager && next && !move?.toOffSite && !STAFF_OPTIONAL.includes(next) && ["start", "transfer", "back"].includes(move?.kind || "");
   const keepIn = (move?.offSiteFor || []).filter((s) => !OFF_SITE_ONLY.includes(s));
   return (
     <div className="space-y-3">
@@ -505,24 +605,21 @@ function ItemDetails({
         </section>
       )}
 
-      {(details.production?.assignmentChain || []).length > 0 && (
+      {(details.production?.plan || []).length > 0 && (
         <section className="border border-line bg-surface p-4">
-          <p className="text-sm font-semibold text-ink">Route</p>
-          <ol className="mt-3 space-y-1.5 text-sm">
-            {(details.production?.assignmentChain || []).map((step, i) => (
-              <li key={`${step.stage}-${i}`} className="flex justify-between gap-2">
-                <span className="text-ink">
-                  {step.status === "completed" ? "✓" : step.status === "in_progress" ? "●" : "○"} {stageLabel(step.stage)}
-                </span>
-                <span className="text-ink-muted">{step.staff?.name || "—"}</span>
-              </li>
-            ))}
-          </ol>
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <p className="text-sm font-semibold text-ink">Workers</p>
+            {manager && (
+              <Link
+                to={`/distribution?q=${encodeURIComponent(details.item?.labelBarcode || details.item?.barcodeValue || "")}`}
+                className="text-xs font-semibold text-accent underline"
+              >
+                Change workers
+              </Link>
+            )}
+          </div>
+          <WorkerPlan steps={details.production?.plan || []} />
         </section>
-      )}
-
-      {manager && details.item?._id && (
-        <AssignmentChain orderItemId={details.item._id} scan={details} onSaved={onRefresh} />
       )}
 
       {details.item?._id && (

@@ -27,6 +27,7 @@ import {
 import { isGarmentCompleteStage, isTopLevelItem, findCheckpoint, stageMatchesStep } from "./productionModel.js";
 import { itemOffSiteStages, offSiteTripSummary } from "./offSite.js";
 import { buildNextMove } from "./nextMove.js";
+import { loadFamily, planSteps, publicSteps } from "./workerPlan.js";
 
 function daysUntil(date) {
   if (!date) return null;
@@ -525,9 +526,21 @@ export async function buildScanDetails(orderItemIdOrDoc) {
         checkpoints,
         stageSequence: seqInfo.stageSequence,
         offSiteStages
-      })
+      }),
+      // After `move` (which may plan a missing step): the whole garment's plan.
+      plan: await planForScan(item)
     }
   };
+}
+
+async function planForScan(item) {
+  try {
+    const fam = await loadFamily(item);
+    return fam ? publicSteps(planSteps(fam)) : [];
+  } catch (e) {
+    console.error("[plan] could not build plan", e);
+    return [];
+  }
 }
 
 async function findGarmentByOperationalIndex(orderId, itemIndex, orderPk = null) {

@@ -182,8 +182,8 @@ describe("workflow fixes", () => {
     });
 
     it("moves a finished garment to the showroom without a showroom skill", async () => {
-      const { item, staff } = await seedOrderWithItem({ clothingType: "belt" });
-      for (const stage of ["SEWING_CUTTING", "FINISHING"]) {
+      const { item, staff } = await seedOrderWithItem({ clothingType: "tiara_crown" });
+      for (const stage of ["FINISHING"]) {
         expect((await scan(app, token, { barcodeValue: item.barcodeValue, stage, staffId: staff._id })).status).toBe(200);
         expect((await scan(app, token, { barcodeValue: item.barcodeValue, stage, staffId: staff._id })).status).toBe(200);
       }

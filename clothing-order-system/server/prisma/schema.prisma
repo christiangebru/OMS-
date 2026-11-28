@@ -320,6 +320,8 @@ model StageCheckpoint {
   stage               String
   checkedInAt         DateTime
   checkedInByStaffId  String?
+  /// When the worker actually started it. Null while it waits in the worker's pile.
+  startedAt           DateTime?
   checkedOutAt        DateTime?
   checkedOutByStaffId String?
   notes               String    @default("")

@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { body, query, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
+import { startNextInPile, workerPile } from "../utils/workerPile.js";
+import { activeGarmentIds, autoPlan, loadFamily, planSteps, publicSteps, setPlanStep, upsertAssignment } from "../utils/workerPlan.js";
 import { s } from "../utils/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { ProductionStage, stagesForUserRole } from "../constants/production.js";
@@ -86,41 +88,17 @@ async function refreshStaffPresence(staffId, client = prisma) {
   const staff = await client.staff.findUnique({ where: { id: staffId } });
   if (!staff || staff.status === "OFF_DUTY") return;
   const open = await client.stageCheckpoint.count({
-    where: { checkedInByStaffId: staffId, checkedOutAt: null, stage: { notIn: NOT_WORKSTATION_WORK } }
+    where: {
+      checkedInByStaffId: staffId,
+      checkedOutAt: null,
+      startedAt: { not: null },
+      stage: { notIn: NOT_WORKSTATION_WORK }
+    }
   });
   const next = open > 0 ? "BUSY" : "AVAILABLE";
   if (staff.status !== next) {
     await client.staff.update({ where: { id: staffId }, data: { status: next } });
   }
-}
-
-async function upsertAssignment(tx, { staffId, orderItemId, stage, suggestedStaffId, followedSuggestion, userId }) {
-  // Handing a stage to someone else closes the old assignment as reassigned,
-  // not as finished work.
-  const now = new Date();
-  await tx.staffAssignment.updateMany({
-    where: { orderItemId, stage, completedAt: null, staffId: { not: staffId } },
-    data: { completedAt: now, reassignedAt: now }
-  });
-  const existing = await tx.staffAssignment.findFirst({
-    where: { orderItemId, stage, staffId, completedAt: null }
-  });
-  if (existing) return existing;
-  const activeForStaff = await tx.staffAssignment.count({
-    where: { staffId, completedAt: null }
-  });
-  return tx.staffAssignment.create({
-    data: {
-      staffId,
-      orderItemId,
-      stage,
-      assignedAt: now,
-      completedAt: null,
-      suggestedStaffId: suggestedStaffId || null,
-      followedSuggestion: Boolean(followedSuggestion),
-      queuePosition: activeForStaff
-    }
-  });
 }
 
 /**
@@ -312,6 +290,11 @@ router.post(
           });
           return cp;
         });
+        // The worker finished it: the most urgent garment in their pile starts.
+        if (openAtStage.checkedInByStaffId && !NOT_WORKSTATION_WORK.includes(openAtStage.stage)) {
+          await startNextInPile(openAtStage.checkedInByStaffId);
+          await refreshStaffPresence(openAtStage.checkedInByStaffId);
+        }
         await refreshStaffPresence(staffId);
         action = "check_out";
       } else {
@@ -380,22 +363,10 @@ router.post(
         // record, so an off-site scan never ties up a registered worker.
         const workerId = goingOffSite ? null : staffId;
 
-        if (workerId) {
-          const otherOpen = await prisma.stageCheckpoint.findFirst({
-            where: {
-              checkedInByStaffId: workerId,
-              checkedOutAt: null,
-              stage: { notIn: NOT_WORKSTATION_WORK },
-              orderItemId: { not: item.id }
-            },
-            include: { orderItem: true }
-          });
-          if (otherOpen && !adminOverride) {
-            return res.status(400).json({
-              message: `${actor.name} is already working on ${otherOpen.orderItem?.orderId || "another garment"} (${otherOpen.stage}). Scan that item out first.`
-            });
-          }
-        }
+        // A worker who is busy with another garment can still be given this
+        // one: it waits in their pile and starts when they finish.
+        const { working: busyWith } = await workerPile(workerId);
+        const startNow = !workerId || !busyWith.some((c) => c.orderItemId !== item.id);
 
         const trip = goingOffSite ? offSiteTripData(req.body) : {};
         if (goingOffSite) {
@@ -433,6 +404,7 @@ router.post(
               stage,
               checkedInAt: new Date(),
               checkedInByStaffId: workerId,
+              startedAt: startNow ? new Date() : null,
               notes,
               ...trip
             }
@@ -531,24 +503,32 @@ router.post(
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
     const item = await prisma.orderItem.findUnique({ where: { id: req.params.id }, include: { orderRel: true } });
     if (!item) return res.status(404).json({ message: "Garment not found" });
-    const cps = await prisma.stageCheckpoint.findMany({ where: { orderItemId: item.id } });
-    if (cps.some((c) => c.stage === "RECEIVED")) {
+    // The garment arrives as one piece: receiving it (or any of its part
+    // labels) receives the garment and all its parts.
+    const fam = await loadFamily(item);
+    const rows = [fam.garment, ...fam.parts];
+    const cps = await prisma.stageCheckpoint.findMany({ where: { orderItemId: { in: rows.map((r) => r.id) } } });
+    const own = cps.filter((c) => c.orderItemId === item.id);
+    if (own.some((c) => c.stage === "RECEIVED")) {
       return res.json({ ok: true, message: "Already received", scanDetails: await buildScanDetails(item.id) });
     }
-    if (cps.length) {
+    if (own.length) {
       return res.status(400).json({ message: "This garment is already in production." });
     }
+    const toReceive = rows.filter((r) => !cps.some((c) => c.orderItemId === r.id));
     const now = new Date();
     await prisma.$transaction(async (tx) => {
-      await tx.stageCheckpoint.create({
-        data: {
-          orderItemId: item.id,
-          stage: "RECEIVED",
-          checkedInAt: now,
-          checkedOutAt: now,
-          notes: "Received at the manager"
-        }
-      });
+      for (const row of toReceive) {
+        await tx.stageCheckpoint.create({
+          data: {
+            orderItemId: row.id,
+            stage: "RECEIVED",
+            checkedInAt: now,
+            checkedOutAt: now,
+            notes: "Received at the manager"
+          }
+        });
+      }
       await tx.productionLog.create({
         data: {
           orderId: item.orderRel.orderId,
@@ -558,11 +538,104 @@ router.post(
           fromStatus: "RECEIVED",
           toStatus: "RECEIVED",
           notes: "Received at the manager",
-          metadata: { itemId: item.id }
+          metadata: { itemId: fam.garment.id, items: toReceive.map((r) => r.id) }
         }
       });
     });
-    res.json({ ok: true, message: "Received — put it in storage until it is given out", scanDetails: await buildScanDetails(item.id) });
+    try {
+      await autoPlan([fam.garment.id]);
+    } catch (e) {
+      console.error("[plan] auto-plan after receive failed", e);
+    }
+    res.json({ ok: true, message: "Received — put it in storage", scanDetails: await buildScanDetails(item.id) });
+  }
+);
+
+/**
+ * The worker starts this garment now (it was waiting in their pile). Whatever
+ * they had started goes back on the pile.
+ */
+router.post("/items/:id/start", requireCapability("scan"), param("id").custom(isRecordId), async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  const cp = await prisma.stageCheckpoint.findFirst({
+    where: { orderItemId: req.params.id, checkedOutAt: null, stage: { notIn: NOT_WORKSTATION_WORK } }
+  });
+  if (!cp?.checkedInByStaffId) return res.status(400).json({ message: "This garment is not with a worker." });
+  if (!cp.startedAt) {
+    await prisma.$transaction(async (tx) => {
+      await tx.stageCheckpoint.updateMany({
+        where: {
+          checkedInByStaffId: cp.checkedInByStaffId,
+          checkedOutAt: null,
+          startedAt: { not: null },
+          stage: { notIn: NOT_WORKSTATION_WORK }
+        },
+        data: { startedAt: null }
+      });
+      await tx.stageCheckpoint.update({ where: { id: cp.id }, data: { startedAt: new Date() } });
+    });
+    await refreshStaffPresence(cp.checkedInByStaffId);
+  }
+  res.json({ ok: true, message: "Started", scanDetails: await buildScanDetails(req.params.id) });
+});
+
+/** The garment's worker plan: who does each in-shop step. */
+router.get("/plan/:itemId", requireCapability("scan"), param("itemId").custom(isRecordId), async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  const fam = await loadFamily(req.params.itemId);
+  if (!fam) return res.status(404).json({ message: "Garment not found" });
+  res.json({ garmentId: fam.garment.id, steps: publicSteps(planSteps(fam)) });
+});
+
+/** Change who does one step (the manager's override of the automatic plan). */
+router.post(
+  "/plan",
+  requireCapability("distribution"),
+  body("itemId").custom(isRecordId),
+  body("stage").isIn(ProductionStage),
+  body("staffId").custom(isRecordId),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    try {
+      const fam = await loadFamily(req.body.itemId);
+      if (!fam) return res.status(404).json({ message: "Garment not found" });
+      const staff = await assertStaffForStage(req.body.staffId, req.body.stage, { requireOnDuty: false });
+      await prisma.$transaction(async (tx) => {
+        await setPlanStep(tx, fam, req.body.stage, req.body.staffId);
+        await tx.productionLog.create({
+          data: {
+            orderId: fam.order?.orderId || fam.garment.orderId,
+            mongoOrderId: fam.garment.order,
+            userId: req.user.id,
+            action: "assignment",
+            notes: `${req.body.stage} planned for ${staff?.name || "worker"}`,
+            metadata: { stage: req.body.stage, staffId: req.body.staffId, itemId: fam.garment.id }
+          }
+        });
+      });
+      const fresh = await loadFamily(fam.garment.id);
+      res.json({ ok: true, garmentId: fam.garment.id, steps: publicSteps(planSteps(fresh)) });
+    } catch (e) {
+      if (e.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  }
+);
+
+/** Fill every unplanned step automatically (given garments, or all in production). */
+router.post(
+  "/auto-plan",
+  requireCapability("distribution"),
+  body("itemIds").optional().isArray(),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    const ids = req.body.itemIds?.length ? req.body.itemIds.map(String) : await activeGarmentIds();
+    const filled = await autoPlan(ids);
+    res.json({ ok: true, filled });
   }
 );
 

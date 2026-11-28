@@ -120,8 +120,9 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   {
     key: "belt",
     label: "Belt",
-    stageSequence: ["SEWING_CUTTING", "FINISHING", "SHOWROOM"],
-    includesEmbroidery: false,
+    // Same steps as the dress: cut & sew, design, embroidery, final sewing, finishing.
+    stageSequence: EMBROIDERY_SEQ,
+    includesEmbroidery: true,
     itemKind: "accessory",
     partCodes: [],
     offSiteStages: [],

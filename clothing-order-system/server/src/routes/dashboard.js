@@ -283,7 +283,7 @@ router.get("/business", requireCapability("dashboard"), async (req, res) => {
         }),
         prisma.stageCheckpoint.findMany({
           where: { checkedOutAt: { gte: startOfDay(new Date()), lte: to } },
-          select: { id: true, stage: true, checkedInAt: true, checkedOutAt: true }
+          select: { id: true, stage: true, checkedInAt: true, startedAt: true, checkedOutAt: true }
         })
       ]);
 
@@ -336,7 +336,7 @@ router.get("/business", requireCapability("dashboard"), async (req, res) => {
 
     const durations = checkpointsToday
       .filter((c) => c.checkedInAt && c.checkedOutAt)
-      .map((c) => new Date(c.checkedOutAt) - new Date(c.checkedInAt))
+      .map((c) => new Date(c.checkedOutAt) - new Date(c.startedAt || c.checkedInAt))
       .filter((d) => d > 0);
     const avgStageTurnaroundMs = durations.length
       ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)

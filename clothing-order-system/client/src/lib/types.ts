@@ -289,9 +289,31 @@ export interface NextMove {
   toOffSite: boolean;
   offSiteFor: string[];
   needsWorker: boolean;
-  worker: { _id: string; name: string; status?: string } | null;
+  worker: { _id: string; name: string; status?: string; busy?: boolean; pile?: number } | null;
   suggested: boolean;
+  /** At a worker now: working on it, or waiting in their pile. */
+  holder?: {
+    _id: string;
+    name: string;
+    started: boolean;
+    pilePosition: number | null;
+    workingOn: string | null;
+  } | null;
   parts: { total: number; ready: number; codes: string[] } | null;
+  /** A part whose own steps end here: it goes back to the manager to wait for the other parts. */
+  partDone?: boolean;
+}
+
+/** One step of a garment's worker plan (who does it). */
+export interface PlanStep {
+  stage: string;
+  state: "done" | "now" | "next" | "later";
+  /** Given to the worker but still in their pile. */
+  waiting?: boolean;
+  offSite: boolean;
+  staff: { _id: string; name: string; status?: string } | null;
+  mixed: boolean;
+  partCodes: string[];
 }
 
 export interface ScanDetails {
@@ -399,6 +421,7 @@ export interface ScanDetails {
     allowedActions?: Array<{ code: string; label: string }>;
     /** The one main thing to do with this garment now (see server nextMove.js). */
     move?: NextMove;
+    plan?: PlanStep[];
     incompleteItems?: Array<{
       _id: string;
       clothingType: string;
@@ -693,6 +716,13 @@ export interface QueueItem {
   recommended?: StaffRanking | null;
   labelBarcode?: string;
   path?: Array<{ stage: ProductionStage; status: string; staffName?: string | null; offSite?: boolean }>;
+  /** Top-level garments only: who does each step. */
+  plan?: PlanStep[] | null;
+  /** Worker who has it now at a station. */
+  holder?: { _id: string; name: string } | null;
+  /** At a worker: true = working on it, false = in their pile. */
+  started?: boolean | null;
+  pilePosition?: number | null;
 }
 
 export interface ProductionQueue {
