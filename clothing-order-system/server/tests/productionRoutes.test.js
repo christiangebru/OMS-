@@ -299,8 +299,12 @@ describe("real production routes", () => {
       expect(m).toMatchObject({ kind: "transfer", fromStage: "SEWING_CUTTING", toStage: "DESIGN", needsWorker: true });
       expect(m.worker.name).toBe("Meron");
 
-      // Done → Design: out of sewing, into design, in two scans.
+      // Scan out of sewing: back with the manager, shown apart from fresh ones.
       expect((await scan(code, "SEWING_CUTTING", worker._id)).status).toBe(200);
+      m = await move(code);
+      expect(m).toMatchObject({ kind: "start", toStage: "DESIGN" });
+      const qOut = (await request(app).get("/api/production/queue?lite=1").set(auth(token))).body;
+      expect(qOut.items[0]).toMatchObject({ place: "ready", lastDone: "SEWING_CUTTING" });
       expect((await scan(code, "DESIGN", designer._id)).status).toBe(200);
       m = await move(code);
       expect(m).toMatchObject({ kind: "transfer", fromStage: "DESIGN", toStage: "EMBROIDERY" });

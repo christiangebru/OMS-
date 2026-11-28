@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { PlanStep, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
 import { canDo } from "@/lib/boardGroups";
+import { partName } from "@/lib/labels";
 
 /**
  * A garment's worker plan: each step and who does it. Filled automatically;
@@ -38,10 +39,10 @@ export function WorkerPlan({
                     : "border-line bg-surface"
             )}
           >
-            <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
               {step.state === "done" ? "✓ " : step.state === "now" ? "● " : ""}
               {stageLabel(step.stage)}
-              {step.partCodes.length > 0 && <span className="font-normal normal-case"> · {step.partCodes.join(" ")}</span>}
+              {step.partCodes.length > 0 && <span className="font-normal normal-case"> · {step.partCodes.map(partName).join(", ")}</span>}
             </p>
             {step.offSite ? (
               <p className="text-sm italic text-ink-muted">Off-site</p>

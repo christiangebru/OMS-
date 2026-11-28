@@ -150,6 +150,14 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
     else if (workCps.some((c) => isGarmentCompleteStage(c.stage))) place = "done";
     else if (!workCps.length && !received) place = "new";
     else place = "storage";
+    // With the manager after finishing a step ("ready" — scanned out, waiting
+    // to go to the next one) vs. just received and nothing done yet ("storage").
+    const lastOut = workCps
+      .filter((c) => c.checkedOutAt)
+      .sort((a, b) => new Date(b.checkedOutAt) - new Date(a.checkedOutAt))[0];
+    let lastDone = lastOut ? lastOut.stage : null;
+    if (!lastDone && partSummary && partSummary.total && partSummary.ready === partSummary.total) lastDone = "PARTS";
+    if (place === "storage" && lastDone) place = "ready";
     let boardStatus = "waiting";
     if (inProgress && open?.stage === "OFF_SITE") boardStatus = "off_site";
     else if (inProgress) boardStatus = "in_progress";
@@ -251,6 +259,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       parts: partSummary,
       readyForAssembly,
       place,
+      lastDone,
       received,
       assignment: assignment
         ? {

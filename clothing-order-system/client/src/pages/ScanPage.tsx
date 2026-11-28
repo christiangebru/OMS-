@@ -36,6 +36,9 @@ export function ScanPage() {
   // Next-step worker (pre-filled with the planned one; "Change" to pick another).
   const [workerId, setWorkerId] = useState("");
   const [picking, setPicking] = useState(false);
+  // Done at a station / back from off-site: scan it out to the manager (default)
+  // or give it straight to the next station.
+  const [direct, setDirect] = useState(false);
   const [workers, setWorkers] = useState<Staff[]>([]);
   // Off-site trip: who takes it is free text, never a staff record.
   const [tripName, setTripName] = useState("");
@@ -49,6 +52,7 @@ export function ScanPage() {
   const isOrderScan = details?.scanKind === "order" || !details?.item;
   const toStage = move?.toStage || "";
   const goingOffSite = Boolean(move && (move.toOffSite || move.kind === "send"));
+  const scanOutMode = Boolean(move && (move.kind === "transfer" || move.kind === "back") && !move.partDone && !direct);
 
   useEffect(() => {
     const fromUrl = searchParams.get("barcode");
@@ -63,6 +67,7 @@ export function ScanPage() {
   useEffect(() => {
     setWorkerId(move?.worker?._id || "");
     setPicking(false);
+    setDirect(false);
     setTripName("");
     setTripPhone("");
     setTripDue("");
@@ -131,15 +136,24 @@ export function ScanPage() {
     expectedReturnAt: tripDue || undefined
   });
 
-  /** Do the main move. A transfer is two scans: out of here, into the next. */
-  async function doMove(m: NextMove) {
+  /**
+   * Do the main move. Scan out (default when done / back): it comes back to the
+   * manager. Direct: out of here and into the next station in one go.
+   */
+  async function doMove(m: NextMove, outOnly = false) {
     if (!details?.item?._id) return;
     setBusy(true);
     setFeedback(null);
     let step = "";
     try {
       let result: ScanResult | { message: string; scanDetails: ScanDetails } | null = null;
-      if (m.kind === "receive") {
+      if (outOnly && m.kind === "transfer") {
+        const holder =
+          m.holder?._id || details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
+        result = await scanCall(m.fromStage!, holder);
+      } else if (outOnly && m.kind === "back") {
+        result = await scanCall("OFF_SITE");
+      } else if (m.kind === "receive") {
         result = await apiJson(`/api/production/items/${details.item._id}/receive`, { method: "POST", body: "{}" });
       } else if (m.kind === "send") {
         result = await scanCall("OFF_SITE", undefined, trip());
@@ -149,7 +163,7 @@ export function ScanPage() {
         result = await scanCall(m.toStage!, workerId);
       } else if (m.kind === "transfer") {
         const holder =
-          details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
+          m.holder?._id || details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
         step = `Checked out of ${stageLabel(m.fromStage || "")}`;
         result = await scanCall(m.fromStage!, holder);
         if (m.toOffSite) result = await scanCall("OFF_SITE", undefined, trip());
@@ -158,10 +172,12 @@ export function ScanPage() {
       }
       if (result) {
         setDetails(result.scanDetails);
-        const piled = m.needsWorker && !m.toOffSite && m.kind !== "send" && busyNote();
+        const piled = !outOnly && m.needsWorker && !m.toOffSite && m.kind !== "send" && busyNote();
         setFeedback({
           ok: true,
-          message: piled
+          message: outOnly
+            ? scanOutMessage(m)
+            : piled
             ? `Given to ${workerName()} — on the pile, starts when ${workerName()} is free`
             : moveDoneMessage(m, workerName(), tripName)
         });
@@ -295,9 +311,9 @@ export function ScanPage() {
               {/* The one thing to do */}
               {move && canCheck && (
                 <section className="space-y-3 border-2 border-accent bg-surface p-4">
-                  <MoveBody move={move} />
+                  <MoveBody move={move} scanOut={scanOutMode} />
 
-                  {move.needsWorker && ["start", "transfer", "back"].includes(move.kind) && (
+                  {move.needsWorker && ["start", "transfer", "back"].includes(move.kind) && !scanOutMode && (
                     <div className="space-y-1 text-sm">
                       {!picking && workerId ? (
                         <p className="flex items-center justify-between gap-2">
@@ -347,7 +363,7 @@ export function ScanPage() {
                     </div>
                   )}
 
-                  {goingOffSite && move.kind !== "receive" && (
+                  {goingOffSite && move.kind !== "receive" && !scanOutMode && (
                     <div className="space-y-2 bg-amber-50 p-3">
                       <p className="text-xs font-semibold text-amber-900">Who is taking it? (optional)</p>
                       <input value={tripName} onChange={(e) => setTripName(e.target.value)} className="ui-input mt-0" placeholder="Name" maxLength={120} />
@@ -370,11 +386,23 @@ export function ScanPage() {
                       type="button"
                       size="lg"
                       className="w-full"
-                      disabled={busy || (move.needsWorker && !workerId)}
-                      onClick={() => void doMove(move)}
+                      disabled={busy || (!scanOutMode && move.needsWorker && !workerId)}
+                      onClick={() => void doMove(move, scanOutMode)}
                     >
-                      {busy ? "Working…" : moveButtonLabel(move, workerName())}
+                      {busy ? "Working…" : scanOutMode ? scanOutLabel(move) : moveButtonLabel(move, workerName())}
                     </Button>
+                  )}
+                  {(move.kind === "transfer" || move.kind === "back") && !move.partDone && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setDirect((v) => !v)}
+                      className="w-full text-center text-sm font-semibold text-accent disabled:opacity-50"
+                    >
+                      {direct
+                        ? "Scan it out to the manager instead"
+                        : `Or give it straight to ${move.toOffSite ? "off-site" : stageLabel(move.toStage || "")}`}
+                    </button>
                   )}
                   {move.holder && !move.holder.started && (
                     <button
@@ -442,11 +470,20 @@ function whereNow(d: ScanDetails) {
   }
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
   if (m && !m.received && (m.kind === "receive")) return "Not received yet";
-  return "With the manager";
+  return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
-function MoveBody({ move }: { move: NextMove }) {
+function MoveBody({ move, scanOut }: { move: NextMove; scanOut?: boolean }) {
   const to = move.toOffSite ? "Off-site" : stageLabel(move.toStage || "");
+  if (scanOut) {
+    return (
+      <div>
+        <p className="ui-label">{move.kind === "back" ? "Came back?" : `Finished at ${stageLabel(move.fromStage || "")}?`}</p>
+        <p className="text-lg font-semibold text-ink">Scan it out — back with the manager</p>
+        <p className="text-xs text-ink-muted">Then it waits on the Floor under “Ready for next step”. Next: {to}.</p>
+      </div>
+    );
+  }
   switch (move.kind) {
     case "receive":
       return (
@@ -535,6 +572,16 @@ function moveButtonLabel(m: NextMove, workerName?: string) {
     default:
       return `Give to ${to}${who}`;
   }
+}
+
+function scanOutLabel(m: NextMove) {
+  return m.kind === "back" ? "Back → with the manager" : `Scan out — ${stageLabel(m.fromStage || "")} done`;
+}
+
+function scanOutMessage(m: NextMove) {
+  const to = m.toOffSite ? "off-site" : stageLabel(m.toStage || "");
+  const what = m.kind === "back" ? "Back from off-site" : `Scanned out of ${stageLabel(m.fromStage || "")}`;
+  return `${what} — with you now. Next: ${to}`;
 }
 
 function moveDoneMessage(m: NextMove, workerName?: string, tripName?: string) {

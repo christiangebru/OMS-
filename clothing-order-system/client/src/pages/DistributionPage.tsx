@@ -7,7 +7,7 @@ import { PageHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/Pa
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useToast } from "@/context/ToastContext";
 import { WorkerPlan, unplannedSteps } from "@/components/WorkerPlan";
-import { groupBoard, itemCode, placeLabel } from "@/lib/boardGroups";
+import { groupBoard, itemCode, partNames, placeLabel } from "@/lib/boardGroups";
 import clsx from "clsx";
 
 type Filter = "all" | "missing" | "late";
@@ -105,7 +105,7 @@ export function DistributionPage() {
     return mine
       .map((g) => {
         const who = g.rows.map((r) => r.holder?.name).find(Boolean);
-        const parts = g.isParts ? ` (${g.rows.map((r) => r.partCode).join(" ")})` : "";
+        const parts = g.isParts ? ` (${partNames(g.rows)})` : "";
         return `${placeLabel(g.place)}${parts}${who ? ` · ${who}` : ""}`;
       })
       .join(" · ");

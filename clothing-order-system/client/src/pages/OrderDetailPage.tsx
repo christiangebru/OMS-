@@ -1,3 +1,4 @@
+import { partName } from "@/lib/labels";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
@@ -249,7 +250,7 @@ export function OrderDetailPage() {
                         {(it.parts || order.items.filter((p) => p.parentItemId === it._id)).map((p) => (
                           <li key={p._id} className="flex justify-between gap-2 font-mono">
                             <span>
-                              {p.labelBarcode || p.barcodeValue} · {p.partCode}
+                              {p.labelBarcode || p.barcodeValue} · {partName(p.partCode)}
                             </span>
                             <span className="font-sans capitalize">{stageLabel(p.currentStage || p.nextStage || "")}</span>
                           </li>

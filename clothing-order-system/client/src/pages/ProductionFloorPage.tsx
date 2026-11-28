@@ -2,13 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
 import type { ProductionQueue, QueueItem } from "@/lib/types";
-import { daysLabel } from "@/lib/format";
+import { daysLabel, formatDate, stageLabel } from "@/lib/format";
 import { PageHeader, ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { isManagerRole } from "@/lib/roles";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { byUrgency, groupBoard, itemCode, placeLabel, PLACES, workerOf, type BoardGroup } from "@/lib/boardGroups";
+import {
+  byUrgency,
+  groupBoard,
+  itemCode,
+  lastDoneLabel,
+  partNames,
+  placeLabel,
+  PLACES,
+  workerOf,
+  type BoardGroup
+} from "@/lib/boardGroups";
 import clsx from "clsx";
 
 /**
@@ -114,24 +124,41 @@ export function ProductionFloorPage() {
         <WorkersView groups={groups} items={items} />
       ) : (
         <div className="-mx-4 overflow-x-auto px-4 pb-2">
-          <div
-            className="flex min-w-max gap-3 lg:grid lg:min-w-0"
-            style={{ gridTemplateColumns: `repeat(${places.length}, minmax(0, 1fr))` }}
-          >
+          <div className="flex gap-3">
             {places.map((place) => {
               const cards = groups.filter((g) => g.place === place);
+              const ready = place === "ready";
               return (
-                <section key={place} className="w-[200px] shrink-0 lg:w-auto">
-                  <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-line pb-1">
-                    <h2 className="text-xs font-semibold text-ink">{placeLabel(place)}</h2>
-                    <span className="text-xs tabular text-ink-muted">{cards.length}</span>
+                <section
+                  key={place}
+                  className={clsx("shrink-0", cards.length ? "w-[232px] lg:min-w-[232px] lg:flex-1" : "w-[132px]")}
+                >
+                  <div
+                    className={clsx(
+                      "mb-2 flex items-center justify-between gap-2 rounded-control px-2.5 py-1.5",
+                      ready && cards.length ? "bg-accent text-white" : "bg-surface text-ink ring-1 ring-line"
+                    )}
+                  >
+                    <h2 className="text-xs font-semibold">{placeLabel(place)}</h2>
+                    <span
+                      className={clsx(
+                        "min-w-6 rounded-full px-1.5 text-center text-xs font-semibold tabular",
+                        ready && cards.length ? "bg-white/20" : cards.length ? "bg-canvas" : "text-ink-faint"
+                      )}
+                    >
+                      {cards.length}
+                    </span>
                   </div>
+                  {PLACE_HINT[place] && cards.length > 0 && (
+                    <p className="mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{PLACE_HINT[place]}</p>
+                  )}
                   <ul className="space-y-2">
                     {cards.map((g) => (
                       <li key={g.key}>
                         <FloorCard g={g} />
                       </li>
                     ))}
+                    {!cards.length && <li className="px-0.5 text-xs text-ink-faint">Empty</li>}
                   </ul>
                 </section>
               );
@@ -143,38 +170,87 @@ export function ProductionFloorPage() {
   );
 }
 
+const PLACE_HINT: Record<string, string> = {
+  storage: "Just received — nothing done yet.",
+  ready: "Scanned out of a step. Give each one to its next station."
+};
+
+/** Due-date pill: red when late, amber when close, plain otherwise. */
+function DuePill({ g }: { g: BoardGroup }) {
+  const d = g.lead.daysRemaining;
+  const tone = g.lead.overdue ? "red" : d != null && d <= 2 ? "amber" : "plain";
+  return (
+    <span
+      className={clsx(
+        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular",
+        tone === "red" ? "bg-red-100 text-red-800" : tone === "amber" ? "bg-amber-100 text-amber-900" : "bg-canvas text-ink-muted"
+      )}
+    >
+      {daysLabel(d, g.lead.overdue)}
+    </span>
+  );
+}
+
+/** One line: where it stands and who has it / gets it next. */
+function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent" | "plain" | "muted" } {
+  const row = g.rows[0];
+  const trip = g.rows.find((r) => r.offSiteTrip)?.offSiteTrip;
+  if (g.place === "OFF_SITE") {
+    const back = trip?.expectedReturnAt ? ` · back ${formatDate(trip.expectedReturnAt)}` : "";
+    return { icon: "↗", text: `With ${trip?.handlerName || "outside"}${back}`, tone: "plain" };
+  }
+  if (g.place === "new") return { icon: "○", text: "Not arrived yet", tone: "muted" };
+  if (g.place === "storage" || g.place === "ready") {
+    const next = row.nextStage;
+    const planned = (g.lead.plan || []).find((st) => st.stage === next)?.staff?.name;
+    const to = !next ? "next step" : next === "OFF_SITE" ? "send off-site" : stageLabel(next);
+    const done = g.place === "ready" ? `${lastDoneLabel(row.lastDone)} done · ` : "";
+    return { icon: g.place === "ready" ? "✓" : "→", text: `${done}next: ${to}${planned ? ` · ${planned}` : ""}`, tone: g.place === "ready" ? "accent" : "plain" };
+  }
+  const piled = g.rows.find((r) => r.started === false);
+  if (piled?.holder) return { icon: "◷", text: `In ${piled.holder.name}'s pile · #${piled.pilePosition || "?"}`, tone: "muted" };
+  const who = workerOf(g);
+  return { icon: "●", text: who ? `${who} working on it` : "At the station", tone: "accent" };
+}
+
 function FloorCard({ g }: { g: BoardGroup }) {
   const lead = g.lead;
-  const trip = g.rows.find((r) => r.offSiteTrip)?.offSiteTrip;
-  const piled = g.rows.find((r) => r.started === false);
-  const who = trip
-    ? trip.handlerName || "Outside"
-    : piled?.holder
-      ? `${piled.holder.name}'s pile #${piled.pilePosition || "?"}`
-      : workerOf(g);
   const target = g.isParts ? itemCode(g.rows[0]) : g.code;
+  const st = statusLine(g);
+  const rush = lead.priority && lead.priority !== "NORMAL";
   return (
     <Link
       to={`/scan?barcode=${encodeURIComponent(target)}`}
       className={clsx(
-        "block border bg-surface p-2.5 hover:border-accent",
-        lead.overdue ? "border-red-300" : "border-line"
+        "block rounded-control border border-l-4 bg-surface px-3 py-2.5 shadow-card transition hover:-translate-y-px hover:shadow-lift",
+        lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong"
       )}
     >
-      <div className="flex items-start justify-between gap-1">
-        <p className="truncate text-sm font-semibold text-ink">{lead.customer?.name || "—"}</p>
-        {lead.priority && lead.priority !== "NORMAL" && (
-          <span className="shrink-0 text-[10px] font-bold text-amber-800">{lead.priority}</span>
-        )}
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 truncate text-[15px] font-semibold leading-tight text-ink">{lead.customer?.name || "—"}</p>
+        <DuePill g={g} />
       </div>
-      <p className="truncate text-[11px] text-ink-muted">{g.title}</p>
-      <p className="mt-0.5 font-mono text-[10px] text-ink-faint">
-        {g.code}
-        {g.isParts && <span className="ml-1 font-semibold text-ink-muted">· {g.rows.map((r) => r.partCode).join(" ")}</span>}
+      <p className="mt-0.5 truncate text-xs text-ink-muted">
+        {rush && <span className="mr-1 font-bold text-amber-800">{lead.priority}</span>}
+        {g.title}
       </p>
-      <p className={clsx("mt-1 text-[11px]", lead.overdue ? "font-semibold text-red-700" : "text-ink-muted")}>
-        {who ? `${who} · ` : ""}
-        {daysLabel(lead.daysRemaining, lead.overdue)}
+      {g.isParts && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {g.rows.map((r) => (
+            <span key={r.itemId} className="rounded bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink">
+              {partNames([r])}
+            </span>
+          ))}
+        </div>
+      )}
+      <p
+        className={clsx(
+          "mt-2 flex items-baseline gap-1.5 border-t border-line pt-1.5 text-xs",
+          st.tone === "accent" ? "font-semibold text-accent" : st.tone === "muted" ? "text-ink-muted" : "text-ink"
+        )}
+      >
+        <span aria-hidden className="shrink-0">{st.icon}</span>
+        <span className="min-w-0">{st.text}</span>
       </p>
     </Link>
   );
@@ -264,7 +340,7 @@ function WorkerRow({ g, n }: { g: BoardGroup; n?: number }) {
         <span className="font-semibold">{g.lead.customer?.name || "—"}</span>{" "}
         <span className="text-xs text-ink-muted">
           {g.title}
-          {g.isParts ? ` (${g.rows.map((r) => r.partCode).join(" ")})` : ""} · {placeLabel(g.place)}
+          {g.isParts ? ` (${partNames(g.rows)})` : ""} · {placeLabel(g.place)}
         </span>
       </span>
       <span className={clsx("shrink-0 text-xs", g.lead.overdue ? "font-semibold" : "text-ink-muted")}>
