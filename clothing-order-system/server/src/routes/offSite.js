@@ -71,6 +71,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
       work,
       measurements: item.measurements,
       notes: item.notes,
+      hasLabel: !outsourced,
       neededBy: open?.expectedReturnAt || neededBy || order.requiredCompletionDate
     })
   };

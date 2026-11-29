@@ -106,8 +106,8 @@ export async function hydrateOrders(orders) {
       : Promise.resolve([]),
     allItemIds.length
       ? prisma.stageCheckpoint.findMany({
-          where: { orderItemId: { in: allItemIds }, checkedOutAt: { not: null } },
-          select: { orderItemId: true, stage: true }
+          where: { orderItemId: { in: allItemIds } },
+          select: { orderItemId: true, stage: true, checkedInAt: true, checkedOutAt: true }
         })
       : Promise.resolve([])
   ]);
@@ -121,8 +121,9 @@ export async function hydrateOrders(orders) {
     : [];
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const completeSet = new Set(
-    listCheckpoints.filter((c) => isGarmentCompleteStage(c.stage)).map((c) => c.orderItemId)
+    listCheckpoints.filter((c) => c.checkedOutAt && isGarmentCompleteStage(c.stage)).map((c) => c.orderItemId)
   );
+  const listStage = listStages(items, listCheckpoints);
 
   return orders.map((order) => {
     const hydrated = assembleOrder(
@@ -133,6 +134,12 @@ export async function hydrateOrders(orders) {
       [],
       new Map()
     );
+    for (const it of hydrated.items || []) {
+      const st = listStage.get(it._id);
+      if (!it.currentStage) it.currentStage = st?.stage || null;
+      // Scanned out of that step and waiting for the next one.
+      it.stageDone = Boolean(st?.done);
+    }
     const garments = (hydrated.items || []).filter((it) => isTopLevelItem(it));
     const completed = garments.filter((g) => completeSet.has(g._id)).length;
     const ready =
@@ -147,6 +154,36 @@ export async function hydrateOrders(orders) {
       }
     };
   });
+}
+
+/**
+ * Where each garment is, cheaply, for the order list: the station it is at
+ * now, else the last step it finished, else "RECEIVED". A garment made in
+ * parts that has not been joined yet shows where its parts are.
+ */
+function listStages(items, checkpoints) {
+  const byItem = groupBy(checkpoints, (c) => c.orderItemId);
+  const own = (id) => {
+    const cps = byItem.get(id) || [];
+    const open = cps.find((c) => c.checkedInAt && !c.checkedOutAt);
+    if (open) return { stage: open.stage, done: false };
+    const last = cps
+      .filter((c) => c.checkedOutAt && c.stage !== "RECEIVED")
+      .sort((a, b) => new Date(b.checkedOutAt) - new Date(a.checkedOutAt))[0];
+    if (last) return { stage: last.stage, done: !isGarmentCompleteStage(last.stage) };
+    return cps.length ? { stage: "RECEIVED", done: false } : null;
+  };
+  const out = new Map();
+  for (const it of items) {
+    let stage = own(it.id);
+    if (!stage || stage.stage === "RECEIVED") {
+      const parts = items.filter((p) => p.parentItemId === it.id && !p.assembledAt);
+      const partStage = parts.map((p) => own(p.id)).find((st) => st && st.stage !== "RECEIVED");
+      if (partStage) stage = partStage;
+    }
+    if (stage) out.set(it.id, stage);
+  }
+  return out;
 }
 
 function imagesForItems(items, imagesByItem) {

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import type { Order, OrderGroup } from "@/lib/types";
-import { formatDate, formatMoney, productionStatusLabel, shortOrderId } from "@/lib/format";
-import { PageHeader, EmptyState, ErrorState, Badge } from "@/components/ui/PageHeader";
+import { daysLabel, formatDate, formatMoney, productionStatusLabel, shortOrderId, stageLabel } from "@/lib/format";
+import { PageHeader, EmptyState, ErrorState } from "@/components/ui/PageHeader";
+import { DuePill, StageChip } from "@/components/StageChip";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { canWriteOrders, canDeleteOrders, canSee } from "@/lib/roles";
@@ -149,7 +150,7 @@ export function OrdersPage() {
           const members = visibleOrders.filter((o) => o.groupId === g._id);
           const open = expanded[g._id];
           return (
-            <li key={g._id} className="border border-line bg-surface">
+            <li key={g._id} className="rounded-control border border-l-4 border-line border-l-slate-400 bg-surface shadow-card">
               <button
                 type="button"
                 className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 text-left"
@@ -204,8 +205,12 @@ export function OrdersPage() {
                             <span className="ml-2">{o.customerName || o.customer?.name}</span>
                             <span className="ml-2 text-ink-muted">{o.items.filter((it) => it.itemKind !== "part").map((it) => it.clothingType).join(" · ")}</span>
                           </span>
-                          <span className="text-xs capitalize text-ink-muted">
-                            {o.items[0]?.currentStage || o.productionStatus} · {formatDate(o.requiredCompletionDate)}
+                          <span className="flex items-center gap-2 text-xs text-ink-muted">
+                            <StageChip
+                              stage={o.productionStatus === "delivered" ? "DELIVERED" : o.items[0]?.currentStage}
+                              label={o.productionStatus === "delivered" ? "Delivered" : undefined}
+                            />
+                            {formatDate(o.requiredCompletionDate)}
                           </span>
                         </Link>
                       </li>
@@ -217,36 +222,75 @@ export function OrdersPage() {
           );
         })}
         {ungrouped.map((o) => {
-          const overdue =
-            new Date(o.requiredCompletionDate).getTime() < Date.now() &&
-            !["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus);
+          const done = ["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus);
+          const days = (new Date(o.requiredCompletionDate).getTime() - Date.now()) / 86400000;
+          const overdue = days < 0 && !done;
+          const rush = o.priority && o.priority !== "NORMAL";
           const balance = Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0));
+          const garments = (o.items || []).filter((it) => it.itemKind !== "part");
           return (
-            <li key={o.orderId} className="flex items-start justify-between gap-3 border border-line bg-surface px-4 py-4">
-              <Link to={`/orders/${encodeURIComponent(o.orderId)}`} className="min-w-0 flex-1">
-                <div>
-                  <p className="font-mono text-xs font-semibold text-ink">{shortOrderId(o.orderId)}</p>
-                  <p className="mt-1 font-medium text-ink">{o.customerName || o.customer?.name || "—"}</p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {(o.items || []).filter((it) => it.itemKind !== "part").length} garments
-                    {o.completion
-                      ? ` · ${o.completion.completed}/${o.completion.total} complete`
-                      : ""}
+            <li
+              key={o.orderId}
+              className={clsx(
+                "flex items-stretch gap-2 rounded-control border border-l-4 bg-surface shadow-card transition hover:shadow-lift",
+                o.productionStatus === "delivered"
+                  ? "border-line border-l-emerald-500"
+                  : overdue
+                    ? "border-red-200 border-l-red-500"
+                    : rush
+                      ? "border-line border-l-amber-500"
+                      : "border-line border-l-line-strong"
+              )}
+            >
+              <Link
+                to={`/orders/${encodeURIComponent(o.orderId)}`}
+                className="grid min-w-0 flex-1 gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_auto] sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-semibold text-ink">
+                    {o.customerName || o.customer?.name || "—"}
+                    {rush && <span className="ml-2 text-[11px] font-bold text-amber-800">{o.priority}</span>}
                   </p>
-                  <p className="mt-1 text-xs text-ink-muted">{o.items.filter((it) => it.itemKind !== "part").map((it) => it.clothingType).join(" · ")}</p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Ordered {formatDate(o.createdAt)}
-                    {o.priority && o.priority !== "NORMAL" ? ` · ${o.priority}` : ""}
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    <span className="font-mono">{shortOrderId(o.orderId)}</span> · ordered {formatDate(o.createdAt)}
                   </p>
                 </div>
-                <div className="mt-2 text-xs">
-                  <Badge tone={o.productionStatus === "completed" || o.productionStatus === "ready_to_pack" || o.productionStatus === "ready_for_pickup" || o.productionStatus === "delivered" ? "ok" : "progress"}>
-                    {productionStatusLabel(o.productionStatus)}
-                  </Badge>
-                  <p className={clsx("mt-2", overdue && "font-semibold text-red-700")}>{formatDate(o.requiredCompletionDate)}</p>
-                  <p className="mt-1 text-ink-muted">{balance > 0 ? `${formatMoney(balance)} due` : "Paid"}</p>
+                <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+                  {garments.map((it) => (
+                    <li key={it._id} className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
+                      <span className="truncate">{it.clothingType}</span>
+                      <StageChip
+                        stage={o.productionStatus === "delivered" ? "DELIVERED" : it.currentStage}
+                        label={
+                          o.productionStatus === "delivered"
+                            ? "Delivered"
+                            : it.stageDone && it.currentStage
+                              ? `${stageLabel(it.currentStage)} ✓`
+                              : undefined
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
+                  {done ? (
+                    <span
+                      className={clsx(
+                        "whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        o.productionStatus === "delivered" ? "bg-emerald-50 text-emerald-800" : "bg-accent-soft text-accent"
+                      )}
+                    >
+                      {productionStatusLabel(o.productionStatus)}
+                    </span>
+                  ) : (
+                    <DuePill days={days} overdue={overdue} text={daysLabel(days, overdue)} />
+                  )}
+                  <span className={clsx("whitespace-nowrap text-xs", balance > 0 ? "text-ink" : "text-emerald-700")}>
+                    {balance > 0 ? `${formatMoney(balance)} due` : "Paid"}
+                  </span>
                 </div>
               </Link>
+              <div className="flex items-center pr-2">
               <RowActions
                 actions={[
                   { label: "View", to: `/orders/${encodeURIComponent(o.orderId)}` },
@@ -270,6 +314,7 @@ export function OrdersPage() {
                   }
                 ]}
               />
+              </div>
             </li>
           );
         })}

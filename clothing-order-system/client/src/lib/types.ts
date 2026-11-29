@@ -108,6 +108,8 @@ export interface OrderItem {
     inseam?: string;
   };
   currentStage?: ProductionStage | null;
+  /** Order list: scanned out of currentStage, waiting for the next step. */
+  stageDone?: boolean;
   nextStage?: ProductionStage | null;
   boardStatus?: "waiting" | "assigned" | "distributed" | "received" | "in_progress" | "off_site" | "unassigned" | null;
   workerName?: string | null;
