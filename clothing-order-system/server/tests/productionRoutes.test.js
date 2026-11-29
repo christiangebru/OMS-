@@ -48,6 +48,25 @@ describe("real production routes", () => {
     expect(l.body.scanDetails.production.offSiteStages).toEqual([]);
   });
 
+  it("shirt keeps its neck and armhole measurements and sends them to the maker", async () => {
+    const res = await createOrder([
+      {
+        ...base,
+        clothingCode: "SHIRT",
+        clothingType: "Shirt",
+        setChoice: "shirt",
+        measurements: { gender: "male", chest: "100", neck: "40", armhole: "46" }
+      }
+    ]);
+    expect(res.status).toBe(201);
+    const shirt = res.body.items.find((i) => i.itemKind !== "part");
+    expect(shirt.measurements.neck).toBe("40");
+    expect(shirt.measurements.armhole).toBe("46");
+    await request(app).post(`/api/production/items/${shirt._id}/receive`).set(auth(token)).send({});
+    const list = await request(app).get("/api/off-site").set(auth(token));
+    expect(list.body.toSend[0].message).toContain("Chest 100 · Neck 40 · Armhole 46");
+  });
+
   it("shirt: off-site cutting, in-house embroidery, off-site final sewing, in-house finishing", async () => {
     const res = await createOrder([{ ...base, clothingCode: "SHIRT", clothingType: "Shirt", setChoice: "shirt" }]);
     expect(res.status).toBe(201);
@@ -202,6 +221,8 @@ describe("real production routes", () => {
       expect(row.message).toContain(`${order.orderId}-1 · Almaz · Trouser`);
       expect(row.message).toContain("Waist 82");
       expect(row.message).toContain("Trouser length 104");
+      // Neck and sleeve styles mean nothing on a trouser.
+      expect(row.message).not.toMatch(/Neck:|Sleeve:/);
       expect(row.message).toContain(`Please write ${order.orderId}-1 on the garment.`);
     });
 

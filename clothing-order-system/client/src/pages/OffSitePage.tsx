@@ -39,8 +39,11 @@ function sizes(m: Row["measurements"]) {
     m.waist && `Waist ${m.waist}`,
     (m.inseam || "") && `Length ${m.inseam}`,
     m.vest && `Hip ${m.vest}`,
-    m.chest && `Chest ${m.chest}`,
-    m.shoulder && `Shoulder ${m.shoulder}`
+    m.breast ? `Bust ${m.breast}` : m.chest && `Chest ${m.chest}`,
+    m.neck && `Neck ${m.neck}`,
+    m.shoulder && `Shoulder ${m.shoulder}`,
+    m.arm && `Sleeve ${m.arm}`,
+    m.height && `Length ${m.height}`
   ]
     .filter(Boolean)
     .join(" · ");

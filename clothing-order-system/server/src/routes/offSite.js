@@ -99,15 +99,19 @@ function rowFor(item, order, customer, cps, route, neededBy) {
         fabric: item.fabricType,
         color: item.color,
         innerFabricColor: item.innerFabricColor,
-        // Neck and sleeve only mean something on a garment (not a netela).
-        neckType: item.itemKind === "accessory" ? "" : item.neckType,
-        handType: item.itemKind === "accessory" ? "" : item.handType
+        // Neck and sleeve only mean something on a top (not a netela or a trouser).
+        neckType: hasNeckAndSleeve(item) ? item.neckType : "",
+        handType: hasNeckAndSleeve(item) ? item.handType : ""
       },
       pictures: pictures.map((p) => p.url),
       hasLabel: !outsourced,
       neededBy: open?.expectedReturnAt || neededBy || order.requiredCompletionDate
     })
   };
+}
+
+function hasNeckAndSleeve(item) {
+  return item.itemKind !== "accessory" && !/trouser|pant/i.test(String(item.clothingType || ""));
 }
 
 router.get("/", async (_req, res) => {

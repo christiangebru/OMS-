@@ -32,7 +32,7 @@ async function groupProgress(groupId) {
     ["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus)
   ).length;
   const inProduction = orders.filter((o) =>
-    ["cutting", "stitching", "finishing", "pending"].includes(o.productionStatus)
+    ["cutting", "stitching", "finishing"].includes(o.productionStatus)
   ).length;
   const outstanding = orders.reduce(
     (sum, o) => sum + Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0)),
@@ -45,7 +45,7 @@ async function groupProgress(groupId) {
   let status = "Empty";
   if (total && ready === total) status = "Ready";
   else if (inProduction) status = "In Production";
-  else if (total) status = "Received";
+  else if (total) status = "Not started";
   return {
     orderCount: total,
     readyCount: ready,

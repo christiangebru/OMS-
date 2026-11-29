@@ -349,7 +349,9 @@ export function CustomerDetailPage() {
                       hip: g.item.measurements?.vest || "",
                       shoulder: g.item.measurements?.shoulder || "",
                       sleeveLength: g.item.measurements?.arm || "",
-                      height: g.item.measurements?.height || ""
+                      height: g.item.measurements?.height || "",
+                      neck: g.item.measurements?.neck || "",
+                      armhole: g.item.measurements?.armhole || ""
                     });
                     setTab("measures");
                     push("Copied measurements into the form. Save to keep a profile.", "ok");

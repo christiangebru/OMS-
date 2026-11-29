@@ -62,7 +62,8 @@ export function OrderDetailPage() {
   const canLabels = canSee(user?.role, "labels");
   const canDelete = canDeleteOrders(user?.role);
   const customerId = order.customerId || order.customer?._id;
-  const paid = order.productionStatus === "delivered" || (order.balanceRemaining || 0) <= 0;
+  const paid = (order.balanceRemaining || 0) <= 0;
+  const isDelivered = order.productionStatus === "delivered";
 
   return (
     <div className="space-y-8">
@@ -136,8 +137,8 @@ export function OrderDetailPage() {
         )}
         <Fact
           label="Due"
-          value={daysLabel(days, overdue)}
-          hint={formatDate(order.requiredCompletionDate)}
+          value={isDelivered ? "Delivered" : daysLabel(days, overdue)}
+          hint={isDelivered ? `Was due ${formatDate(order.requiredCompletionDate)}` : formatDate(order.requiredCompletionDate)}
           warn={overdue}
         />
         <Fact
@@ -147,8 +148,9 @@ export function OrderDetailPage() {
         />
         <Fact
           label="Balance"
-          value={paid ? "Paid" : formatMoney(order.balanceRemaining)}
-          hint={`${formatMoney(order.depositPaid)} of ${formatMoney(order.totalAgreedPrice)}`}
+          value={paid ? "Paid in full" : `${formatMoney(order.balanceRemaining)} due`}
+          hint={`Paid ${formatMoney(order.depositPaid)} of ${formatMoney(order.totalAgreedPrice)}`}
+          warn={!paid && order.productionStatus === "delivered"}
         />
       </section>
 
@@ -159,7 +161,9 @@ export function OrderDetailPage() {
             {order.completion
               ? `${order.completion.completed}/${order.completion.total} complete`
               : `${order.items.filter((it) => it.itemKind !== "part").length} items`}
-            {order.completion?.readyToPack ||
+            {isDelivered
+              ? " · Delivered"
+              : order.completion?.readyToPack ||
             order.productionStatus === "ready_to_pack" ||
             order.productionStatus === "ready_for_pickup"
               ? order.productionStatus === "ready_for_pickup" || order.packedAt
@@ -176,7 +180,9 @@ export function OrderDetailPage() {
             );
             const away = it.boardStatus === "off_site";
             const current = away ? "OFF_SITE" : it.currentStage || it.nextStage || stages[0];
-            const locationLabel = away
+            const locationLabel = isDelivered
+              ? "With the customer"
+              : away
               ? "Off-site"
               : it.nextStage === "OFF_SITE"
                 ? "In shop — send off-site"
@@ -222,12 +228,14 @@ export function OrderDetailPage() {
                         ) : null}
                       </div>
                       <div className="text-right">
-                        {it.boardStatus && (
+                        {isDelivered ? (
+                          <Badge tone="ok">Delivered</Badge>
+                        ) : it.boardStatus && (
                           <Badge tone={it.boardStatus === "waiting" ? "warn" : it.boardStatus === "in_progress" || it.boardStatus === "off_site" ? "progress" : "ok"}>
                             {boardStatusLabel(it.boardStatus)}
                           </Badge>
                         )}
-                        {(it.workerName || !it.doneBy?.length) && (
+                        {!isDelivered && (it.workerName || !it.doneBy?.length) && (
                           <p className="mt-1 text-xs text-ink-muted">{it.workerName || "No worker yet"}</p>
                         )}
                         <p className="text-xs capitalize text-ink-muted">{locationLabel}</p>

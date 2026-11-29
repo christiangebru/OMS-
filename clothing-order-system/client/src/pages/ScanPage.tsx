@@ -309,9 +309,13 @@ export function ScanPage() {
                   ) : null}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                  <Chip tone={details.timing.overdue ? "red" : "plain"}>
-                    {daysLabel(details.timing.daysRemaining, details.timing.overdue)} · {formatDate(details.timing.requiredCompletionDate)}
-                  </Chip>
+                  {details.order.productionStatus === "delivered" ? (
+                    <Chip tone="plain">Delivered</Chip>
+                  ) : (
+                    <Chip tone={details.timing.overdue ? "red" : "plain"}>
+                      {daysLabel(details.timing.daysRemaining, details.timing.overdue)} · {formatDate(details.timing.requiredCompletionDate)}
+                    </Chip>
+                  )}
                   {details.order.priority && details.order.priority !== "NORMAL" && <Chip tone="amber">{details.order.priority}</Chip>}
                 </div>
                 <p className="mt-3 flex items-center gap-1.5 text-sm text-ink">
@@ -759,12 +763,18 @@ function OrderScan({
   onError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [confirmUnpaid, setConfirmUnpaid] = useState(false);
   const action = details.production?.action;
   const stage = (details.production?.actionStage || details.timing.nextExpectedStage) as ProductionStage;
+  const owed = Math.max(0, details.pricing?.balanceRemaining || 0);
   const incomplete = details.production?.incompleteItems || [];
   const delivered = action === "done" || details.order.productionStatus === "delivered";
+  const delivering = !delivered && (action === "deliver" || stage === "DELIVERED");
+  const owedOnDelivery = delivering && owed > 0;
   const label = delivered
     ? null
+    : owedOnDelivery && confirmUnpaid
+      ? `Yes, deliver with ${formatMoney(owed)} unpaid`
     : action === "pack" || stage === "PACKAGING"
       ? "Pack order"
       : action === "deliver" || stage === "DELIVERED"
@@ -772,6 +782,10 @@ function OrderScan({
         : null;
 
   async function run() {
+    if (owedOnDelivery && !confirmUnpaid) {
+      setConfirmUnpaid(true);
+      return;
+    }
     setBusy(true);
     try {
       const r = await apiJson<ScanResult>("/api/production/scan", {
@@ -819,9 +833,18 @@ function OrderScan({
       ) : (
         canCheck &&
         label && (
-          <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void run()}>
-            {busy ? "Working…" : label}
-          </Button>
+          <>
+            {owedOnDelivery && (
+              <p className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid{" "}
+                {formatMoney(details.pricing.depositPaid)} of {formatMoney(details.pricing.totalAgreedPrice)}. Collect it
+                before handing the order over.
+              </p>
+            )}
+            <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void run()}>
+              {busy ? "Working…" : label}
+            </Button>
+          </>
         )
       )}
     </section>

@@ -202,7 +202,9 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
       sleeveLength: src.measurements?.arm || "",
       height: src.measurements?.height || "",
       dressLength: src.measurements?.height || "",
-      inseam: src.measurements?.inseam || ""
+      inseam: src.measurements?.inseam || "",
+      neck: src.measurements?.neck || "",
+      armhole: src.measurements?.armhole || ""
     },
     audience,
     setChoice,
