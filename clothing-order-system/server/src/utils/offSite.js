@@ -286,7 +286,9 @@ const MEASURE_LABELS = [
   ["height", "Length"],
   ["chest", "Chest"],
   ["breast", "Bust"],
+  ["neck", "Neck"],
   ["shoulder", "Shoulder"],
+  ["armhole", "Armhole"],
   ["arm", "Sleeve"]
 ];
 
@@ -323,7 +325,9 @@ export function buildMakerMessage({
   pictures = []
 }) {
   const m = measurements && typeof measurements === "object" ? measurements : {};
+  // Bust and chest hold the same number for a woman's garment: show it once, as Bust.
   const sizes = MEASURE_LABELS.filter(([k]) => m[k] != null && String(m[k]).trim() !== "")
+    .filter(([k]) => !(k === "chest" && m.breast && String(m.breast).trim() === String(m.chest).trim()))
     .map(([k, label]) => `${label} ${String(m[k]).trim()}`)
     .join(" · ");
   const hasMeasurements = Object.keys(m).some((k) => k !== "gender" && String(m[k] ?? "").trim() !== "");

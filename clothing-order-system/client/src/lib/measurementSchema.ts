@@ -132,7 +132,9 @@ export function valuesToItemMeasurements(
     arm: values.sleeveLength || "",
     height: values.height || values.dressLength || "",
     vest: values.hip || "",
-    inseam: values.inseam || ""
+    inseam: values.inseam || "",
+    neck: values.neck || "",
+    armhole: values.armhole || ""
   };
 }
 

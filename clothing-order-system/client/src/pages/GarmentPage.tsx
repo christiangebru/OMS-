@@ -86,6 +86,7 @@ export function GarmentPage() {
   const canLabels = canSee(user?.role, "labels");
   const paid = details.pricing.depositPaid;
   const remaining = details.pricing.balanceRemaining;
+  const delivered = details.order.productionStatus === "delivered";
 
   return (
     <div className="space-y-6 pb-24 sm:pb-8">
@@ -168,16 +169,18 @@ export function GarmentPage() {
           <div>
             <p className="ui-label">Current stage</p>
             <p className="mt-1 text-lg font-semibold capitalize text-ink">
-              {stageLabel(details.timing.currentStage || details.timing.nextExpectedStage)}
+              {delivered ? "Delivered" : stageLabel(details.timing.currentStage || details.timing.nextExpectedStage)}
             </p>
             <p className="text-xs capitalize text-ink-muted">
-              {details.production?.location || `Next ${stageLabel(details.timing.nextExpectedStage)}`}
+              {delivered
+                ? "With the customer"
+                : details.production?.location || `Next ${stageLabel(details.timing.nextExpectedStage)}`}
             </p>
           </div>
           <div>
             <p className="ui-label">Worker</p>
             <p className="mt-1 text-lg font-semibold text-ink">
-              {nowStep?.offSite ? "Off-site" : nowStep?.staff?.name || "With the manager"}
+              {delivered ? "—" : nowStep?.offSite ? "Off-site" : nowStep?.staff?.name || "With the manager"}
             </p>
             <p className="text-xs text-ink-muted">
               {nextStep
@@ -187,14 +190,16 @@ export function GarmentPage() {
           </div>
           <div>
             <p className="ui-label">Due</p>
-            <p className={clsx("mt-1 text-lg font-semibold", details.timing.overdue && "text-red-700")}>
-              {daysLabel(details.timing.daysRemaining, details.timing.overdue)}
+            <p className={clsx("mt-1 text-lg font-semibold", details.timing.overdue && !delivered && "text-red-700")}>
+              {delivered ? "Delivered" : daysLabel(details.timing.daysRemaining, details.timing.overdue)}
             </p>
             <p className="text-xs text-ink-muted">{formatDate(details.timing.requiredCompletionDate, true)}</p>
           </div>
           <div>
             <p className="ui-label">Payment</p>
-            <p className="mt-1 text-lg font-semibold tabular text-ink">{formatMoney(remaining)} due</p>
+            <p className={clsx("mt-1 text-lg font-semibold tabular", remaining > 0 && delivered ? "text-red-700" : "text-ink")}>
+              {remaining > 0 ? `${formatMoney(remaining)} due` : "Paid in full"}
+            </p>
             <p className="text-xs text-ink-muted">
               Paid {formatMoney(paid)} of {formatMoney(details.pricing.totalAgreedPrice)}
             </p>

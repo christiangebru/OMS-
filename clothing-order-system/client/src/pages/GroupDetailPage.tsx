@@ -173,7 +173,7 @@ export function GroupDetailPage() {
                 <p className="font-mono text-xs font-semibold">{shortOrderId(o.orderId)}</p>
                 <p className="text-sm font-medium text-ink">{o.customerName || o.customer?.name}</p>
                 <p className="text-xs text-ink-muted">
-                  {o.items.map((it) => `${it.clothingType}${it.currentStage ? ` · ${stageLabel(it.currentStage)}` : ""}`).join(" · ")}
+                  {o.items.filter((it) => it.itemKind !== "part").map((it) => `${it.clothingType}${it.currentStage ? ` · ${stageLabel(it.currentStage)}` : ""}`).join(" · ")}
                 </p>
               </Link>
               <div className="flex items-center gap-2 text-xs text-ink-muted">

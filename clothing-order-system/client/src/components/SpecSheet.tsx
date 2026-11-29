@@ -77,16 +77,18 @@ export function SpecSheet({ item }: { item: SpecItem }) {
         <Row k="Color" v={val(item.color)} />
         {accessory ? null : <Row k="Geber (inner)" v={val(item.innerFabricColor)} />}
       </Block>
-      {accessory ? null : !trouser ? (
+      {accessory || trouser ? null : (
         <Block title={shirt ? "Shirt" : "Measurements"}>
-          <Row k="Chest" v={val(m.chest || m.breast)} />
+          <Row k={m.breast ? "Bust" : "Chest"} v={val(m.breast || m.chest)} />
+          <Row k="Neck" v={val(m.neck)} />
           <Row k="Shoulder" v={val(m.shoulder)} />
+          <Row k="Armhole" v={val(m.armhole)} />
           <Row k="Sleeve" v={val(m.arm)} />
-          <Row k="Collar" v={val(item.neckType)} />
-          <Row k="Cuff" v={val(item.handType)} />
+          {shirt ? null : <Row k="Waist" v={val(m.waist)} />}
+          {shirt ? null : <Row k="Hip" v={val(m.vest)} />}
           <Row k="Length" v={val(m.height)} />
         </Block>
-      ) : null}
+      )}
       {trouser ? (
         <Block title="Trouser">
           <Row k="Waist" v={val(m.waist)} />
@@ -94,11 +96,10 @@ export function SpecSheet({ item }: { item: SpecItem }) {
           <Row k="Hip" v={val(m.vest)} />
           <Row k="Fit / size" v={val(item.size)} />
         </Block>
-      ) : shirt || accessory ? null : (
-        <Block title="Lower body">
-          <Row k="Waist" v={val(m.waist)} />
-          <Row k="Hip" v={val(m.vest)} />
-          <Row k="Inseam" v={val(m.height)} />
+      ) : accessory ? null : (
+        <Block title="Style">
+          <Row k="Neck style" v={val(item.neckType)} />
+          <Row k="Sleeve style" v={val(item.handType)} />
         </Block>
       )}
       {val(item.notes) ? (

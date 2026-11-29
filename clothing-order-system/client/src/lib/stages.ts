@@ -49,16 +49,21 @@ export function measureSummary(m?: {
   shoulder?: string;
   arm?: string;
   chest?: string;
+  inseam?: string;
+  neck?: string;
+  armhole?: string;
 } | null) {
   if (!m) return "";
   return [
-    m.chest && `chest ${m.chest}`,
-    m.breast && `bust ${m.breast}`,
+    m.breast ? `bust ${m.breast}` : m.chest && `chest ${m.chest}`,
+    m.neck && `neck ${m.neck}`,
+    m.armhole && `armhole ${m.armhole}`,
     m.waist && `waist ${m.waist}`,
     m.shoulder && `shoulder ${m.shoulder}`,
     m.arm && `sleeve ${m.arm}`,
-    m.height && `height ${m.height}`,
-    m.vest && `vest ${m.vest}`
+    m.height && `length ${m.height}`,
+    m.vest && `hip ${m.vest}`,
+    m.inseam && `trouser length ${m.inseam}`
   ]
     .filter(Boolean)
     .join(" · ");

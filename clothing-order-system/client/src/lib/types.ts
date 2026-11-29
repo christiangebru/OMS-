@@ -108,6 +108,8 @@ export interface OrderItem {
     chest?: string;
     /** Trouser length. */
     inseam?: string;
+    neck?: string;
+    armhole?: string;
   };
   currentStage?: ProductionStage | null;
   /** Order list: scanned out of currentStage, waiting for the next step. */
