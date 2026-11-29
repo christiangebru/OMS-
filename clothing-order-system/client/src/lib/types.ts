@@ -670,6 +670,12 @@ export interface DashboardBusiness {
 
 export interface QueueItem {
   itemId: string;
+  /** Group order this person's order belongs to. */
+  group?: { _id: string; name: string } | null;
+  /** 1-based position of the garment in its order. */
+  itemIndex?: number;
+  /** Part already joined into its garment. */
+  assembledAt?: string | null;
   barcodeValue: string;
   clothingType: string;
   clothingCode: string;

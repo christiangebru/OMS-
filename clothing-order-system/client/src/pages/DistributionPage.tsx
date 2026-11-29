@@ -6,7 +6,10 @@ import { daysLabel } from "@/lib/format";
 import { PageHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/PageHeader";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useToast } from "@/context/ToastContext";
-import { WorkerPlan, unplannedSteps } from "@/components/WorkerPlan";
+import { unplannedSteps } from "@/components/WorkerPlan";
+import { StepDiagram } from "@/components/StepDiagram";
+import { DuePill } from "@/components/StageChip";
+import { stageTone } from "@/lib/stageColors";
 import { groupBoard, itemCode, partNames, placeLabel } from "@/lib/boardGroups";
 import clsx from "clsx";
 
@@ -111,6 +114,56 @@ export function DistributionPage() {
       .join(" · ");
   }
 
+  /** One person's order: a header, then one card per garment / accessory. */
+  function OrderCard({ rows }: { rows: QueueItem[] }) {
+    const lead = rows[0];
+    const rush = lead.priority && lead.priority !== "NORMAL";
+    return (
+      <article
+        className={clsx(
+          "rounded-lg border border-l-4 bg-surface shadow-card",
+          lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong"
+        )}
+      >
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+          <Link to={`/orders/${encodeURIComponent(lead.orderId)}`} className="min-w-0 hover:text-accent">
+            <span className="text-base font-semibold text-ink">{lead.customer?.name || "—"}</span>
+            {rush && <span className="ml-2 text-xs font-bold text-amber-800">{lead.priority}</span>}
+            <span className="ml-2 text-xs text-ink-muted">
+              {lead.orderId} · {rows.length} {rows.length === 1 ? "piece" : "pieces"}
+            </span>
+          </Link>
+          <DuePill days={lead.daysRemaining} overdue={lead.overdue} text={daysLabel(lead.daysRemaining, lead.overdue)} />
+        </header>
+        <ul className="divide-y divide-line">
+          {rows.map((row) => (
+            <li key={row.itemId} className="space-y-2 px-4 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p className="min-w-0">
+                  <span className={clsx("mr-2 inline-block h-2 w-2 rounded-full align-middle", stageTone(row.place || "storage").dot)} aria-hidden />
+                  <span className="font-semibold text-ink">{row.clothingType}</span>
+                  {row.itemKind === "accessory" && (
+                    <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">accessory</span>
+                  )}
+                  <span className="ml-2 font-mono text-xs text-ink-muted">{itemCode(row)}</span>
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Now: <span className="font-medium text-ink">{whereNow(row)}</span>
+                </p>
+              </div>
+              <StepDiagram
+                steps={row.plan || []}
+                staff={staff}
+                busyStage={busy?.startsWith(`${row.itemId}:`) ? busy.split(":")[1] : null}
+                onChange={(stage, id) => void change(row, stage, id)}
+              />
+            </li>
+          ))}
+        </ul>
+      </article>
+    );
+  }
+
   const counts = {
     all: garments.length,
     missing: garments.filter(missing).length,
@@ -164,44 +217,45 @@ export function DistributionPage() {
             />
           </div>
 
+          {shown.length > 0 && (
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
+              <Legend tone="done" label="Done" />
+              <Legend tone="now" label="At it now" />
+              <Legend tone="next" label="Coming" />
+              <Legend tone="off" label="Off-site" />
+            </p>
+          )}
+
           {shown.length === 0 ? (
             <EmptyState
               title={filter === "missing" ? "Every step has a worker" : "Nothing here"}
               body={filter === "missing" ? "The scanner will hand each garment to the planned worker." : "No garments in production match."}
             />
           ) : (
-            <ul className="divide-y divide-line border border-line bg-surface">
-              {shown.map((row) => (
-                <li key={row.itemId} className="space-y-2 px-4 py-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <Link
-                      to={`/scan?barcode=${encodeURIComponent(itemCode(row))}`}
-                      className="min-w-0 hover:text-accent"
-                    >
-                      <span className="font-semibold text-ink">{row.customer?.name || "—"}</span>
-                      {row.priority !== "NORMAL" && (
-                        <span className="ml-2 text-xs font-bold text-amber-800">{row.priority}</span>
-                      )}
-                      <span className="ml-2 text-xs text-ink-muted">
-                        {row.clothingType} · <span className="font-mono">{itemCode(row)}</span>
+            <div className="space-y-5">
+              {sections(shown).map((sec) =>
+                sec.group ? (
+                  <section key={sec.key} className="rounded-lg border border-line bg-canvas/60 p-3">
+                    <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Group order</span>
+                      <Link to={`/orders/groups/${sec.group._id}`} className="text-base font-semibold text-ink hover:text-accent">
+                        {sec.group.name}
+                      </Link>
+                      <span className="text-xs text-ink-muted">
+                        {sec.orders.length} {sec.orders.length === 1 ? "person" : "people"}
                       </span>
-                    </Link>
-                    <p className="text-xs text-ink-muted">
-                      <span className="text-ink">{whereNow(row)}</span> ·{" "}
-                      <span className={row.overdue ? "font-semibold text-red-700" : ""}>
-                        {daysLabel(row.daysRemaining, row.overdue)}
-                      </span>
-                    </p>
-                  </div>
-                  <WorkerPlan
-                    steps={row.plan || []}
-                    staff={staff}
-                    busyStage={busy?.startsWith(`${row.itemId}:`) ? busy.split(":")[1] : null}
-                    onChange={(stage, id) => void change(row, stage, id)}
-                  />
-                </li>
-              ))}
-            </ul>
+                    </h2>
+                    <div className="space-y-3">
+                      {sec.orders.map((o) => (
+                        <OrderCard key={o.orderId} rows={o.rows} />
+                      ))}
+                    </div>
+                  </section>
+                ) : (
+                  <OrderCard key={sec.key} rows={sec.orders[0].rows} />
+                )
+              )}
+            </div>
           )}
 
           {counts.missing > 0 && (
@@ -225,5 +279,62 @@ function urgent(a: QueueItem, b: QueueItem) {
   return (
     rank(a) - rank(b) ||
     new Date(a.requiredCompletionDate || 0).getTime() - new Date(b.requiredCompletionDate || 0).getTime()
+  );
+}
+
+type Section = {
+  key: string;
+  group: { _id: string; name: string } | null;
+  orders: Array<{ orderId: string; rows: QueueItem[] }>;
+};
+
+/**
+ * Group order → each person's order → their garments. Rows come sorted by
+ * urgency, so each order and group sits where its most urgent garment is.
+ */
+function sections(rows: QueueItem[]): Section[] {
+  const orders = new Map<string, QueueItem[]>();
+  for (const r of rows) {
+    if (!orders.has(r.orderId)) orders.set(r.orderId, []);
+    orders.get(r.orderId)!.push(r);
+  }
+  const out: Section[] = [];
+  const byGroup = new Map<string, Section>();
+  for (const [orderId, list] of orders) {
+    list.sort((a, b) => (a.itemIndex || 0) - (b.itemIndex || 0));
+    const g = list[0].group;
+    if (!g) {
+      out.push({ key: orderId, group: null, orders: [{ orderId, rows: list }] });
+      continue;
+    }
+    let sec = byGroup.get(g._id);
+    if (!sec) {
+      sec = { key: `group:${g._id}`, group: g, orders: [] };
+      byGroup.set(g._id, sec);
+      out.push(sec);
+    }
+    sec.orders.push({ orderId, rows: list });
+  }
+  return out;
+}
+
+function Legend({ tone, label }: { tone: "done" | "now" | "next" | "off"; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className={clsx(
+          "inline-block h-3 w-3 rounded-full border-2",
+          tone === "done"
+            ? "border-emerald-500 bg-emerald-500"
+            : tone === "now"
+              ? "border-transparent bg-teal-600"
+              : tone === "next"
+                ? "border-teal-600 bg-surface"
+                : "border-dashed border-stone-400 bg-surface"
+        )}
+      />
+      {label}
+    </span>
   );
 }

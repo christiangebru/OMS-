@@ -38,7 +38,7 @@ function assignmentState(assignment) {
 export async function buildProductionQueue({ includeRecommendations = true } = {}) {
   const orders = await prisma.order.findMany({
     where: { productionStatus: { notIn: ["delivered", "ready_for_pickup"] } },
-    include: { customer: true, items: true }
+    include: { customer: true, items: true, group: { select: { id: true, name: true } } }
   });
 
   const items = orders.flatMap((o) => o.items.map((item) => ({ item, order: o })));
@@ -243,6 +243,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
           ? operationalPartBarcode(order.orderId, itemIndex, item.partCode, item.barcodeValue)
           : operationalItemBarcode(order.orderId, itemIndex, item.barcodeValue),
       itemKind: item.itemKind || "garment",
+      itemIndex,
       partCode: item.partCode || "",
       parentItemId: item.parentItemId || null,
       offSiteStages: item.offSiteStages || [],
@@ -257,6 +258,8 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       difficultyLevel: item.difficultyLevel,
       orderId: order.orderId,
       orderMongoId: order.id,
+      // Group order → this person's order → garments / accessories → parts.
+      group: order.group ? { _id: order.group.id, name: order.group.name } : null,
       productionStatus: order.productionStatus,
       priority: order.priority,
       requiredCompletionDate: order.requiredCompletionDate,
