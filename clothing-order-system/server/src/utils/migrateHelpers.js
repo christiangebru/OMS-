@@ -10,7 +10,7 @@ const NETELA_EMBROIDERED_SEQ = ["DESIGN", "EMBROIDERY", "FINISHING", "FRINGE_TWI
 export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   {
     key: "dress",
-    label: "Dress — upper body embroidery only",
+    label: "Dress · Plain",
     stageSequence: EMBROIDERY_SEQ,
     includesEmbroidery: true,
     itemKind: "garment",
@@ -23,7 +23,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   },
   {
     key: "womens_dress",
-    label: "Dress — full embroidery",
+    label: "Dress · Emb",
     stageSequence: EMBROIDERY_SEQ,
     includesEmbroidery: true,
     itemKind: "garment",
@@ -146,7 +146,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   // edges go out for fringe twisting (kuchet).
   {
     key: "netela",
-    label: "Netela — embroidered",
+    label: "Netela · Emb",
     stageSequence: NETELA_EMBROIDERED_SEQ,
     includesEmbroidery: true,
     itemKind: "accessory",
@@ -158,7 +158,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   // Tilet fabric (woven border, matches the dress): only fringe twisting, off-site.
   {
     key: "netela_tilet",
-    label: "Netela — tilet, no embroidery",
+    label: "Netela · Tilet",
     stageSequence: ["FRINGE_TWISTING", "SHOWROOM"],
     includesEmbroidery: false,
     itemKind: "accessory",
@@ -170,7 +170,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   // Plain tilet with a design embroidered on top: same route as embroidered.
   {
     key: "netela_tilet_embroidered",
-    label: "Netela — tilet with embroidery",
+    label: "Netela · Tilet Emb",
     stageSequence: NETELA_EMBROIDERED_SEQ,
     includesEmbroidery: true,
     itemKind: "accessory",

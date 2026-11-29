@@ -34,7 +34,7 @@ describe("real production routes", () => {
     request(app).post("/api/production/scan").set(auth(token)).send({ barcodeValue, stage, staffId });
 
   it("full-embroidery dress: embroidery is in-house by default", async () => {
-    const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+    const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" }]);
     expect(res.status).toBe(201);
     const l = await lookup(res.body.items[0].labelBarcode || res.body.items[0].barcodeValue);
     expect(l.body.scanDetails.timing.stageSequence).toEqual([
@@ -116,7 +116,7 @@ describe("real production routes", () => {
 
   it("upper-body-only dress: wrist and upper body get embroidery, lower body skips it", async () => {
     const res = await createOrder(
-      [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+      [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
       { partLabelMode: "all" }
     );
     expect(res.status).toBe(201);
@@ -235,7 +235,7 @@ describe("real production routes", () => {
     const netela = (code, label) => ({ ...base, clothingCode: code, clothingType: label, setChoice: "netela" });
 
     it("embroidered netela: embroidery and finishing in-house, then fringe twisting off-site", async () => {
-      const res = await createOrder([netela("NETELA", "Netela — embroidered")]);
+      const res = await createOrder([netela("NETELA", "Netela · Emb")]);
       expect(res.status).toBe(201);
       const item = res.body.items[0];
       expect(item.outsourced).toBe(false);
@@ -270,7 +270,7 @@ describe("real production routes", () => {
     });
 
     it("tilet netela without embroidery only goes out for fringe twisting", async () => {
-      const res = await createOrder([netela("NETELA_TILET", "Netela — tilet, no embroidery")]);
+      const res = await createOrder([netela("NETELA_TILET", "Netela · Tilet")]);
       expect(res.status).toBe(201);
       const item = res.body.items[0];
       expect(item.outsourced).toBe(true);
@@ -280,7 +280,7 @@ describe("real production routes", () => {
     });
 
     it("tilet with embroidery follows the embroidered route", async () => {
-      const res = await createOrder([netela("NETELA_TILET_EMBROIDERED", "Netela — tilet with embroidery")]);
+      const res = await createOrder([netela("NETELA_TILET_EMBROIDERED", "Netela · Tilet Emb")]);
       expect(res.status).toBe(201);
       const l = await lookup(res.body.items[0].labelBarcode);
       expect(l.body.scanDetails.timing.stageSequence).toEqual(["DESIGN", "EMBROIDERY", "FINISHING", "FRINGE_TWISTING", "SHOWROOM"]);
@@ -292,7 +292,7 @@ describe("real production routes", () => {
 
     it("a garment made as parts waits for them, then appears at final sewing", async () => {
       const res = await createOrder(
-        [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+        [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
         { partLabelMode: "all" }
       );
       const dress = res.body.items.find((i) => i.itemKind !== "part");
@@ -323,7 +323,7 @@ describe("real production routes", () => {
     });
 
     it("a garment whose next step is off-site is 'to send', not unassigned", async () => {
-      await createOrder([{ ...base, clothingCode: "NETELA_TILET", clothingType: "Netela — tilet, no embroidery", setChoice: "netela" }]);
+      await createOrder([{ ...base, clothingCode: "NETELA_TILET", clothingType: "Netela · Tilet", setChoice: "netela" }]);
       const q = await queue();
       expect(q.items[0].boardStatus).toBe("to_send");
       expect(q.summary.itemsToSend).toBe(1);
@@ -337,7 +337,7 @@ describe("real production routes", () => {
     it("received → storage → give → done → next station, with the planned worker", async () => {
       const worker = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
       const designer = await createStaff({ name: "Meron", stages: ["DESIGN"] });
-      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" }]);
       const item = res.body.items[0];
       const code = item.labelBarcode;
 
@@ -372,7 +372,7 @@ describe("real production routes", () => {
 
     it("a garment past embroidery before Design existed is not sent back to design", async () => {
       const worker = await createStaff({ name: "All", stages: ["SEWING_CUTTING", "EMBROIDERY", "FINAL_SEWING"] });
-      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" }]);
       const item = res.body.items[0];
       const now = new Date();
       for (const stage of ["SEWING_CUTTING", "EMBROIDERY"]) {
@@ -394,7 +394,7 @@ describe("real production routes", () => {
       await createStaff({ name: "Sara", stages: ["SEWING_CUTTING", "FINAL_SEWING"] });
       await createStaff({ name: "Meron", stages: ["DESIGN", "EMBROIDERY"] });
       await createStaff({ name: "Tigist", stages: ["FINISHING"] });
-      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" }]);
       const steps = await plan(res.body.items[0]._id);
       expect(steps.map((s) => [s.stage, s.staff?.name, s.state])).toEqual([
         ["SEWING_CUTTING", "Sara", "next"],
@@ -408,7 +408,7 @@ describe("real production routes", () => {
     it("the scanner uses the plan, and a manager change is used on the next scan", async () => {
       const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
       const abe = await createStaff({ name: "Abe", stages: ["SEWING_CUTTING"] });
-      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" }]);
+      const res = await createOrder([{ ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" }]);
       const item = res.body.items[0];
       const first = (await plan(item._id))[0].staff._id;
       const other = first === sara._id ? abe : sara;
@@ -429,7 +429,7 @@ describe("real production routes", () => {
     it("a garment made in parts: early steps are planned on the parts, receiving one receives all", async () => {
       await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"] });
       const res = await createOrder(
-        [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+        [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
         { partLabelMode: "all" }
       );
       const dress = res.body.items.find((i) => i.itemKind !== "part");
@@ -466,7 +466,7 @@ describe("real production routes", () => {
 
   describe("worker pile", () => {
     const queue = async () => (await request(app).get("/api/production/queue?lite=1").set(auth(token))).body;
-    const dress = { ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress — full embroidery" };
+    const dress = { ...base, clothingCode: "WOMENS_DRESS", clothingType: "Dress · Emb" };
 
     it("a busy worker can be given more; they wait in a pile and the most urgent starts next", async () => {
       const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
@@ -501,7 +501,7 @@ describe("real production routes", () => {
     it("a part's last own step sends it back to the manager, not to final sewing", async () => {
       const w = await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING"] });
       const res = await createOrder(
-        [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],
+        [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
         { partLabelMode: "all" }
       );
       const lb = res.body.items.find((i) => i.partCode === "LB");
