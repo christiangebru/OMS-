@@ -147,6 +147,8 @@ model OrderItem {
   color              String
   /// Colour of the inner fabric (Geber): beige | white | "" (not set).
   innerFabricColor   String    @default("")
+  /// Netela length: full | short ("" = not a netela / not set).
+  length             String    @default("")
   quantity           Int
   notes              String    @default("")
   neckType           String

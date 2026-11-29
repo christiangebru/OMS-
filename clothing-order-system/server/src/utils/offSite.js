@@ -308,7 +308,9 @@ export function buildMakerMessage({
   notes,
   neededBy,
   work = [],
-  hasLabel = false
+  hasLabel = false,
+  design = null,
+  pictures = []
 }) {
   const m = measurements && typeof measurements === "object" ? measurements : {};
   const sizes = MEASURE_LABELS.filter(([k]) => m[k] != null && String(m[k]).trim() !== "")
@@ -316,11 +318,28 @@ export function buildMakerMessage({
     .join(" · ");
   const hasMeasurements = Object.keys(m).some((k) => k !== "gender" && String(m[k] ?? "").trim() !== "");
   const workLine = work.length ? `Work: ${work.map((st) => WORK_LABELS[st] || st).join(", ")}` : "";
+  // How it should look: fabric, colour, neck, sleeve (shirt cutting needs these).
+  const d = design && typeof design === "object" ? design : {};
+  const designLine = [
+    d.length && `Length: ${d.length === "full" ? "Full length" : d.length === "short" ? "Short" : d.length}`,
+    d.fabric && `Fabric: ${d.fabric}`,
+    d.color && `Colour: ${d.color}`,
+    d.innerFabricColor && `Inner fabric: ${d.innerFabricColor}`,
+    d.neckType && `Neck: ${d.neckType}`,
+    d.handType && `Sleeve: ${d.handType}`
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const pictureLines = (pictures || []).filter(Boolean).length
+    ? ["Design pictures:", ...pictures.filter(Boolean)].join("\n")
+    : "";
   return [
     `${code} · ${customerName || "Customer"} · ${clothingType}`,
     workLine,
+    designLine,
     sizes || (hasMeasurements ? "Sizes: see order" : ""),
     notes ? `Notes: ${String(notes).trim()}` : "",
+    pictureLines,
     neededBy ? `Needed by: ${shortDate(neededBy)}` : "",
     // Made in the shop (netela for kuchet, cut pieces): it already carries its
     // label. Only a garment made outside needs the code written on it.

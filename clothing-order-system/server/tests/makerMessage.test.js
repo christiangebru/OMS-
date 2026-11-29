@@ -9,4 +9,18 @@ describe("buildMakerMessage", () => {
     expect(labelled).not.toContain("Please write");
     expect(labelled).toContain("Work: Fringe twisting (kuchet)");
   });
+
+  it("tells the maker how the garment should look and links the design pictures", () => {
+    const msg = buildMakerMessage({
+      code: "ORD-2-1",
+      customerName: "Abebe",
+      clothingType: "Shirt",
+      work: ["SEWING_CUTTING"],
+      hasLabel: true,
+      design: { fabric: "Cotton", color: "White", neckType: "V-shape", handType: "wide" },
+      pictures: ["https://api.example.com/uploads/a.jpg"]
+    });
+    expect(msg).toContain("Fabric: Cotton · Colour: White · Neck: V-shape · Sleeve: wide");
+    expect(msg).toContain("Design pictures:\nhttps://api.example.com/uploads/a.jpg");
+  });
 });

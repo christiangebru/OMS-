@@ -90,6 +90,8 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     partCodes: ["WR", "BD"],
     // Cut/prepare off-site → back for embroidery → out again to finish → re-enter at finishing.
     offSiteStages: ["SEWING_CUTTING", "FINAL_SEWING"],
+    // The whole shirt goes out for cutting; parts split only for design/embroidery.
+    partSkipStages: { WR: ["SEWING_CUTTING"], BD: ["SEWING_CUTTING"] },
     compactLabel: false,
     measurementProfile: "male"
   },

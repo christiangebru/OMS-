@@ -11,6 +11,7 @@ import { stageTone } from "@/lib/stageColors";
 import { WorkerPlan } from "@/components/WorkerPlan";
 import { SpecSheet } from "@/components/SpecSheet";
 import { CameraScanPane } from "@/components/CameraScanPane";
+import { partName } from "@/lib/labels";
 import { SmartImage } from "@/components/SmartImage";
 import clsx from "clsx";
 
@@ -325,7 +326,7 @@ export function ScanPage() {
                             ? move.fromStage
                             : details.production?.offSiteTrip && !details.production.offSiteTrip.returnedAt
                               ? "OFF_SITE"
-                              : move?.kind === "none"
+                              : move?.kind === "none" && !move.waitsForWhole?.length
                                 ? "SHOWROOM"
                                 : "storage"
                       ).dot
@@ -502,6 +503,7 @@ function whereNow(d: ScanDetails) {
     return `${stageLabel(m.fromStage)}${who ? ` · ${who} working on it` : ""}`;
   }
   if (d.order.productionStatus === "delivered") return "Delivered";
+  if (m?.waitsForWhole?.length) return `Waiting for the whole garment (${m.waitsForWhole.map((s) => stageLabel(s)).join(", ")})`;
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
   if (m && !m.received && (m.kind === "receive")) return "Not received yet";
   return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
@@ -555,12 +557,25 @@ function MoveBody({ move, scanOut, delivered }: { move: NextMove; scanOut?: bool
             {move.parts?.ready || 0} of {move.parts?.total || 0} parts ready
           </p>
           <p className="text-xs text-ink-muted">
-            Scan the part labels ({move.parts?.codes.join(", ")}) to move them. This garment goes to final sewing when
-            all parts are ready.
+            Scan the part labels ({move.parts?.codes.map(partName).join(", ")}) to move them. This garment goes to
+            final sewing when all parts are ready.
           </p>
         </div>
       );
     case "none":
+      if (move.waitsForWhole?.length) {
+        return (
+          <div>
+            <p className="ui-label">Not yet</p>
+            <p className="text-lg font-semibold text-ink">
+              First the whole garment: {move.waitsForWhole.map((s) => stageLabel(s)).join(", ")}
+            </p>
+            <p className="text-xs text-ink-muted">
+              The parts start after that. Scan the garment's own label to move it.
+            </p>
+          </div>
+        );
+      }
       if (move.partDone) {
         return (
           <div>

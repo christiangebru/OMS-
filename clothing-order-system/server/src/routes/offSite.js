@@ -14,7 +14,9 @@ import {
   openOffSiteCheckpoint,
   pendingOffSiteWindow
 } from "../utils/offSite.js";
-import { isGarmentCompleteStage } from "../utils/productionModel.js";
+import { assemblyStage, isGarmentCompleteStage, partLabel } from "../utils/productionModel.js";
+import { joinPartsForTrip } from "../utils/partPhase.js";
+import { publicImageUrl } from "../utils/publicImage.js";
 import { operationalItemBarcode, operationalPartBarcode } from "../utils/barcode.js";
 import { syncOrderStatusFromItems } from "../utils/syncOrderFromStages.js";
 import { buildScanDetails } from "../utils/scanDetails.js";
@@ -41,6 +43,25 @@ function codeFor(item, order) {
     : operationalItemBarcode(order.orderId, item.itemIndex || 1, item.barcodeValue);
 }
 
+/** A part's trip that reaches assembly (final sewing) is its garment's trip. */
+function partTripIsGarments(item, route, stages) {
+  if (item.itemKind !== "part") return false;
+  const at = assemblyStage(route.stageSequence);
+  return Boolean(at) && stages.some((st) => route.stageSequence.indexOf(st) >= route.stageSequence.indexOf(at));
+}
+
+const DESIGN_IMAGE_KINDS = new Set(["design", "embroidery", "front", "back", "sleeve", "collar", "fabric"]);
+
+/** Reference pictures the maker should see (design first), as public links. */
+function designPictures(item) {
+  const base = process.env.API_PUBLIC_URL || "";
+  return [...(item.images || [])]
+    .sort((a, b) => (a.category === "design" ? -1 : 0) - (b.category === "design" ? -1 : 0) || a.sortOrder - b.sortOrder)
+    .filter((im) => DESIGN_IMAGE_KINDS.has(im.category) || im.category === "other")
+    .map((im) => ({ url: publicImageUrl(im.imageUrl, base), category: im.category, caption: im.caption || "" }))
+    .filter((im) => /^https?:\/\//.test(im.url));
+}
+
 function rowFor(item, order, customer, cps, route, neededBy) {
   const open = openOffSiteCheckpoint(cps);
   const code = codeFor(item, order);
@@ -51,6 +72,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
   // A maker who makes the whole garment (trouser) needs no work list; anyone
   // doing one step (cutting, fringe twisting) is told which.
   const work = outsourced && covered.includes("SEWING_CUTTING") ? [] : covered;
+  const pictures = designPictures(item);
   return {
     itemId: item.id,
     code,
@@ -64,6 +86,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
     priority: order.priority || "NORMAL",
     outsourced,
     trip: offSiteTripSummary(open),
+    pictures,
     message: buildMakerMessage({
       code,
       customerName: customer?.name,
@@ -71,6 +94,16 @@ function rowFor(item, order, customer, cps, route, neededBy) {
       work,
       measurements: item.measurements,
       notes: item.notes,
+      design: {
+        length: item.length,
+        fabric: item.fabricType,
+        color: item.color,
+        innerFabricColor: item.innerFabricColor,
+        // Neck and sleeve only mean something on a garment (not a netela).
+        neckType: item.itemKind === "accessory" ? "" : item.neckType,
+        handType: item.itemKind === "accessory" ? "" : item.handType
+      },
+      pictures: pictures.map((p) => p.url),
       hasLabel: !outsourced,
       neededBy: open?.expectedReturnAt || neededBy || order.requiredCompletionDate
     })
@@ -86,7 +119,7 @@ router.get("/", async (_req, res) => {
       NOT: { itemKind: "part", assembledAt: { not: null } },
       orderRel: { productionStatus: { notIn: ["delivered", "ready_for_pickup"] } }
     },
-    include: { checkpoints: true, orderRel: { include: { customer: true } } }
+    include: { checkpoints: true, images: true, orderRel: { include: { customer: true } } }
   });
   const away = [];
   const toSend = [];
@@ -97,6 +130,10 @@ router.get("/", async (_req, res) => {
     const route = await routeFor(it);
     if (!awayNow && !route.offSiteStages.length) continue;
     if (!awayNow && nextExpectedStage(cps, route.stageSequence, route.offSiteStages) !== OFF_SITE_STAGE) continue;
+    if (
+      !awayNow &&
+      partTripIsGarments(it, route, pendingOffSiteWindow(cps, route.stageSequence, route.offSiteStages)?.stages || [])
+    ) continue;
     const row = rowFor(it, it.orderRel, it.orderRel.customer, cps, route);
     if (row.trip) away.push(row);
     else {
@@ -125,7 +162,7 @@ router.post(
 
     const item = await prisma.orderItem.findUnique({
       where: { id: req.params.id },
-      include: { checkpoints: true, orderRel: { include: { customer: true } } }
+      include: { checkpoints: true, images: true, orderRel: { include: { customer: true } } }
     });
     if (!item) return res.status(404).json({ message: "Garment not found" });
     const route = await routeFor(item);
@@ -143,6 +180,11 @@ router.post(
     }
     const due = req.body.expectedReturnAt ? new Date(req.body.expectedReturnAt) : null;
     const covered = pendingOffSiteWindow(cps, route.stageSequence, route.offSiteStages)?.stages || [];
+    if (partTripIsGarments(item, route, covered)) {
+      return res.status(400).json({
+        message: `This ${partLabel(item.partCode).toLowerCase()} goes with the whole garment. Send the garment's own label.`
+      });
+    }
     const handler = clip(req.body.offSiteHandlerName, 120);
 
     await prisma.$transaction(async (tx) => {
@@ -159,6 +201,7 @@ router.post(
           notes: "Sent by message (no scan)"
         }
       });
+      await joinPartsForTrip(tx, item, covered, route.stageSequence);
       await syncOrderStatusFromItems(item.order, req.user.id, tx);
       await tx.productionLog.create({
         data: {

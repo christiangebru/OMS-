@@ -67,7 +67,8 @@ export function labelsForOrder(order: Order): OrderLabels {
       key: it._id || code,
       kind: it.itemKind === "accessory" ? "accessory" : "garment",
       code,
-      title: it.clothingType,
+      // A netela's length tells full and short apart at a glance.
+      title: it.length === "full" ? `${it.clothingType} · Full` : it.length === "short" ? `${it.clothingType} · Short` : it.clothingType,
       subtitle: customer
     };
     if (label.kind === "accessory") {

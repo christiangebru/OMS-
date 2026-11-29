@@ -17,6 +17,7 @@ import {
 import { planSteps, publicSteps } from "./workerPlan.js";
 import { pileOrder } from "./workerPile.js";
 import { itemOffSiteStages, offSiteTripSummary } from "./offSite.js";
+import { wholeGarmentStages, wholeStagesLeft, workedAsWhole } from "./partPhase.js";
 
 function daysUntil(date) {
   if (!date) return null;
@@ -96,8 +97,23 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
     return seqCache.get(cacheKey);
   }
 
+  // Parts whose garment is still being made whole (the shirt out for cutting)
+  // are not on the floor yet: the garment's card stands for them.
+  const partsNotStarted = new Set();
+  const wholeByGarment = new Map();
+  for (const { item } of items) {
+    const famParts = partsByParent.get(item.id);
+    if (!famParts?.length) continue;
+    const info = await seqFor(item.clothingType, item.clothingCode, item.skipStages);
+    const whole = wholeGarmentStages(info.stageSequence, famParts);
+    const left = wholeStagesLeft(cpByItem.get(item.id) || [], info.stageSequence, famParts);
+    wholeByGarment.set(item.id, { whole, left });
+    if (left.length) famParts.forEach((p) => partsNotStarted.add(p.id));
+  }
+
   const rows = [];
   for (const { item, order } of items) {
+    if (partsNotStarted.has(item.id)) continue;
     const seqInfo = await seqFor(item.clothingType, item.clothingCode, item.skipStages);
     const cps = cpByItem.get(item.id) || [];
     const offStages = itemOffSiteStages(item, seqInfo.offSiteStages);
@@ -113,7 +129,8 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
     const parts = item.itemKind === "part" ? [] : (partsByParent.get(item.id) || []).filter((p) => !p.assembledAt);
     let partSummary = null;
     let waitingForParts = false;
-    if (parts.length && !cps.some((c) => c.stage !== "RECEIVED")) {
+    const wholePhase = wholeByGarment.get(item.id) || { whole: [], left: [] };
+    if (parts.length && !wholePhase.left.length && !workedAsWhole(cps, wholePhase.whole)) {
       const partStates = [];
       for (const p of parts) {
         const pSeq = (await seqFor(p.clothingType, p.clothingCode, p.skipStages)).stageSequence;
@@ -235,6 +252,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       fabricType: item.fabricType,
       color: item.color,
       innerFabricColor: item.innerFabricColor || "",
+      length: item.length || "",
       size: item.size,
       difficultyLevel: item.difficultyLevel,
       orderId: order.orderId,

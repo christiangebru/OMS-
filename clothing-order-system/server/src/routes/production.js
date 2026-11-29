@@ -30,6 +30,7 @@ import { resolveRequestedStage } from "../utils/stageSequence.js";
 import { OFF_SITE_STAGE, openOffSiteCheckpoint, pendingOffSiteWindow, offSiteWindows } from "../utils/offSite.js";
 import { packOrder, deliverPackedOrder, packagingMessage } from "../utils/orderPack.js";
 import { itemOffSiteStages } from "../utils/offSite.js";
+import { joinPartsForTrip, partWaitsFor } from "../utils/partPhase.js";
 
 const router = Router();
 
@@ -133,6 +134,36 @@ async function recordStagesDoneOnParts(tx, itemId, stageSequence, offSiteStages,
       data: { orderItemId: itemId, stage: st, checkedInAt: now, checkedOutAt: now, notes: "Done on parts" }
     });
   }
+}
+
+const STAGE_WORDS = {
+  SEWING_CUTTING: "sewing & cutting",
+  DESIGN: "design",
+  EMBROIDERY: "embroidery",
+  FINAL_SEWING: "final sewing",
+  FINISHING: "finishing"
+};
+const stageWord = (st) => STAGE_WORDS[st] || String(st).toLowerCase();
+
+/**
+ * A part was scanned out. Once every part of the garment has finished its own
+ * steps, the garment carries on from assembly: record the parts' steps on it
+ * now, so its next step (final sewing, in the shop or off-site) shows at once.
+ */
+async function recordWhenPartsReady(tx, garmentId) {
+  const garment = await tx.orderItem.findUnique({ where: { id: garmentId } });
+  if (!garment || garment.assembledAt) return;
+  const parts = await tx.orderItem.findMany({ where: { parentItemId: garmentId, assembledAt: null } });
+  if (!parts.length) return;
+  const info = await resolveStageSequence(garment.clothingType, garment.clothingCode, garment.skipStages);
+  const assembleAt = assemblyStage(info.stageSequence);
+  if (!assembleAt) return;
+  const partCps = await tx.stageCheckpoint.findMany({ where: { orderItemId: { in: parts.map((p) => p.id) } } });
+  const byPart = new Map(parts.map((p) => [p.id, partCps.filter((c) => c.orderItemId === p.id)]));
+  if (!parentReadyForAssembly(parts, byPart, info.stageSequence)) return;
+  const own = await tx.stageCheckpoint.findMany({ where: { orderItemId: garmentId } });
+  if (own.some((c) => !c.checkedOutAt)) return;
+  await recordStagesDoneOnParts(tx, garmentId, info.stageSequence, itemOffSiteStages(garment, info.offSiteStages), assembleAt);
 }
 
 function offSiteTripData(body) {
@@ -263,6 +294,9 @@ router.post(
             where: { orderItemId: item.id, stage: { in: stepNames }, completedAt: null },
             data: { completedAt: new Date() }
           });
+          if (item.itemKind === "part" && item.parentItemId) {
+            await recordWhenPartsReady(tx, item.parentItemId);
+          }
           if (stage === "FINAL_SEWING" || (stage === "FINISHING" && !stageSequence.includes("FINAL_SEWING"))) {
             const now = new Date();
             await tx.orderItem.update({ where: { id: item.id }, data: { assembledAt: now } });
@@ -299,6 +333,16 @@ router.post(
         action = "check_out";
       } else {
         // Check-in (for OFF_SITE: the garment leaves the shop)
+        if (!adminOverride && stage !== "RECEIVED") {
+          const waits = await partWaitsFor(prisma, item);
+          if (waits.length) {
+            return res.status(400).json({
+              message: `The whole ${item.clothingType.toLowerCase()} must come back from ${waits
+                .map(stageWord)
+                .join(", ")} first. Its parts start after that.`
+            });
+          }
+        }
         let routeChange = null;
         if (stage === OFF_SITE_STAGE && req.body.offSiteFor) {
           const cps = await prisma.stageCheckpoint.findMany({ where: { orderItemId: item.id } });
@@ -397,6 +441,9 @@ router.post(
           }
           if (assemblingFromParts) {
             await recordStagesDoneOnParts(tx, item.id, stageSequence, offSiteStages, stage);
+          }
+          if (goingOffSite) {
+            await joinPartsForTrip(tx, item, trip.coveredStages || [], stageSequence);
           }
           const cp = await tx.stageCheckpoint.create({
             data: {

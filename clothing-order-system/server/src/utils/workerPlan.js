@@ -5,6 +5,7 @@ import { CANONICAL_WORKSTATION_STAGES, canonicalStage, skillStageVariants } from
 import { resolveStageSequence } from "./stageSequence.js";
 import { isOffSiteStageName, itemOffSiteStages } from "./offSite.js";
 import { assemblyStage, findCheckpoint, routeForCheckpoints, stepStageNames } from "./productionModel.js";
+import { wholeGarmentStages, workedAsWhole } from "./partPhase.js";
 
 /**
  * The worker plan: who does each in-shop step of a garment, decided once
@@ -91,14 +92,16 @@ function rowStepState(info, stage) {
 export function planSteps(fam) {
   const g = fam.info.get(fam.garment.id);
   // A garment worked on as a whole (legacy) does not use its parts.
-  const gWorked = g.cps.some((c) => c.stage !== "RECEIVED");
+  // Steps every part skips (the shirt's cutting) are done on the whole garment.
+  const whole = wholeGarmentStages(g.route, fam.parts.map((p) => fam.info.get(p.id)?.item || p));
+  const gWorked = workedAsWhole(g.cps, whole);
   const parts = gWorked ? [] : fam.parts;
   const assembleAt = parts.length ? assemblyStage(g.route) : null;
   const splitAt = assembleAt ? g.route.indexOf(assembleAt) : -1;
 
   const steps = [];
   for (const stage of g.route) {
-    const onParts = splitAt >= 0 && g.route.indexOf(stage) < splitAt;
+    const onParts = splitAt >= 0 && g.route.indexOf(stage) < splitAt && !whole.includes(stage);
     const targets = onParts ? parts.filter((p) => fam.info.get(p.id).route.includes(stage)) : [fam.garment];
     if (!targets.length) continue;
     const offSite = targets.every((t) => fam.info.get(t.id).off.includes(stage));

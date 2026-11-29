@@ -103,6 +103,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         fabricType: fields.fabricType,
         color: fields.color,
         innerFabricColor: fields.innerFabricColor || "",
+        length: fields.length || "",
         quantity: fields.quantity,
         notes: fields.notes,
         neckType: fields.neckType,
@@ -222,6 +223,7 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       };
       if (fields.audience !== undefined) data.audience = fields.audience;
       if (fields.innerFabricColor !== undefined) data.innerFabricColor = fields.innerFabricColor;
+      if (fields.length !== undefined) data.length = fields.length;
       if (fields.setChoice !== undefined) data.setChoice = fields.setChoice;
       if (fields.offSiteStages) data.offSiteStages = fields.offSiteStages;
       await client.orderItem.update({ where: { id }, data });

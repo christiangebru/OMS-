@@ -119,6 +119,7 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
         fabricType: it.fabricType,
         color: it.color,
         innerFabricColor: it.innerFabricColor || "",
+        length: it.length || "",
         quantity: it.quantity,
         notes: it.notes,
         neckType: it.neckType,
