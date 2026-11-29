@@ -27,9 +27,9 @@ export const NETELA_KEYS: AccessoryKey[] = ["netela", "netela_tilet", "netela_ti
 
 export const FEMALE_ACCESSORY_OPTIONS: Array<{ id: AccessoryKey; label: string }> = [
   { id: "belt", label: "Belt" },
-  { id: "netela", label: "Netela — embroidered" },
-  { id: "netela_tilet", label: "Netela — tilet, no embroidery" },
-  { id: "netela_tilet_embroidered", label: "Netela — tilet with embroidery" }
+  { id: "netela", label: "Netela · Emb" },
+  { id: "netela_tilet", label: "Netela · Tilet" },
+  { id: "netela_tilet_embroidered", label: "Netela · Tilet Emb" }
 ];
 
 export function isMaleAudience(audience?: string | null): audience is "men" | "kids_boy" {
