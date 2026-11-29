@@ -300,7 +300,16 @@ const WORK_LABELS = {
   FRINGE_TWISTING: "Fringe twisting (kuchet)"
 };
 
-export function buildMakerMessage({ code, customerName, clothingType, measurements, notes, neededBy, work = [] }) {
+export function buildMakerMessage({
+  code,
+  customerName,
+  clothingType,
+  measurements,
+  notes,
+  neededBy,
+  work = [],
+  hasLabel = false
+}) {
   const m = measurements && typeof measurements === "object" ? measurements : {};
   const sizes = MEASURE_LABELS.filter(([k]) => m[k] != null && String(m[k]).trim() !== "")
     .map(([k, label]) => `${label} ${String(m[k]).trim()}`)
@@ -313,7 +322,9 @@ export function buildMakerMessage({ code, customerName, clothingType, measuremen
     sizes || (hasMeasurements ? "Sizes: see order" : ""),
     notes ? `Notes: ${String(notes).trim()}` : "",
     neededBy ? `Needed by: ${shortDate(neededBy)}` : "",
-    `Please write ${code} on the garment.`
+    // Made in the shop (netela for kuchet, cut pieces): it already carries its
+    // label. Only a garment made outside needs the code written on it.
+    hasLabel ? "" : `Please write ${code} on the garment.`
   ]
     .filter(Boolean)
     .join("\n");

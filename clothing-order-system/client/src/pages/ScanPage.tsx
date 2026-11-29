@@ -7,6 +7,7 @@ import { isManagerRole, isFloorRole, canSee } from "@/lib/roles";
 import { stageLabel, shortOrderId, daysLabel, formatDate, formatMoney, labelBarcode } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
+import { stageTone } from "@/lib/stageColors";
 import { WorkerPlan } from "@/components/WorkerPlan";
 import { SpecSheet } from "@/components/SpecSheet";
 import { CameraScanPane } from "@/components/CameraScanPane";
@@ -302,7 +303,24 @@ export function ScanPage() {
                   </Chip>
                   {details.order.priority && details.order.priority !== "NORMAL" && <Chip tone="amber">{details.order.priority}</Chip>}
                 </div>
-                <p className="mt-3 text-sm text-ink">
+                <p className="mt-3 flex items-center gap-1.5 text-sm text-ink">
+                  <span
+                    aria-hidden
+                    className={clsx(
+                      "h-2 w-2 shrink-0 rounded-full",
+                      stageTone(
+                        details.order.productionStatus === "delivered"
+                          ? "DELIVERED"
+                          : move?.kind === "transfer"
+                            ? move.fromStage
+                            : details.production?.offSiteTrip && !details.production.offSiteTrip.returnedAt
+                              ? "OFF_SITE"
+                              : move?.kind === "none"
+                                ? "SHOWROOM"
+                                : "storage"
+                      ).dot
+                    )}
+                  />
                   <span className="text-ink-muted">Now: </span>
                   <span className="font-semibold">{whereNow(details)}</span>
                 </p>
@@ -311,7 +329,7 @@ export function ScanPage() {
               {/* The one thing to do */}
               {move && canCheck && (
                 <section className="space-y-3 border-2 border-accent bg-surface p-4">
-                  <MoveBody move={move} scanOut={scanOutMode} />
+                  <MoveBody move={move} scanOut={scanOutMode} delivered={details.order.productionStatus === "delivered"} />
 
                   {move.needsWorker && ["start", "transfer", "back"].includes(move.kind) && !scanOutMode && (
                     <div className="space-y-1 text-sm">
@@ -468,12 +486,13 @@ function whereNow(d: ScanDetails) {
     const who = h?.name || p?.currentWorker?.name;
     return `${stageLabel(m.fromStage)}${who ? ` · ${who} working on it` : ""}`;
   }
+  if (d.order.productionStatus === "delivered") return "Delivered";
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
   if (m && !m.received && (m.kind === "receive")) return "Not received yet";
   return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
-function MoveBody({ move, scanOut }: { move: NextMove; scanOut?: boolean }) {
+function MoveBody({ move, scanOut, delivered }: { move: NextMove; scanOut?: boolean; delivered?: boolean }) {
   const to = move.toOffSite ? "Off-site" : stageLabel(move.toStage || "");
   if (scanOut) {
     return (
@@ -533,6 +552,14 @@ function MoveBody({ move, scanOut }: { move: NextMove; scanOut?: boolean }) {
             <p className="ui-label">Part done</p>
             <p className="text-lg font-semibold text-ink">Waiting for the other parts</p>
             <p className="text-xs text-ink-muted">Scan the garment label when every part is ready — it goes to final sewing.</p>
+          </div>
+        );
+      }
+      if (delivered) {
+        return (
+          <div>
+            <p className="ui-label">Complete</p>
+            <p className="text-lg font-semibold text-emerald-800">✓ Delivered to the customer</p>
           </div>
         );
       }
@@ -697,8 +724,10 @@ function OrderScan({
   const action = details.production?.action;
   const stage = (details.production?.actionStage || details.timing.nextExpectedStage) as ProductionStage;
   const incomplete = details.production?.incompleteItems || [];
-  const label =
-    action === "pack" || stage === "PACKAGING"
+  const delivered = action === "done" || details.order.productionStatus === "delivered";
+  const label = delivered
+    ? null
+    : action === "pack" || stage === "PACKAGING"
       ? "Pack order"
       : action === "deliver" || stage === "DELIVERED"
         ? "Mark picked up / delivered"
@@ -735,7 +764,17 @@ function OrderScan({
           </li>
         ))}
       </ul>
-      {action === "blocked" || incomplete.length > 0 ? (
+      {delivered ? (
+        <div className="flex items-center gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white">
+            ✓
+          </span>
+          <div>
+            <p className="font-semibold text-emerald-900">Order complete — delivered</p>
+            <p className="text-xs text-emerald-800">Picked up by the customer. Nothing left to do.</p>
+          </div>
+        </div>
+      ) : action === "blocked" || incomplete.length > 0 ? (
         <p className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Not ready to pack: {incomplete.length} garment{incomplete.length === 1 ? "" : "s"} still in production.
         </p>

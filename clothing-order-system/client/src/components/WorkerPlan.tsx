@@ -3,6 +3,7 @@ import type { PlanStep, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
 import { canDo } from "@/lib/boardGroups";
 import { partName } from "@/lib/labels";
+import { stageTone } from "@/lib/stageColors";
 
 /**
  * A garment's worker plan: each step and who does it. Filled automatically;
@@ -29,7 +30,8 @@ export function WorkerPlan({
           <li
             key={step.stage}
             className={clsx(
-              "min-w-[112px] flex-1 border px-2 py-1.5 sm:flex-none",
+              "min-w-[112px] flex-1 border border-l-4 px-2 py-1.5 sm:flex-none",
+              stageTone(step.offSite ? "OFF_SITE" : step.stage).edge,
               step.state === "now"
                 ? "border-accent bg-accent-soft"
                 : step.state === "done"

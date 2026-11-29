@@ -316,7 +316,7 @@
   border-width: 1.5px;
   padding-left: 0;
 }
-.label-card--accessory { border-radius: calc(var(--u) * 3 * var(--k)); }
+.label-card--accessory { border-radius: 0; border-style: double; border-width: 3px; }
 .label-card--accessory .label-kind {
   border: 1px solid #111;
   border-radius: 999px;
@@ -347,7 +347,7 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .label-sheet .label-card--accessory { border-radius: calc(var(--u) * 3); }
+  .label-sheet .label-card--accessory { border-radius: 0; }
   .label-sheet .label-part-code {
     margin: calc(var(--u) * -1.4) 0;
     -webkit-print-color-adjust: exact;
@@ -359,5 +359,5 @@
   }
   /* On a roll, keep the type shapes even without the outer border. */
   .label-sheet[data-mode="roll"] .label-card--part { border: 1.5px dashed #111; }
-  .label-sheet[data-mode="roll"] .label-card--accessory { border: 1px solid #111; }
+  .label-sheet[data-mode="roll"] .label-card--accessory { border: 3px double #111; }
 }

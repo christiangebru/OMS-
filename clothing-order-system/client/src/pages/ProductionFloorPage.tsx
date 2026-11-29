@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
+import { stageTone } from "@/lib/stageColors";
+import { DuePill as Pill } from "@/components/StageChip";
+import { useToast } from "@/context/ToastContext";
 import type { ProductionQueue, QueueItem } from "@/lib/types";
 import { daysLabel, formatDate, stageLabel } from "@/lib/format";
 import { PageHeader, ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
@@ -35,6 +38,8 @@ export function ProductionFloorPage() {
     () => (localStorage.getItem("floorView") as "places" | "workers") || "places"
   );
   const [err, setErr] = useState<string | null>(null);
+  // A garment whose parts are lit up across the columns (hover, or tapped "Show parts").
+  const [linked, setLinked] = useState<{ id: string; pinned: boolean } | null>(null);
   const hydrated = useRef(false);
 
   const load = useCallback(async () => {
@@ -64,6 +69,14 @@ export function ProductionFloorPage() {
   if (!items) return <Skeleton className="h-48" />;
 
   const all = groupBoard(items);
+  // Every part of a garment, wherever it is (also the finished ones the board hides).
+  const family = new Map<string, QueueItem[]>();
+  for (const r of items) {
+    if (r.itemKind !== "part" || !r.parentItemId || r.assembledAt) continue;
+    if (!family.has(r.parentItemId)) family.set(r.parentItemId, []);
+    family.get(r.parentItemId)!.push(r);
+  }
+  for (const rows of family.values()) rows.sort((a, b) => partOrder(a.partCode) - partOrder(b.partCode));
   const groups = all.filter((g) => !lateOnly || g.lead.overdue).sort(byUrgency);
   const places = roleStages ? PLACES.filter((p) => roleStages.includes(p)) : PLACES;
   const lateCount = all.filter((g) => g.lead.overdue).length;
@@ -135,7 +148,8 @@ export function ProductionFloorPage() {
                 >
                   <div
                     className={clsx(
-                      "mb-2 flex items-center justify-between gap-2 rounded-control px-2.5 py-1.5",
+                      "mb-2 flex items-center justify-between gap-2 rounded-control border-t-4 px-2.5 py-1.5",
+                      stageTone(place).edgeTop,
                       ready && cards.length ? "bg-accent text-white" : "bg-surface text-ink ring-1 ring-line"
                     )}
                   >
@@ -155,7 +169,14 @@ export function ProductionFloorPage() {
                   <ul className="space-y-2">
                     {cards.map((g) => (
                       <li key={g.key}>
-                        <FloorCard g={g} />
+                        <FloorCard
+                          g={g}
+                          manager={manager}
+                          onChanged={load}
+                          family={g.isParts ? family.get(g.rows[0].parentItemId || "") || [] : []}
+                          linked={linked}
+                          onLink={setLinked}
+                        />
                       </li>
                     ))}
                     {!cards.length && <li className="px-0.5 text-xs text-ink-faint">Empty</li>}
@@ -175,20 +196,8 @@ const PLACE_HINT: Record<string, string> = {
   ready: "Scanned out of a step. Give each one to its next station."
 };
 
-/** Due-date pill: red when late, amber when close, plain otherwise. */
 function DuePill({ g }: { g: BoardGroup }) {
-  const d = g.lead.daysRemaining;
-  const tone = g.lead.overdue ? "red" : d != null && d <= 2 ? "amber" : "plain";
-  return (
-    <span
-      className={clsx(
-        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular",
-        tone === "red" ? "bg-red-100 text-red-800" : tone === "amber" ? "bg-amber-100 text-amber-900" : "bg-canvas text-ink-muted"
-      )}
-    >
-      {daysLabel(d, g.lead.overdue)}
-    </span>
-  );
+  return <Pill days={g.lead.daysRemaining} overdue={g.lead.overdue} text={daysLabel(g.lead.daysRemaining, g.lead.overdue)} />;
 }
 
 /** One line: where it stands and who has it / gets it next. */
@@ -213,19 +222,69 @@ function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent"
   return { icon: "●", text: who ? `${who} working on it` : "At the station", tone: "accent" };
 }
 
-function FloorCard({ g }: { g: BoardGroup }) {
+const PART_ORDER = ["UB", "LB", "BD", "WR"];
+function partOrder(code?: string) {
+  const i = PART_ORDER.indexOf(String(code || "").toUpperCase());
+  return i < 0 ? 99 : i;
+}
+
+type Linked = { id: string; pinned: boolean } | null;
+
+function FloorCard({
+  g,
+  manager,
+  onChanged,
+  family,
+  linked,
+  onLink
+}: {
+  g: BoardGroup;
+  manager: boolean;
+  onChanged: () => void;
+  family: QueueItem[];
+  linked: Linked;
+  onLink: (l: Linked) => void;
+}) {
+  const { push } = useToast();
+  const parentId = g.isParts ? g.rows[0].parentItemId || "" : "";
+  const here = new Set(g.rows.map((r) => r.itemId));
+  const lit = Boolean(linked && parentId && linked.id === parentId);
+  const dim = Boolean(linked && !lit);
+  const [busy, setBusy] = useState(false);
   const lead = g.lead;
   const target = g.isParts ? itemCode(g.rows[0]) : g.code;
   const st = statusLine(g);
   const rush = lead.priority && lead.priority !== "NORMAL";
+  const away = g.place === "OFF_SITE";
+
+  /** Off-site: one tap brings it back (labelled or not — trousers have no label to scan). */
+  async function cameBack() {
+    setBusy(true);
+    try {
+      for (const r of g.rows) {
+        await apiJson(`/api/off-site/items/${r.itemId}/back`, { method: "POST", body: "{}" });
+      }
+      push(`${lead.customer?.name || g.code} is back`, "ok");
+      onChanged();
+    } catch (e) {
+      push(e instanceof ApiError ? e.message : "Could not mark it back", "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Link
-      to={`/scan?barcode=${encodeURIComponent(target)}`}
+    <div
+      onMouseEnter={() => parentId && !linked?.pinned && onLink({ id: parentId, pinned: false })}
+      onMouseLeave={() => !linked?.pinned && onLink(null)}
       className={clsx(
-        "block rounded-control border border-l-4 bg-surface px-3 py-2.5 shadow-card transition hover:-translate-y-px hover:shadow-lift",
-        lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong"
+        "rounded-control border border-l-4 bg-surface shadow-card transition hover:-translate-y-px hover:shadow-lift",
+        lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong",
+        lit && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
+        dim && "opacity-40"
       )}
     >
+    <Link to={`/scan?barcode=${encodeURIComponent(target)}`} className="block px-3 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 truncate text-[15px] font-semibold leading-tight text-ink">{lead.customer?.name || "—"}</p>
         <DuePill g={g} />
@@ -234,14 +293,33 @@ function FloorCard({ g }: { g: BoardGroup }) {
         {rush && <span className="mr-1 font-bold text-amber-800">{lead.priority}</span>}
         {g.title}
       </p>
-      {g.isParts && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {g.rows.map((r) => (
-            <span key={r.itemId} className="rounded bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink">
-              {partNames([r])}
-            </span>
-          ))}
-        </div>
+      {g.isParts && family.length > 0 && (
+        <ul className="mt-2 space-y-0.5 rounded bg-canvas px-2 py-1.5" aria-label="Where each part is">
+          {family.map((r) => {
+            const done = r.readyForAssembly || r.boardStatus === "ready_for_assembly";
+            const isHere = here.has(r.itemId);
+            const where = done ? "Done ✓" : isHere ? "here" : placeLabel(r.place || "storage");
+            return (
+              <li key={r.itemId} className="flex items-center gap-1.5 text-[11px]">
+                <span
+                  aria-hidden
+                  className={clsx("h-2 w-2 shrink-0 rounded-full", stageTone(done ? "done" : r.place).dot)}
+                />
+                <span className={clsx("min-w-0 truncate", isHere ? "font-semibold text-ink" : "text-ink-muted")}>
+                  {partNames([r])}
+                </span>
+                <span
+                  className={clsx(
+                    "ml-auto shrink-0",
+                    isHere ? "font-semibold text-accent" : done ? "font-semibold text-emerald-700" : "text-ink-muted"
+                  )}
+                >
+                  {where}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
       <p
         className={clsx(
@@ -253,6 +331,27 @@ function FloorCard({ g }: { g: BoardGroup }) {
         <span className="min-w-0">{st.text}</span>
       </p>
     </Link>
+    {g.isParts && family.length > 1 && (
+      <button
+        type="button"
+        onClick={() => onLink(linked?.pinned && lit ? null : { id: parentId, pinned: true })}
+        className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-ink-muted hover:bg-canvas hover:text-accent"
+        aria-pressed={lit && Boolean(linked?.pinned)}
+      >
+        {lit && linked?.pinned ? "✕ Stop showing parts" : `⛓ Show all ${family.length} parts on the floor`}
+      </button>
+    )}
+    {away && manager && (
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void cameBack()}
+        className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
+      >
+        {busy ? "…" : "↩ It came back"}
+      </button>
+    )}
+    </div>
   );
 }
 

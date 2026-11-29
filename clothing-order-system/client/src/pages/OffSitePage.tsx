@@ -286,7 +286,7 @@ export function OffSitePage() {
                               Message
                             </Button>
                             <Button type="button" size="sm" disabled={busy === r.itemId} onClick={() => void markBack(r)}>
-                              {busy === r.itemId ? "…" : "Back"}
+                              {busy === r.itemId ? "…" : "It came back"}
                             </Button>
                           </div>
                         </li>
@@ -329,7 +329,11 @@ export function OffSitePage() {
               Open in Telegram
             </a>
           </div>
-          <p className="text-xs text-ink-muted">Ask the maker to write the code on a piece of tape inside the garment.</p>
+          <p className="text-xs text-ink-muted">
+            {messageFor.outsourced
+              ? "No label yet: ask the maker to write the code on a piece of tape inside the garment."
+              : "It goes out with its label on — nothing to write."}
+          </p>
         </Dialog>
       )}
 
