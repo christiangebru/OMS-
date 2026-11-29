@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
 import type { NextMove, ProductionStage, ScanDetails, Staff } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
@@ -29,6 +29,7 @@ type ScanResult = { ok: boolean; action: string; message: string; scanDetails: S
 export function ScanPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [barcode, setBarcode] = useState(searchParams.get("barcode") || "");
   const [details, setDetails] = useState<ScanDetails | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
@@ -49,6 +50,8 @@ export function ScanPage() {
   const manager = isManagerRole(user?.role);
   const canCheck = manager || isFloorRole(user?.role);
   const canLabels = canSee(user?.role, "labels");
+  // Sending off-site happens on the Off-site page (maker, due date, message).
+  const offSitePage = canSee(user?.role, "offsite");
   const move = details?.production?.move;
   const isOrderScan = details?.scanKind === "order" || !details?.item;
   const toStage = move?.toStage || "";
@@ -156,6 +159,9 @@ export function ScanPage() {
         result = await scanCall("OFF_SITE");
       } else if (m.kind === "receive") {
         result = await apiJson(`/api/production/items/${details.item._id}/receive`, { method: "POST", body: "{}" });
+      } else if (m.kind === "send" && offSitePage) {
+        navigate(`/off-site?send=${encodeURIComponent(details.item._id)}`);
+        return;
       } else if (m.kind === "send") {
         result = await scanCall("OFF_SITE", undefined, trip());
       } else if (m.kind === "back" && !m.toStage) {
@@ -167,6 +173,10 @@ export function ScanPage() {
           m.holder?._id || details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
         step = `Checked out of ${stageLabel(m.fromStage || "")}`;
         result = await scanCall(m.fromStage!, holder);
+        if (m.toOffSite && offSitePage) {
+          navigate(`/off-site?send=${encodeURIComponent(details.item._id)}`);
+          return;
+        }
         if (m.toOffSite) result = await scanCall("OFF_SITE", undefined, trip());
         else if (m.toStage) result = await scanCall(m.toStage, m.needsWorker ? workerId : undefined);
         step = "";
@@ -381,7 +391,12 @@ export function ScanPage() {
                     </div>
                   )}
 
-                  {goingOffSite && move.kind !== "receive" && !scanOutMode && (
+                  {goingOffSite && move.kind !== "receive" && !scanOutMode && offSitePage && (
+                    <p className="text-xs text-ink-muted">
+                      Opens the Off-site page: choose the maker and due date, then send them the order details.
+                    </p>
+                  )}
+                  {goingOffSite && move.kind !== "receive" && !scanOutMode && !offSitePage && (
                     <div className="space-y-2 bg-amber-50 p-3">
                       <p className="text-xs font-semibold text-amber-900">Who is taking it? (optional)</p>
                       <input value={tripName} onChange={(e) => setTripName(e.target.value)} className="ui-input mt-0" placeholder="Name" maxLength={120} />
@@ -591,7 +606,7 @@ function moveButtonLabel(m: NextMove, workerName?: string) {
     case "receive":
       return "Received at the shop";
     case "send":
-      return "Send off-site";
+      return "Send off-site →";
     case "transfer":
       return `Done → ${to}${who}`;
     case "back":

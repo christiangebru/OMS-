@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import type { OffSiteTrip, OrderItem } from "@/lib/types";
 import { formatDate, shortOrderId, stageLabel } from "@/lib/format";
@@ -66,6 +66,10 @@ export function OffSitePage() {
   const [returned, setReturned] = useState<Label | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [mode, setMode] = usePrintMode();
+  // From the scanner: /off-site?send=<itemId> opens that garment's send form.
+  const [params, setParams] = useSearchParams();
+  const sendParam = params.get("send");
+  const opened = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -90,6 +94,25 @@ export function OffSitePage() {
     },
     [q]
   );
+
+  useEffect(() => {
+    if (!data || !sendParam || opened.current === sendParam) return;
+    opened.current = sendParam;
+    const row = data.toSend.find((r) => r.itemId === sendParam);
+    if (row) {
+      startSend(row);
+      requestAnimationFrame(() =>
+        document.getElementById(`send-${row.itemId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
+      );
+    } else if (data.away.some((r) => r.itemId === sendParam)) {
+      push("It is already away", "ok");
+    }
+    setParams((p) => {
+      p.delete("send");
+      return p;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, sendParam]);
 
   const toSend = (data?.toSend || []).filter(match);
   const awayGroups = useMemo(() => {
@@ -212,7 +235,11 @@ export function OffSitePage() {
               ) : (
                 <ul className="space-y-2">
                   {toSend.map((r) => (
-                    <li key={r.itemId} className="ui-card space-y-3 p-4">
+                    <li
+                      key={r.itemId}
+                      id={`send-${r.itemId}`}
+                      className={clsx("ui-card space-y-3 p-4", sending?.itemId === r.itemId && "ring-2 ring-accent")}
+                    >
                       <RowHead r={r} />
                       {sending?.itemId === r.itemId ? (
                         <div className="grid gap-2 rounded-control bg-canvas p-3 sm:grid-cols-3">
