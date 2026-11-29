@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
+import { StageIcon } from "@/components/StageIcon";
 import { stageTone } from "@/lib/stageColors";
 import { DuePill as Pill } from "@/components/StageChip";
-import { useToast } from "@/context/ToastContext";
 import type { ProductionQueue, QueueItem } from "@/lib/types";
 import { daysLabel, formatDate, stageLabel } from "@/lib/format";
 import { PageHeader, ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
@@ -25,8 +25,10 @@ import {
 import clsx from "clsx";
 
 /**
- * Where every garment is right now. One column per place; tap a card to open
- * it in the scanner, where its next step is one button.
+ * Where every garment is right now: a picture of the whole floor, nothing to
+ * press. One column per place; tap a card to see that person's whole order
+ * (group → order → garments, accessories and parts). Moving things is done
+ * with the scanner.
  */
 export function ProductionFloorPage() {
   const { user } = useAuth();
@@ -38,8 +40,10 @@ export function ProductionFloorPage() {
     () => (localStorage.getItem("floorView") as "places" | "workers") || "places"
   );
   const [err, setErr] = useState<string | null>(null);
-  // A garment whose parts are lit up across the columns (hover, or tapped "Show parts").
+  // A person's order lit up across the columns (hover, or tapped "Show the whole order").
   const [linked, setLinked] = useState<{ id: string; pinned: boolean } | null>(null);
+  // The order whose details are open.
+  const [detail, setDetail] = useState<string | null>(null);
   const hydrated = useRef(false);
 
   const load = useCallback(async () => {
@@ -78,6 +82,10 @@ export function ProductionFloorPage() {
   }
   for (const rows of family.values()) rows.sort((a, b) => partOrder(a.partCode) - partOrder(b.partCode));
   const groups = all.filter((g) => !lateOnly || g.lead.overdue).sort(byUrgency);
+  // How many cards each person's order has on the floor.
+  const cardsPerOrder = new Map<string, number>();
+  for (const g of all) cardsPerOrder.set(g.lead.orderId, (cardsPerOrder.get(g.lead.orderId) || 0) + 1);
+  const pinnedOrder = linked?.pinned ? items.filter((r) => r.orderId === linked.id) : [];
   const places = roleStages ? PLACES.filter((p) => roleStages.includes(p)) : PLACES;
   const lateCount = all.filter((g) => g.lead.overdue).length;
 
@@ -85,7 +93,7 @@ export function ProductionFloorPage() {
     <div className="space-y-4">
       <PageHeader
         title="Floor"
-        description="Where every garment is. Tap one to move it."
+        description="Where every garment is. Tap one to see its whole order."
         actions={
           <Link to="/scan">
             <Button size="lg">Scan</Button>
@@ -131,10 +139,28 @@ export function ProductionFloorPage() {
       )}
       </div>
 
+      {pinnedOrder.length > 0 && (
+        <div className="sticky top-2 z-20 rounded-lg border-2 border-accent bg-surface p-3 shadow-lift">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-ink">
+              Showing {pinnedOrder[0].customer?.name || pinnedOrder[0].orderId}'s whole order on the floor
+            </p>
+            <button
+              type="button"
+              onClick={() => setLinked(null)}
+              className="min-h-8 rounded-control border border-line px-2.5 text-xs font-semibold text-ink-muted hover:text-ink"
+            >
+              ✕ Stop showing
+            </button>
+          </div>
+          <OrderTree rows={pinnedOrder} compact />
+        </div>
+      )}
+
       {groups.length === 0 ? (
         <EmptyState title="Nothing in production" body="New orders appear here once they are created." />
       ) : view === "workers" ? (
-        <WorkersView groups={groups} items={items} />
+        <WorkersView groups={groups} items={items} onOpen={setDetail} />
       ) : (
         <div className="-mx-4 overflow-x-auto px-4 pb-2">
           <div className="flex gap-3">
@@ -171,11 +197,11 @@ export function ProductionFloorPage() {
                       <li key={g.key}>
                         <FloorCard
                           g={g}
-                          manager={manager}
-                          onChanged={load}
                           family={g.isParts ? family.get(g.rows[0].parentItemId || "") || [] : []}
+                          onFloor={cardsPerOrder.get(g.lead.orderId) || 1}
                           linked={linked}
                           onLink={setLinked}
+                          onOpen={setDetail}
                         />
                       </li>
                     ))}
@@ -187,13 +213,18 @@ export function ProductionFloorPage() {
           </div>
         </div>
       )}
+
+      {detail && <OrderDialog rows={items.filter((r) => r.orderId === detail)} onClose={() => setDetail(null)} onShow={(id) => {
+        setDetail(null);
+        setLinked({ id, pinned: true });
+      }} />}
     </div>
   );
 }
 
 const PLACE_HINT: Record<string, string> = {
   storage: "Just received — nothing done yet.",
-  ready: "Scanned out of a step. Give each one to its next station."
+  ready: "Scanned out of a step, with the manager, waiting for its next station."
 };
 
 function DuePill({ g }: { g: BoardGroup }) {
@@ -232,50 +263,32 @@ type Linked = { id: string; pinned: boolean } | null;
 
 function FloorCard({
   g,
-  manager,
-  onChanged,
   family,
+  onFloor,
   linked,
-  onLink
+  onLink,
+  onOpen
 }: {
   g: BoardGroup;
-  manager: boolean;
-  onChanged: () => void;
   family: QueueItem[];
+  /** Cards this person's order has on the floor. */
+  onFloor: number;
   linked: Linked;
   onLink: (l: Linked) => void;
+  onOpen: (orderId: string) => void;
 }) {
-  const { push } = useToast();
-  const parentId = g.isParts ? g.rows[0].parentItemId || "" : "";
-  const here = new Set(g.rows.map((r) => r.itemId));
-  const lit = Boolean(linked && parentId && linked.id === parentId);
-  const dim = Boolean(linked && !lit);
-  const [busy, setBusy] = useState(false);
   const lead = g.lead;
-  const target = g.isParts ? itemCode(g.rows[0]) : g.code;
+  const orderId = lead.orderId;
+  const here = new Set(g.rows.map((r) => r.itemId));
+  const lit = Boolean(linked && linked.id === orderId);
+  const dim = Boolean(linked && !lit);
   const st = statusLine(g);
   const rush = lead.priority && lead.priority !== "NORMAL";
-  const away = g.place === "OFF_SITE";
-
-  /** Off-site: one tap brings it back (labelled or not — trousers have no label to scan). */
-  async function cameBack() {
-    setBusy(true);
-    try {
-      for (const r of g.rows) {
-        await apiJson(`/api/off-site/items/${r.itemId}/back`, { method: "POST", body: "{}" });
-      }
-      push(`${lead.customer?.name || g.code} is back`, "ok");
-      onChanged();
-    } catch (e) {
-      push(e instanceof ApiError ? e.message : "Could not mark it back", "err");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const accessory = lead.itemKind === "accessory";
 
   return (
     <div
-      onMouseEnter={() => parentId && !linked?.pinned && onLink({ id: parentId, pinned: false })}
+      onMouseEnter={() => onFloor > 1 && !linked?.pinned && onLink({ id: orderId, pinned: false })}
       onMouseLeave={() => !linked?.pinned && onLink(null)}
       className={clsx(
         "rounded-control border border-l-4 bg-surface shadow-card transition hover:-translate-y-px hover:shadow-lift",
@@ -284,73 +297,187 @@ function FloorCard({
         dim && "opacity-40"
       )}
     >
-    <Link to={`/scan?barcode=${encodeURIComponent(target)}`} className="block px-3 py-2.5">
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 truncate text-[15px] font-semibold leading-tight text-ink">{lead.customer?.name || "—"}</p>
-        <DuePill g={g} />
-      </div>
-      <p className="mt-0.5 truncate text-xs text-ink-muted">
-        {rush && <span className="mr-1 font-bold text-amber-800">{lead.priority}</span>}
-        {g.title}
-      </p>
-      {g.isParts && family.length > 0 && (
-        <ul className="mt-2 space-y-0.5 rounded bg-canvas px-2 py-1.5" aria-label="Where each part is">
-          {family.map((r) => {
-            const done = r.readyForAssembly || r.boardStatus === "ready_for_assembly";
-            const isHere = here.has(r.itemId);
-            const where = done ? "Done ✓" : isHere ? "here" : placeLabel(r.place || "storage");
-            return (
-              <li key={r.itemId} className="flex items-center gap-1.5 text-[11px]">
-                <span
-                  aria-hidden
-                  className={clsx("h-2 w-2 shrink-0 rounded-full", stageTone(done ? "done" : r.place).dot)}
-                />
-                <span className={clsx("min-w-0 truncate", isHere ? "font-semibold text-ink" : "text-ink-muted")}>
-                  {partNames([r])}
-                </span>
-                <span
-                  className={clsx(
-                    "ml-auto shrink-0",
-                    isHere ? "font-semibold text-accent" : done ? "font-semibold text-emerald-700" : "text-ink-muted"
-                  )}
-                >
-                  {where}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <p
-        className={clsx(
-          "mt-2 flex items-baseline gap-1.5 border-t border-line pt-1.5 text-xs",
-          st.tone === "accent" ? "font-semibold text-accent" : st.tone === "muted" ? "text-ink-muted" : "text-ink"
+      <button type="button" onClick={() => onOpen(orderId)} className="block w-full px-3 py-2.5 text-left">
+        {lead.group && (
+          <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{lead.group.name}</p>
         )}
-      >
-        <span aria-hidden className="shrink-0">{st.icon}</span>
-        <span className="min-w-0">{st.text}</span>
-      </p>
-    </Link>
-    {g.isParts && family.length > 1 && (
-      <button
-        type="button"
-        onClick={() => onLink(linked?.pinned && lit ? null : { id: parentId, pinned: true })}
-        className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-ink-muted hover:bg-canvas hover:text-accent"
-        aria-pressed={lit && Boolean(linked?.pinned)}
-      >
-        {lit && linked?.pinned ? "✕ Stop showing parts" : `⛓ Show all ${family.length} parts on the floor`}
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 truncate text-[15px] font-semibold leading-tight text-ink">{lead.customer?.name || "—"}</p>
+          <DuePill g={g} />
+        </div>
+        <p className="mt-0.5 truncate text-xs text-ink-muted">
+          {rush && <span className="mr-1 font-bold text-amber-800">{lead.priority}</span>}
+          {g.title}
+          {accessory && <span className="ml-1 text-[10px] uppercase tracking-wide text-ink-faint">· accessory</span>}
+        </p>
+        {g.isParts && family.length > 0 && (
+          <ul className="mt-2 space-y-0.5 rounded bg-canvas px-2 py-1.5" aria-label="Where each part is">
+            {family.map((r) => {
+              const done = r.readyForAssembly || r.boardStatus === "ready_for_assembly";
+              const isHere = here.has(r.itemId);
+              const where = done ? "Done ✓" : isHere ? "here" : placeLabel(r.place || "storage");
+              return (
+                <li key={r.itemId} className="flex items-center gap-1.5 text-[11px]">
+                  <span aria-hidden className={clsx("h-2 w-2 shrink-0 rounded-full", stageTone(done ? "done" : r.place).dot)} />
+                  <span className={clsx("min-w-0 truncate", isHere ? "font-semibold text-ink" : "text-ink-muted")}>
+                    {partNames([r])}
+                  </span>
+                  <span
+                    className={clsx(
+                      "ml-auto shrink-0",
+                      isHere ? "font-semibold text-accent" : done ? "font-semibold text-emerald-700" : "text-ink-muted"
+                    )}
+                  >
+                    {where}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p
+          className={clsx(
+            "mt-2 flex items-baseline gap-1.5 border-t border-line pt-1.5 text-xs",
+            st.tone === "accent" ? "font-semibold text-accent" : st.tone === "muted" ? "text-ink-muted" : "text-ink"
+          )}
+        >
+          <span aria-hidden className="shrink-0">{st.icon}</span>
+          <span className="min-w-0">{st.text}</span>
+        </p>
       </button>
-    )}
-    {away && manager && (
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void cameBack()}
-        className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
-      >
-        {busy ? "…" : "↩ It came back"}
-      </button>
-    )}
+      {onFloor > 1 && (
+        <button
+          type="button"
+          onClick={() => onLink(linked?.pinned && lit ? null : { id: orderId, pinned: true })}
+          className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-ink-muted hover:bg-canvas hover:text-accent"
+          aria-pressed={lit && Boolean(linked?.pinned)}
+        >
+          {lit && linked?.pinned ? "✕ Stop showing the order" : `⛓ Show the whole order (${onFloor} on the floor)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Where a row is, in words. */
+function whereText(r: QueueItem) {
+  if (r.place === "done") return "Finished";
+  if (r.readyForAssembly || r.boardStatus === "ready_for_assembly") return "Part done ✓";
+  if (r.boardStatus === "waiting_parts") return "Made in parts";
+  if (r.place === "OFF_SITE") return `Off-site${r.offSiteTrip?.handlerName ? ` · ${r.offSiteTrip.handlerName}` : ""}`;
+  const who = r.holder?.name;
+  return `${placeLabel(r.place || "storage")}${who ? ` · ${who}` : ""}`;
+}
+
+function PlaceDot({ r }: { r: QueueItem }) {
+  const done = r.place === "done" || r.readyForAssembly || r.boardStatus === "ready_for_assembly";
+  const stage = done ? "done" : r.place || "storage";
+  return (
+    <span
+      aria-hidden
+      className={clsx("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 bg-surface", stageTone(stage).node)}
+    >
+      <StageIcon stage={stage === "storage" || stage === "ready" || stage === "new" ? "x" : stage} className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+/**
+ * One person's order as a tree: each garment or accessory, and under a
+ * garment made in parts, each part — with where it is now.
+ */
+function OrderTree({ rows, compact = false }: { rows: QueueItem[]; compact?: boolean }) {
+  const top = rows
+    .filter((r) => r.itemKind !== "part")
+    .sort((a, b) => (a.itemIndex || 0) - (b.itemIndex || 0));
+  const partsOf = (id: string) =>
+    rows.filter((p) => p.itemKind === "part" && p.parentItemId === id && !p.assembledAt).sort((a, b) => partOrder(a.partCode) - partOrder(b.partCode));
+  return (
+    <ul className={clsx(compact ? "flex flex-wrap gap-x-6 gap-y-2" : "space-y-2")}>
+      {top.map((r) => {
+        const parts = partsOf(r.itemId);
+        return (
+          <li key={r.itemId} className={clsx(!compact && "rounded-control border border-line px-3 py-2")}>
+            <div className="flex items-center gap-2 text-sm">
+              {!parts.length && <PlaceDot r={r} />}
+              <span className="font-semibold text-ink">{r.clothingType}</span>
+              {r.itemKind === "accessory" && (
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">accessory</span>
+              )}
+              {!compact && <span className="font-mono text-[11px] text-ink-faint">{itemCode(r)}</span>}
+              {!parts.length && <span className="ml-auto text-xs text-ink-muted">{whereText(r)}</span>}
+            </div>
+            {parts.length > 0 && (
+              <ul className="mt-1 space-y-1 border-l-2 border-line pl-3">
+                {parts.map((p) => (
+                  <li key={p.itemId} className="flex items-center gap-2 text-xs">
+                    <PlaceDot r={p} />
+                    <span className="text-ink">{partNames([p])}</span>
+                    <span className="ml-auto text-ink-muted">{whereText(p)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Tap a card: the whole order, read only. */
+function OrderDialog({ rows, onClose, onShow }: { rows: QueueItem[]; onClose: () => void; onShow: (orderId: string) => void }) {
+  if (!rows.length) return null;
+  const lead = rows[0];
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${lead.customer?.name || lead.orderId}'s order`}
+      onClick={onClose}
+    >
+      <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-lg bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {lead.group && (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Group order · {lead.group.name}</p>
+            )}
+            <h2 className="text-lg font-semibold text-ink">{lead.customer?.name || "—"}</h2>
+            <p className="text-xs text-ink-muted">
+              {lead.orderId} · {lead.priority !== "NORMAL" ? `${lead.priority} · ` : ""}
+              due {formatDate(lead.requiredCompletionDate)} ({daysLabel(lead.daysRemaining, lead.overdue)})
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="min-h-9 rounded-control px-2 text-ink-muted hover:text-ink" aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <OrderTree rows={rows} />
+        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+          <button
+            type="button"
+            onClick={() => onShow(lead.orderId)}
+            className="min-h-10 rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-canvas"
+          >
+            ⛓ Show it on the floor
+          </button>
+          <Link
+            to={`/orders/${encodeURIComponent(lead.orderId)}`}
+            className="inline-flex min-h-10 items-center rounded-control px-3 text-sm font-semibold text-accent hover:bg-accent-soft"
+          >
+            Open the order →
+          </Link>
+          {lead.group && (
+            <Link
+              to={`/orders/groups/${lead.group._id}`}
+              className="inline-flex min-h-10 items-center rounded-control px-3 text-sm font-medium text-ink-muted hover:bg-canvas"
+            >
+              Group →
+            </Link>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -364,7 +491,7 @@ type WorkerCard = {
 };
 
 /** One card per worker: what they are working on, their pile in order, and what is planned for them next. */
-function WorkersView({ groups, items }: { groups: BoardGroup[]; items: QueueItem[] }) {
+function WorkersView({ groups, items, onOpen }: { groups: BoardGroup[]; items: QueueItem[]; onOpen: (orderId: string) => void }) {
   const cards = new Map<string, WorkerCard>();
   const card = (id: string, name: string) => {
     if (!cards.has(id)) cards.set(id, { id, name, working: [], pile: [], planned: [] });
@@ -399,7 +526,7 @@ function WorkersView({ groups, items }: { groups: BoardGroup[]; items: QueueItem
           </div>
           <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Working on</p>
           {c.working.length ? (
-            c.working.map((g) => <WorkerRow key={g.key} g={g} />)
+            c.working.map((g) => <WorkerRow key={g.key} g={g} onOpen={onOpen} />)
           ) : (
             <p className="text-xs text-ink-faint">Nothing right now</p>
           )}
@@ -410,7 +537,7 @@ function WorkersView({ groups, items }: { groups: BoardGroup[]; items: QueueItem
               </p>
               <ol>
                 {c.pile.map((g, i) => (
-                  <WorkerRow key={g.key} g={g} n={i + 1} />
+                  <WorkerRow key={g.key} g={g} n={i + 1} onOpen={onOpen} />
                 ))}
               </ol>
             </>
@@ -427,12 +554,12 @@ function WorkersView({ groups, items }: { groups: BoardGroup[]; items: QueueItem
   );
 }
 
-function WorkerRow({ g, n }: { g: BoardGroup; n?: number }) {
-  const target = g.isParts ? itemCode(g.rows[0]) : g.code;
+function WorkerRow({ g, n, onOpen }: { g: BoardGroup; n?: number; onOpen: (orderId: string) => void }) {
   return (
-    <Link
-      to={`/scan?barcode=${encodeURIComponent(target)}`}
-      className={clsx("flex items-baseline gap-2 py-1 text-sm hover:text-accent", g.lead.overdue && "text-red-700")}
+    <button
+      type="button"
+      onClick={() => onOpen(g.lead.orderId)}
+      className={clsx("flex w-full items-baseline gap-2 py-1 text-left text-sm hover:text-accent", g.lead.overdue && "text-red-700")}
     >
       {n != null && <span className="w-4 shrink-0 text-xs tabular text-ink-faint">{n}.</span>}
       <span className="min-w-0 flex-1 truncate">
@@ -445,6 +572,6 @@ function WorkerRow({ g, n }: { g: BoardGroup; n?: number }) {
       <span className={clsx("shrink-0 text-xs", g.lead.overdue ? "font-semibold" : "text-ink-muted")}>
         {daysLabel(g.lead.daysRemaining, g.lead.overdue)}
       </span>
-    </Link>
+    </button>
   );
 }
