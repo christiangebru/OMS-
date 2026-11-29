@@ -141,9 +141,9 @@ export function isPartReadyForAssembly(checkpoints, stageSequence) {
   }
   const idx = stageSequence.indexOf(assembleAt);
   const prior = idx > 0 ? stageSequence.slice(0, idx) : [];
-  if (!prior.length) {
-    return checkpoints.some((c) => c.checkedOutAt && c.stage !== "RECEIVED");
-  }
+  // No steps of its own before assembly (the plain dress's lower body, which
+  // is only cut — on the whole dress): ready as soon as the garment is cut.
+  if (!prior.length) return true;
   return prior.every((stage) => {
     if (skippedLateStage(stage, stageSequence, checkpoints)) return true;
     const cp = findCheckpoint(checkpoints, stage, stageSequence);

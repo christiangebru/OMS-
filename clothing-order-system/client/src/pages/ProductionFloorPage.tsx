@@ -40,7 +40,7 @@ export function ProductionFloorPage() {
     () => (localStorage.getItem("floorView") as "places" | "workers") || "places"
   );
   const [err, setErr] = useState<string | null>(null);
-  // A person's order lit up across the columns (hover, or tapped "Show the whole order").
+  // A person's order lit up across the columns (tapped "Show the whole order").
   const [linked, setLinked] = useState<{ id: string; pinned: boolean } | null>(null);
   // The order whose details are open.
   const [detail, setDetail] = useState<string | null>(null);
@@ -288,10 +288,8 @@ function FloorCard({
 
   return (
     <div
-      onMouseEnter={() => onFloor > 1 && !linked?.pinned && onLink({ id: orderId, pinned: false })}
-      onMouseLeave={() => !linked?.pinned && onLink(null)}
       className={clsx(
-        "rounded-control border border-l-4 bg-surface shadow-card transition hover:-translate-y-px hover:shadow-lift",
+        "rounded-control border border-l-4 bg-surface shadow-card",
         lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong",
         lit && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
         dim && "opacity-40"

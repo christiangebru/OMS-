@@ -5,7 +5,10 @@ import {
 
 const EMBROIDERY_SEQ = [...CANONICAL_GARMENT_SEQUENCE];
 const PLAIN_SEQ = [...SKIP_EMBROIDERY_SEQUENCE];
-const NETELA_EMBROIDERED_SEQ = ["DESIGN", "EMBROIDERY", "FINISHING", "FRINGE_TWISTING", "SHOWROOM"];
+// Kuchet (fringe twisting, off-site) first, then design, embroidery, finishing.
+const NETELA_EMBROIDERED_SEQ = ["FRINGE_TWISTING", "DESIGN", "EMBROIDERY", "FINISHING", "SHOWROOM"];
+// A garment made in parts is cut whole; part labels go on the cut pieces.
+const CUT_WHOLE = ["SEWING_CUTTING"];
 
 export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   {
@@ -17,7 +20,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     partCodes: ["WR", "UB", "LB"],
     // In-house embroidery by default; the lower body has no embroidery.
     offSiteStages: [],
-    partSkipStages: { LB: ["EMBROIDERY"] },
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: ["SEWING_CUTTING", "EMBROIDERY"] },
     compactLabel: false,
     measurementProfile: "female"
   },
@@ -28,6 +31,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: true,
     itemKind: "garment",
     partCodes: ["WR", "UB", "LB"],
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: CUT_WHOLE },
     // Embroidery in-house by default; off-site is optional per garment.
     offSiteStages: [],
     compactLabel: false,
@@ -41,6 +45,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: true,
     itemKind: "garment",
     partCodes: ["WR", "UB", "LB"],
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: CUT_WHOLE },
     offSiteStages: ["EMBROIDERY"],
     compactLabel: false,
     measurementProfile: "male"
@@ -53,6 +58,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: false,
     itemKind: "garment",
     partCodes: ["WR", "UB", "LB"],
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: CUT_WHOLE },
     offSiteStages: [],
     compactLabel: false,
     measurementProfile: "male"
@@ -65,6 +71,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: true,
     itemKind: "garment",
     partCodes: ["WR", "UB", "LB"],
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: CUT_WHOLE },
     offSiteStages: ["EMBROIDERY"],
     compactLabel: false,
     measurementProfile: "female"
@@ -77,6 +84,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: false,
     itemKind: "garment",
     partCodes: ["WR", "UB", "LB"],
+    partSkipStages: { WR: CUT_WHOLE, UB: CUT_WHOLE, LB: CUT_WHOLE },
     offSiteStages: [],
     compactLabel: false,
     measurementProfile: "female"
@@ -91,7 +99,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     // Cut/prepare off-site → back for embroidery → out again to finish → re-enter at finishing.
     offSiteStages: ["SEWING_CUTTING", "FINAL_SEWING"],
     // The whole shirt goes out for cutting; parts split only for design/embroidery.
-    partSkipStages: { WR: ["SEWING_CUTTING"], BD: ["SEWING_CUTTING"] },
+    partSkipStages: { WR: CUT_WHOLE, BD: CUT_WHOLE },
     compactLabel: false,
     measurementProfile: "male"
   },
@@ -115,6 +123,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     includesEmbroidery: false,
     itemKind: "garment",
     partCodes: ["WR", "BD"],
+    partSkipStages: { WR: CUT_WHOLE, BD: CUT_WHOLE },
     offSiteStages: [],
     compactLabel: false,
     measurementProfile: "kids"
@@ -142,8 +151,8 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     compactLabel: true,
     measurementProfile: "none"
   },
-  // Netela: plain fabric bought, embroidered and finished in-house, then the
-  // edges go out for fringe twisting (kuchet).
+  // Netela: plain fabric bought, out first for fringe twisting (kuchet), then
+  // designed, embroidered and finished in-house.
   {
     key: "netela",
     label: "Netela · Emb",
@@ -155,11 +164,11 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
     compactLabel: true,
     measurementProfile: "none"
   },
-  // Tilet fabric (woven border, matches the dress): only fringe twisting, off-site.
+  // Tilet fabric (woven border, matches the dress): out for kuchet, then finishing.
   {
     key: "netela_tilet",
     label: "Netela · Tilet",
-    stageSequence: ["FRINGE_TWISTING", "SHOWROOM"],
+    stageSequence: ["FRINGE_TWISTING", "FINISHING", "SHOWROOM"],
     includesEmbroidery: false,
     itemKind: "accessory",
     partCodes: [],

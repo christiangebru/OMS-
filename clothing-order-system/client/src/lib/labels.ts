@@ -114,8 +114,18 @@ export function labelsForOrder(order: Order): OrderLabels {
 }
 
 /** Every sticker of an order, in print order: order, each garment then its parts, accessories. */
+/**
+ * The labels printed when the order is made. Part labels are NOT among them:
+ * a garment is cut whole under its own label, and the part labels go on the
+ * cut pieces afterwards (print them with partLabelsFor).
+ */
 export function flattenOrderLabels(g: OrderLabels): Label[] {
-  return [g.order, ...g.garments.flatMap((x) => [x.label, ...x.parts]), ...g.accessories];
+  return [g.order, ...g.garments.map((x) => x.label), ...g.accessories];
+}
+
+/** One garment's part labels (printed after it is cut). */
+export function partLabelsFor(g: OrderLabels, garmentKey: string): Label[] {
+  return g.garments.find((x) => x.label.key === garmentKey)?.parts || [];
 }
 
 export type PrintMode = "roll" | "sheet";

@@ -9,6 +9,7 @@ import { LabelCard } from "@/components/LabelCard";
 import {
   flattenOrderLabels,
   labelsForOrder,
+  partLabelsFor,
   savedPrintMode,
   savePrintMode,
   type Label,
@@ -132,7 +133,10 @@ export function LabelsWorkspacePage() {
       .filter(Boolean) as Array<{ g: OrderLabels; autoOpen: Set<string> }>;
   }, [groups, filter]);
 
-  const selectedLabels = allLabels.filter((l) => selected[l.key]);
+  // Part labels can still be picked one by one (after cutting).
+  const selectedLabels = groups
+    .flatMap((g) => [...flattenOrderLabels(g), ...g.garments.flatMap((x) => x.parts)])
+    .filter((l) => selected[l.key]);
 
   function setMany(labels: Label[], on: boolean) {
     setSelected((prev) => {
@@ -169,7 +173,7 @@ export function LabelsWorkspacePage() {
     }
   }
 
-  /** A sticker on screen. While selecting, tapping it toggles it (a garment takes its parts along). */
+  /** A sticker on screen. While selecting, tapping it toggles it. */
   const card = (l: Label, extra: Label[] = []) => {
     const on = Boolean(selected[l.key]);
     if (!selecting) return <LabelCard label={l} mode={mode} />;
@@ -231,7 +235,7 @@ export function LabelsWorkspacePage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink">Labels</h1>
             <p className="mt-1 text-sm text-ink-muted">
-              {groups.length} orders · {allLabels.length} stickers. Parts are inside their garment, accessories inside
+              {groups.length} orders · {allLabels.length} stickers. Part labels (printed after cutting) are inside their garment, accessories inside
               their order.
             </p>
           </div>
@@ -264,7 +268,7 @@ export function LabelsWorkspacePage() {
                 Clear
               </Button>
               <span className="ml-auto hidden text-xs text-ink-muted sm:inline">
-                Tap labels to select. A garment brings its parts.
+                Tap labels to select. Part labels are printed after the garment is cut.
               </span>
               <Button
                 type="button"
@@ -362,9 +366,13 @@ export function LabelsWorkspacePage() {
                       const partsOpen = open[label.key] ?? autoOpen.has(label.key);
                       return (
                         <div key={label.key} className="space-y-2">
-                          {card(label, parts)}
+                          {card(label)}
                           {parts.length > 0 &&
-                            reveal(label.key, partsOpen, `${parts.length} part label${parts.length === 1 ? "" : "s"}`)}
+                            reveal(
+                              label.key,
+                              partsOpen,
+                              `${parts.length} part label${parts.length === 1 ? "" : "s"} · after cutting`
+                            )}
                         </div>
                       );
                     })}
@@ -385,7 +393,7 @@ export function LabelsWorkspacePage() {
                     parts.length && (open[label.key] ?? autoOpen.has(label.key)) ? (
                       <div key={`parts-${label.key}`} className="rounded-control border border-dashed border-line p-3">
                         <p className="mb-2 text-xs font-semibold text-ink-muted">
-                          Parts of {label.code} · {label.title}
+                          Parts of {label.code} · {label.title} — print these once it is cut, and stick them on the cut pieces
                         </p>
                         <div className="flex flex-wrap gap-4">
                           {parts.map((p) => (
@@ -410,6 +418,8 @@ export function PrintLabelsPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const [params] = useSearchParams();
   const onlyOrder = params.get("mode") === "order";
+  // ?parts=<garment id>: that garment's part labels, after it is cut.
+  const partsOf = params.get("parts");
   const [order, setOrder] = useState<Order | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [mode, setMode] = usePrintMode();
@@ -443,7 +453,7 @@ export function PrintLabelsPage() {
   }
 
   const g = labelsForOrder(order);
-  const labels = onlyOrder ? [g.order] : flattenOrderLabels(g);
+  const labels = onlyOrder ? [g.order] : partsOf ? partLabelsFor(g, partsOf) : flattenOrderLabels(g);
 
   return (
     <div className="min-h-screen bg-white p-6 text-black print:p-0">
@@ -454,7 +464,8 @@ export function PrintLabelsPage() {
           <div>
             <h1 className="text-lg font-semibold">Labels — {shortOrderId(order.orderId)}</h1>
             <p className="text-sm text-neutral-600">
-              {onlyOrder ? "Order label" : `${labels.length} stickers`} · {g.customer}
+              {onlyOrder ? "Order label" : partsOf ? `${labels.length} part labels — stick them on the cut pieces` : `${labels.length} stickers`} ·{" "}
+              {g.customer}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

@@ -114,7 +114,7 @@ describe("real production routes", () => {
     expect(after.body.scanDetails.production.move).toMatchObject({ kind: "start", toStage: "FINISHING" });
   });
 
-  it("upper-body-only dress: wrist and upper body get embroidery, lower body skips it", async () => {
+  it("upper-body-only dress: cut whole under its own label, then wrist and upper body get embroidery, lower body skips it", async () => {
     const res = await createOrder(
       [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
       { partLabelMode: "all" }
@@ -123,14 +123,19 @@ describe("real production routes", () => {
     const parts = res.body.items.filter((i) => i.itemKind === "part");
     expect(parts.map((p) => p.partCode).sort()).toEqual(["LB", "UB", "WR"]);
     const byCode = Object.fromEntries(parts.map((p) => [p.partCode, p]));
+    const dress = res.body.items.find((i) => i.itemKind !== "part");
+    const dressCode = dress.labelBarcode || dress.barcodeValue;
 
     const lb = await lookup(byCode.LB.labelBarcode);
     expect(lb.body.scanDetails.timing.stageSequence).not.toContain("EMBROIDERY");
     expect(lb.body.scanDetails.timing.stageSequence).not.toContain("DESIGN");
+    expect(lb.body.scanDetails.timing.stageSequence).not.toContain("SEWING_CUTTING");
     const ub = await lookup(byCode.UB.labelBarcode);
-    expect(ub.body.scanDetails.timing.stageSequence).toContain("EMBROIDERY");
+    expect(ub.body.scanDetails.timing.stageSequence).toEqual(
+      expect.arrayContaining(["DESIGN", "EMBROIDERY", "FINAL_SEWING"])
+    );
+    expect(ub.body.scanDetails.timing.stageSequence).not.toContain("SEWING_CUTTING");
 
-    // Assembly: parts on their own routes, then the dress goes into final sewing.
     const worker = await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING"] });
     const wid = worker._id;
     const run = async (code, stages) => {
@@ -139,17 +144,31 @@ describe("real production routes", () => {
         expect((await scan(code, st, wid)).status).toBe(200);
       }
     };
-    await run(byCode.WR.labelBarcode, ["SEWING_CUTTING", "DESIGN", "EMBROIDERY"]);
-    await run(byCode.UB.labelBarcode, ["SEWING_CUTTING", "DESIGN", "EMBROIDERY"]);
-    await run(byCode.LB.labelBarcode, ["SEWING_CUTTING"]);
-    const dress = res.body.items.find((i) => i.itemKind !== "part");
-    const tryAssemble = await scan(dress.labelBarcode || dress.barcodeValue, "FINAL_SEWING", wid);
+    // The part labels can't be used before the dress is cut.
+    expect((await scan(byCode.UB.labelBarcode, "DESIGN", wid)).status).toBe(400);
+    const early = await lookup(byCode.UB.labelBarcode);
+    expect(early.body.scanDetails.production.move).toMatchObject({ kind: "none", waitsForWhole: ["SEWING_CUTTING"] });
+
+    // 1. The whole dress is cut under its own label.
+    await run(dressCode, ["SEWING_CUTTING"]);
+    expect((await lookup(dressCode)).body.scanDetails.production.move.kind).toBe("parts");
+    // 2. The cut pieces carry the part labels: wrist and upper body embroidered.
+    await run(byCode.WR.labelBarcode, ["DESIGN", "EMBROIDERY"]);
+    await run(byCode.UB.labelBarcode, ["DESIGN", "EMBROIDERY"]);
+    // 3. Final sewing joins them; the dress continues from there.
+    const tryAssemble = await scan(dressCode, "FINAL_SEWING", wid);
     expect(tryAssemble.status).toBe(200);
     expect(tryAssemble.body.action).toBe("check_in");
-    // Assembled: the dress continues from final sewing, it does not start over.
-    expect((await scan(dress.labelBarcode || dress.barcodeValue, "FINAL_SEWING", wid)).status).toBe(200);
-    const after = await lookup(dress.labelBarcode || dress.barcodeValue);
+    expect((await scan(dressCode, "FINAL_SEWING", wid)).status).toBe(200);
+    const after = await lookup(dressCode);
     expect(after.body.scanDetails.timing.nextExpectedStage).toBe("FINISHING");
+
+    // Who did each step stays on the record after the parts are joined.
+    const plan = after.body.scanDetails.production.plan;
+    expect(plan.find((s) => s.stage === "EMBROIDERY")).toMatchObject({ state: "done", staff: { name: "All" } });
+    const states = after.body.scanDetails.production.stageStates;
+    expect(states.find((s) => s.stage === "EMBROIDERY").doneBy).toBe("All");
+    expect(states.find((s) => s.stage === "SEWING_CUTTING").doneBy).toBe("All");
   });
 
   describe("trouser made by an outside maker", () => {
@@ -234,56 +253,69 @@ describe("real production routes", () => {
   describe("netela and fringe twisting (kuchet)", () => {
     const netela = (code, label) => ({ ...base, clothingCode: code, clothingType: label, setChoice: "netela" });
 
-    it("embroidered netela: embroidery and finishing in-house, then fringe twisting off-site", async () => {
+    it("embroidered netela: out for kuchet first, then design, embroidery and finishing in-house", async () => {
       const res = await createOrder([netela("NETELA", "Netela · Emb")]);
       expect(res.status).toBe(201);
       const item = res.body.items[0];
       expect(item.outsourced).toBe(false);
       const l = await lookup(item.labelBarcode || item.barcodeValue);
-      expect(l.body.scanDetails.timing.stageSequence).toEqual(["DESIGN", "EMBROIDERY", "FINISHING", "FRINGE_TWISTING", "SHOWROOM"]);
-
-      const worker = await createStaff({ name: "Emb", stages: ["DESIGN", "EMBROIDERY", "FINISHING"] });
-      for (const st of ["DESIGN", "EMBROIDERY", "FINISHING"]) {
-        expect((await scan(item.labelBarcode, st, worker._id)).status).toBe(200);
-        expect((await scan(item.labelBarcode, st, worker._id)).status).toBe(200);
-      }
-      // Fringe twisting can't be moved in-shop.
-      const after = await lookup(item.labelBarcode);
-      expect(after.body.scanDetails.timing.nextExpectedStage).toBe("OFF_SITE");
-      expect(after.body.scanDetails.production.offSiteOptions.plannedStages).toEqual([]);
-      const keep = await request(app)
-        .post(`/api/production/items/${item._id}/off-site-route`)
-        .set(auth(token))
-        .send({ stage: "FRINGE_TWISTING", offSite: false });
-      expect(keep.status).toBe(400);
+      expect(l.body.scanDetails.timing.stageSequence).toEqual(["FRINGE_TWISTING", "DESIGN", "EMBROIDERY", "FINISHING", "SHOWROOM"]);
+      // Sent straight out: no "Received" step on its path.
+      expect(l.body.scanDetails.production.move.kind).toBe("send");
+      expect(l.body.scanDetails.production.stageStates.map((s) => s.stage)).toEqual([
+        "FRINGE_TWISTING",
+        "DESIGN",
+        "EMBROIDERY",
+        "FINISHING",
+        "SHOWROOM"
+      ]);
 
       const list = await request(app).get("/api/off-site").set(auth(token));
       expect(list.body.toSend).toHaveLength(1);
       expect(list.body.toSend[0].offSiteFor).toEqual(["FRINGE_TWISTING"]);
       expect(list.body.toSend[0].message).toContain("Work: Fringe twisting (kuchet)");
       expect(list.body.toSend[0].message).not.toContain("Sizes");
+      const keep = await request(app)
+        .post(`/api/production/items/${item._id}/off-site-route`)
+        .set(auth(token))
+        .send({ stage: "FRINGE_TWISTING", offSite: false });
+      expect(keep.status).toBe(400);
 
       const id = item._id;
       expect((await request(app).post(`/api/off-site/items/${id}/send`).set(auth(token)).send({ offSiteHandlerName: "Tsehay" })).status).toBe(200);
       const back = await request(app).post(`/api/off-site/items/${id}/back`).set(auth(token)).send({});
-      expect(back.body.completed).toBe(true);
+      expect(back.status).toBe(200);
+      expect(back.body.completed).toBeFalsy();
+
+      const worker = await createStaff({ name: "Emb", stages: ["DESIGN", "EMBROIDERY", "FINISHING"] });
+      for (const st of ["DESIGN", "EMBROIDERY", "FINISHING"]) {
+        expect((await scan(item.labelBarcode, st, worker._id)).status).toBe(200);
+        expect((await scan(item.labelBarcode, st, worker._id)).status).toBe(200);
+      }
+      const done = await lookup(item.labelBarcode);
+      expect(done.body.scanDetails.timing.nextExpectedStage).toBe("SHOWROOM");
     });
 
-    it("tilet netela without embroidery only goes out for fringe twisting", async () => {
+    it("tilet netela without embroidery goes out for kuchet, then finishing in-house", async () => {
       const res = await createOrder([netela("NETELA_TILET", "Netela · Tilet")]);
       expect(res.status).toBe(201);
       const item = res.body.items[0];
-      expect(item.outsourced).toBe(true);
-      expect(item.awaitingMaker).toBe(true);
+      expect(item.outsourced).toBe(false);
+      const l = await lookup(item.labelBarcode || item.barcodeValue);
+      expect(l.body.scanDetails.timing.stageSequence).toEqual(["FRINGE_TWISTING", "FINISHING", "SHOWROOM"]);
       const list = await request(app).get("/api/off-site").set(auth(token));
       expect(list.body.toSend[0].message).toContain("Work: Fringe twisting (kuchet)");
+      expect((await request(app).post(`/api/off-site/items/${item._id}/send`).set(auth(token)).send({})).status).toBe(200);
+      expect((await request(app).post(`/api/off-site/items/${item._id}/back`).set(auth(token)).send({})).status).toBe(200);
+      const after = await lookup(item.labelBarcode || item.barcodeValue);
+      expect(after.body.scanDetails.production.move).toMatchObject({ toStage: "FINISHING" });
     });
 
     it("tilet with embroidery follows the embroidered route", async () => {
       const res = await createOrder([netela("NETELA_TILET_EMBROIDERED", "Netela · Tilet Emb")]);
       expect(res.status).toBe(201);
       const l = await lookup(res.body.items[0].labelBarcode);
-      expect(l.body.scanDetails.timing.stageSequence).toEqual(["DESIGN", "EMBROIDERY", "FINISHING", "FRINGE_TWISTING", "SHOWROOM"]);
+      expect(l.body.scanDetails.timing.stageSequence).toEqual(["FRINGE_TWISTING", "DESIGN", "EMBROIDERY", "FINISHING", "SHOWROOM"]);
     });
   });
 
@@ -298,15 +330,21 @@ describe("real production routes", () => {
       const dress = res.body.items.find((i) => i.itemKind !== "part");
       const parts = res.body.items.filter((i) => i.itemKind === "part");
       let q = await queue();
-      let row = q.items.find((r) => r.itemId === dress._id);
-      expect(row.boardStatus).toBe("waiting_parts");
-      expect(row.parts).toMatchObject({ total: 3, ready: 0 });
-      expect(q.summary.itemsWaiting).toBe(3); // the parts, not the dress
-      expect(q.summary.itemsWaitingForParts).toBe(1);
+      // Before cutting only the dress is on the floor (the part labels come later).
+      expect(q.items.map((r) => r.itemId)).toEqual([dress._id]);
 
       const worker = await createStaff({ name: "All", stages: ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING"] });
+      const dressCode = dress.labelBarcode || dress.barcodeValue;
+      await scan(dressCode, "SEWING_CUTTING", worker._id);
+      await scan(dressCode, "SEWING_CUTTING", worker._id);
+      q = await queue();
+      let row = q.items.find((r) => r.itemId === dress._id);
+      expect(row.boardStatus).toBe("waiting_parts");
+      expect(row.parts).toMatchObject({ total: 3 });
+      expect(q.summary.itemsWaitingForParts).toBe(1);
+
       for (const p of parts) {
-        const stages = p.partCode === "LB" ? ["SEWING_CUTTING"] : ["SEWING_CUTTING", "DESIGN", "EMBROIDERY"];
+        const stages = p.partCode === "LB" ? [] : ["DESIGN", "EMBROIDERY"];
         for (const st of stages) {
           await scan(p.labelBarcode, st, worker._id);
           await scan(p.labelBarcode, st, worker._id);
@@ -434,20 +472,18 @@ describe("real production routes", () => {
       );
       const dress = res.body.items.find((i) => i.itemKind !== "part");
       const parts = res.body.items.filter((i) => i.itemKind === "part");
-      const lb = parts.find((p) => p.partCode === "LB");
-      const steps = await plan(lb._id);
+      const ub = parts.find((p) => p.partCode === "UB");
+      const steps = await plan(ub._id);
       expect(steps.find((s) => s.stage === "EMBROIDERY").partCodes.sort()).toEqual(["UB", "WR"]);
-      expect(steps.find((s) => s.stage === "SEWING_CUTTING").partCodes.sort()).toEqual(["LB", "UB", "WR"]);
+      // Cut whole: sewing & cutting is the dress's own step.
+      expect(steps.find((s) => s.stage === "SEWING_CUTTING").partCodes).toEqual([]);
       expect(steps.every((s) => s.staff?.name === "All")).toBe(true);
-      const asg = await prisma.staffAssignment.findMany({ where: { orderItemId: lb._id, completedAt: null } });
-      expect(asg.map((a) => a.stage).sort()).toEqual(["SEWING_CUTTING"]);
+      const asg = await prisma.staffAssignment.findMany({ where: { orderItemId: dress._id, completedAt: null } });
+      expect(asg.map((a) => a.stage)).toContain("SEWING_CUTTING");
 
-      expect((await request(app).post(`/api/production/items/${lb._id}/receive`).set(auth(token)).send({})).status).toBe(200);
-      const received = await prisma.stageCheckpoint.count({ where: { stage: "RECEIVED" } });
-      expect(received).toBe(4);
-      const m = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
+      expect((await request(app).post(`/api/production/items/${dress._id}/receive`).set(auth(token)).send({})).status).toBe(200);
+      const m = (await lookup(dress.labelBarcode || dress.barcodeValue)).body.scanDetails.production.move;
       expect(m).toMatchObject({ kind: "start", toStage: "SEWING_CUTTING", worker: { name: "All" } });
-      expect(dress).toBeTruthy();
     });
 
     it("the belt goes through every step the dress does", async () => {
@@ -504,12 +540,18 @@ describe("real production routes", () => {
         [{ ...base, clothingCode: "DRESS", clothingType: "Dress · Plain", selectedPartCodes: ["WR", "UB", "LB"] }],
         { partLabelMode: "all" }
       );
-      const lb = res.body.items.find((i) => i.partCode === "LB");
-      expect((await scan(lb.labelBarcode, "SEWING_CUTTING", w._id)).status).toBe(200);
-      const m = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
-      expect(m).toMatchObject({ kind: "transfer", fromStage: "SEWING_CUTTING", toStage: null, partDone: true, needsWorker: false });
-      expect((await scan(lb.labelBarcode, "SEWING_CUTTING", w._id)).status).toBe(200);
-      const after = (await lookup(lb.labelBarcode)).body.scanDetails.production.move;
+      const dress = res.body.items.find((i) => i.itemKind !== "part");
+      const dressCode = dress.labelBarcode || dress.barcodeValue;
+      expect((await scan(dressCode, "SEWING_CUTTING", w._id)).status).toBe(200);
+      expect((await scan(dressCode, "SEWING_CUTTING", w._id)).status).toBe(200);
+      const ub = res.body.items.find((i) => i.partCode === "UB");
+      expect((await scan(ub.labelBarcode, "DESIGN", w._id)).status).toBe(200);
+      expect((await scan(ub.labelBarcode, "DESIGN", w._id)).status).toBe(200);
+      expect((await scan(ub.labelBarcode, "EMBROIDERY", w._id)).status).toBe(200);
+      const m = (await lookup(ub.labelBarcode)).body.scanDetails.production.move;
+      expect(m).toMatchObject({ kind: "transfer", fromStage: "EMBROIDERY", toStage: null, partDone: true, needsWorker: false });
+      expect((await scan(ub.labelBarcode, "EMBROIDERY", w._id)).status).toBe(200);
+      const after = (await lookup(ub.labelBarcode)).body.scanDetails.production.move;
       expect(after).toMatchObject({ kind: "none", partDone: true });
     });
 

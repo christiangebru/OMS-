@@ -1,17 +1,28 @@
 import { describe, it, expect } from "@jest/globals";
 import { buildStageStates } from "../src/utils/stageTimeline.js";
-import { SKIP_EMBROIDERY_SEQUENCE, FULL_STAGE_SEQUENCE } from "../src/constants/production.js";
+import { SKIP_EMBROIDERY_SEQUENCE } from "../src/constants/production.js";
 
 describe("buildStageStates", () => {
-  it("always returns the full production sequence", () => {
+  it("returns only this clothing type's path, led by Received", () => {
     const stages = buildStageStates([], SKIP_EMBROIDERY_SEQUENCE);
-    expect(stages.map((s) => s.stage)).toEqual(FULL_STAGE_SEQUENCE);
+    expect(stages.map((s) => s.stage)).toEqual(["RECEIVED", ...SKIP_EMBROIDERY_SEQUENCE]);
+    expect(stages.find((s) => s.stage === "EMBROIDERY")).toBeUndefined();
+    expect(stages.find((s) => s.stage === "FRINGE_TWISTING")).toBeUndefined();
   });
 
-  it("marks embroidery skipped when the clothing type omits it", async () => {
+  it("has no Received step for a garment sent straight out (trouser)", () => {
+    const seq = ["SEWING_CUTTING", "FINAL_SEWING", "FINISHING", "SHOWROOM"];
+    const stages = buildStageStates([], seq, { offSiteStages: ["SEWING_CUTTING", "FINAL_SEWING", "FINISHING"] });
+    expect(stages.map((s) => s.stage)).toEqual(seq);
+  });
+
+  it("names who did each step", () => {
+    const stages = buildStageStates([], SKIP_EMBROIDERY_SEQUENCE, { doneBy: new Map([["SEWING_CUTTING", "Abebe"]]) });
+    expect(stages.find((s) => s.stage === "SEWING_CUTTING").doneBy).toBe("Abebe");
+  });
+
+  it("marks Received waiting, then completed", async () => {
     const stages = buildStageStates([], SKIP_EMBROIDERY_SEQUENCE);
-    const embroidery = stages.find((s) => s.stage === "EMBROIDERY");
-    expect(embroidery.status).toBe("skipped");
     expect(stages.find((s) => s.stage === "RECEIVED").status).toBe("waiting");
     const now = new Date();
     const received = buildStageStates([{ stage: "RECEIVED", checkedInAt: now, checkedOutAt: now }], SKIP_EMBROIDERY_SEQUENCE);
@@ -23,7 +34,6 @@ describe("buildStageStates", () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const stages = buildStageStates([], SKIP_EMBROIDERY_SEQUENCE, { dueDate: yesterday });
     expect(stages.find((s) => s.stage === "SEWING_CUTTING").status).toBe("blocked");
-    expect(stages.find((s) => s.stage === "EMBROIDERY").status).toBe("skipped");
   });
 
   it("shows in-progress duration and completed worker wait", () => {

@@ -11,7 +11,8 @@ import { resolveStageSequence } from "./stageSequence.js";
  *   wholeGarmentStages(["SEWING_CUTTING","DESIGN","EMBROIDERY","FINAL_SEWING",…], shirtParts)
  *     → ["SEWING_CUTTING"]
  *
- * A dress, whose parts are cut and sewn one by one, has none.
+ * Every garment made in parts is cut whole (its part labels go on the cut
+ * pieces), so SEWING_CUTTING is always one; the shirt also goes out whole.
  */
 export function wholeGarmentStages(stageSequence = [], parts = []) {
   if (!parts.length) return [];

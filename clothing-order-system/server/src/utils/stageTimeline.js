@@ -1,7 +1,7 @@
 import { deriveCurrentStage, nextExpectedStage } from "./stageSequence.js";
 import { FULL_STAGE_SEQUENCE, WORKSTATION_STAGES } from "../constants/production.js";
 import { findCheckpoint, aliasesForStage, canonicalStage } from "./productionModel.js";
-import { completedOffSiteTrips, openOffSiteCheckpoint, offSiteWindows } from "./offSite.js";
+import { completedOffSiteTrips, openOffSiteCheckpoint, offSiteWindows, startsOffSite } from "./offSite.js";
 
 export function formatDurationMs(ms) {
   if (ms == null || Number.isNaN(ms)) return null;
@@ -30,8 +30,10 @@ function assignmentForStage(assignments, stage) {
 }
 
 /**
- * Merge clothing-type stage sequence with checkpoints into a visual timeline.
- * Always returns the canonical production sequence so skipped stages remain visible.
+ * The garment's own path, step by step: only the steps of its clothing type
+ * (a dress shows no kuchet), led by "Received" unless it goes straight out to
+ * a maker (trouser, shirt). `options.doneBy` (stage → worker name) keeps who
+ * did each step on the record, also after delivery.
  */
 export function buildStageStates(checkpoints = [], stageSequence = [], options = {}) {
   const sequence = stageSequence?.length ? stageSequence : FULL_STAGE_SEQUENCE;
@@ -53,8 +55,14 @@ export function buildStageStates(checkpoints = [], stageSequence = [], options =
   const openOff = openOffSiteCheckpoint(checkpoints);
 
   let lastCompletedAt = null;
+  const doneBy = options.doneBy || new Map();
+  const hasReceived = checkpoints.some((c) => c.stage === "RECEIVED");
+  const path = sequence.filter((s) => s !== "RECEIVED");
+  const rows = startsOffSite(path, offSiteStages) && !hasReceived ? path : ["RECEIVED", ...path];
 
-  return FULL_STAGE_SEQUENCE.map((stage) => {
+  return rows.map((stage) => withDoneBy(stateFor(stage), doneBy));
+
+  function stateFor(stage) {
     const canon = canonicalStage(stage) || stage;
     // The first scan (arrived at the manager) is on every route.
     if (stage === "RECEIVED") {
@@ -191,7 +199,12 @@ export function buildStageStates(checkpoints = [], stageSequence = [], options =
       notes: cp.notes || "",
       checkpointId: cp.id
     };
-  });
+  }
+}
+
+function withDoneBy(row, doneBy) {
+  const name = doneBy.get(row.stage) || doneBy.get(canonicalStage(row.stage)) || null;
+  return { ...row, doneBy: row.status === "skipped" || row.offSite ? null : name };
 }
 
 function handoverStatus(assignment) {

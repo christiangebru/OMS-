@@ -341,6 +341,14 @@ export function ScanPage() {
               {move && canCheck && (
                 <section className="space-y-3 border-2 border-accent bg-surface p-4">
                   <MoveBody move={move} scanOut={scanOutMode} delivered={details.order.productionStatus === "delivered"} />
+                  {move.kind === "parts" && details.item && (
+                    <Link
+                      to={`/orders/${encodeURIComponent(details.order.orderId)}/print-labels?parts=${details.item._id}`}
+                      className="flex min-h-11 w-full items-center justify-center rounded-control border border-line bg-surface px-3 text-sm font-semibold text-ink hover:bg-canvas"
+                    >
+                      Print part labels ({move.parts?.total || 0}) — stick them on the cut pieces
+                    </Link>
+                  )}
 
                   {move.needsWorker && ["start", "transfer", "back"].includes(move.kind) && !scanOutMode && (
                     <div className="space-y-1 text-sm">
