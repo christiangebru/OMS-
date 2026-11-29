@@ -4,6 +4,8 @@ import { operationalItemBarcode, operationalPartBarcode } from "./barcode.js";
 import { storedImagePath } from "./publicImage.js";
 import { deriveCurrentStage, nextExpectedStage, resolveStageSequence } from "./stageSequence.js";
 import { boardStatusFrom } from "./stageTimeline.js";
+import { workerNamesByStage } from "./workerPlan.js";
+import { canonicalStage } from "../constants/production.js";
 import { isGarmentCompleteStage, isTopLevelItem, parentReadyForAssembly } from "./productionModel.js";
 import {
   itemOffSiteStages,
@@ -196,6 +198,10 @@ async function itemPresence(items, checkpoints, assignments) {
   const cpsByItem = groupBy(checkpoints, (cp) => cp.orderItemId);
   const asgByItem = groupBy(assignments, (a) => a.orderItemId);
   const map = new Map();
+  const staffIds = [...new Set(checkpoints.map((c) => c.checkedInByStaffId).filter(Boolean))];
+  const staffById = new Map(
+    (staffIds.length ? await prisma.staff.findMany({ where: { id: { in: staffIds } } }) : []).map((st) => [st.id, st])
+  );
   for (const it of items) {
     const { stageSequence, offSiteStages } = await resolveStageSequence(it.clothingType, it.clothingCode, it.skipStages);
     const itemOff = itemOffSiteStages(it, offSiteStages);
@@ -207,7 +213,16 @@ async function itemPresence(items, checkpoints, assignments) {
     const assignment =
       (open && own.find((a) => a.stage === open.stage)) || own.find((a) => a.stage === nextStage) || null;
     const parts = items.filter((p) => p.parentItemId === it.id);
+    // Who did each step (the garment's and its parts' scans), kept for good.
+    const names = workerNamesByStage(
+      [...cps, ...parts.flatMap((p) => cpsByItem.get(p.id) || [])],
+      staffById
+    );
+    const doneBy = stageSequence
+      .filter((st) => names.has(canonicalStage(st) || st))
+      .map((st) => ({ stage: st, name: names.get(canonicalStage(st) || st) }));
     map.set(it.id, {
+      doneBy,
       currentStage: deriveCurrentStage(cps, stageSequence, itemOff),
       nextStage,
       boardStatus: boardStatusFrom({
@@ -255,6 +270,7 @@ function assembleOrder(order, customer, items, images, checkpoints, presence = n
       nextStage: ops.nextStage ?? null,
       boardStatus: ops.boardStatus ?? null,
       workerName: ops.workerName ?? null,
+      doneBy: ops.doneBy || [],
       outsourced: Boolean(ops.outsourced),
       awaitingMaker: Boolean(ops.awaitingMaker),
       offSiteTrip: ops.offSiteTrip ?? null,

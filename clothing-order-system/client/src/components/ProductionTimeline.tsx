@@ -75,7 +75,10 @@ export function ProductionTimeline({ orderItemId, stages: stagesProp }: Props) {
   return (
     <ol className="space-y-0">
       {stages.map((st, i) => {
-        const worker = st.assignedTo || st.checkedOutBy?.name || st.checkedInBy?.name;
+        const worker =
+          st.status === "completed" || st.status === "in_progress"
+            ? st.doneBy || st.assignedTo || st.checkedInBy?.name
+            : st.assignedTo;
         return (
           <li key={`${st.stage}-${i}`} className="flex gap-3">
             <div className="flex w-4 flex-col items-center">
@@ -112,7 +115,10 @@ export function ProductionTimeline({ orderItemId, stages: stagesProp }: Props) {
                   {st.overdue && st.status === "in_progress" ? "Overdue" : STATUS_COPY[st.status]}
                 </p>
               </div>
-              {st.assigned && (worker || st.handoverStatus) && (
+              {st.assigned && st.status === "completed" && worker && (
+                <p className="mt-1 truncate text-xs text-ink">Done by {worker}</p>
+              )}
+              {st.assigned && st.status !== "completed" && (worker || st.handoverStatus) && (
                 <p className="mt-1 truncate text-xs text-ink">
                   {worker || "Assigned"}
                   {st.handoverStatus === "handed_over"
@@ -125,7 +131,10 @@ export function ProductionTimeline({ orderItemId, stages: stagesProp }: Props) {
                 </p>
               )}
               {!st.assigned && worker && st.status !== "skipped" && (
-                <p className="mt-1 truncate text-xs text-ink-muted">{worker}</p>
+                <p className="mt-1 truncate text-xs text-ink-muted">
+                  {st.status === "completed" ? "Done by " : ""}
+                  {worker}
+                </p>
               )}
               {st.status === "completed" && (
                 <p className="mt-1 text-[11px] text-ink-faint">

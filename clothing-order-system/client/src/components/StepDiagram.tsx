@@ -4,125 +4,207 @@ import type { PlanStep, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
 import { canDo } from "@/lib/boardGroups";
 import { partName } from "@/lib/labels";
-import { stageTone } from "@/lib/stageColors";
 import { StageIcon } from "@/components/StageIcon";
 
+/** Short step names for the small diagram. */
+const SHORT: Record<string, string> = {
+  SEWING_CUTTING: "Cutting",
+  DESIGN: "Design",
+  EMBROIDERY: "Embroidery",
+  FINAL_SEWING: "Final sewing",
+  FINISHING: "Finishing",
+  FRINGE_TWISTING: "Kuchet",
+  SHOWROOM: "Showroom"
+};
+export const shortStage = (stage: string) => SHORT[stage] || stageLabel(stage);
+
+/** A step whose worker can still be changed (not started, in the shop). */
+export const canChange = (step: PlanStep) => !step.offSite && (step.state === "next" || step.state === "later");
+
 /**
- * A garment's route as a picture: one circle per step (scissors, pencil,
- * needle, iron…) joined by a line, with who does each step underneath.
- *   done  → green circle with a tick
- *   now   → filled in the step's colour
- *   next / later → outlined in the step's colour
- *   off-site → dashed outline with a van, no worker
- * With `onChange`, steps not started yet can be given to someone else.
+ * A garment's route as a calm picture: one symbol per step (scissors, pencil,
+ * needle, iron…) joined by a thin line, the worker's name underneath. Colour
+ * is kept for meaning only:
+ *   done   → faded, with a tick
+ *   now    → dark ring
+ *   coming → light ring
+ *   off-site → dashed ring, "Off-site"
+ *   no worker yet → the name reads "Choose" in amber
+ * With `onPick`, tapping a step not started yet opens the worker list.
  */
-export function StepDiagram({
-  steps,
-  staff = [],
-  onChange,
-  busyStage
-}: {
-  steps: PlanStep[];
-  staff?: Staff[];
-  onChange?: (stage: string, staffId: string) => void;
-  busyStage?: string | null;
-}) {
+export function StepDiagram({ steps, onPick }: { steps: PlanStep[]; onPick?: (step: PlanStep) => void }) {
   if (!steps.length) return <p className="text-xs text-ink-muted">No in-shop steps.</p>;
   return (
     <div className="-mx-1 overflow-x-auto px-1 pb-1">
       <ol className="flex min-w-max items-start">
         {steps.map((step, i) => {
-          const tone = stageTone(step.stage);
           const done = step.state === "done";
           const now = step.state === "now";
-          const editable = Boolean(onChange) && !step.offSite && (step.state === "next" || step.state === "later");
-          const options = staff.filter((s) => (s.active !== false && canDo(s, step.stage)) || s._id === step.staff?._id);
+          const editable = Boolean(onPick) && canChange(step);
           const missing = !step.offSite && !step.staff && !done;
+          const circle = (
+            <span
+              className={clsx(
+                "relative flex h-10 w-10 items-center justify-center rounded-full border bg-surface",
+                done
+                  ? "border-line bg-canvas text-ink-faint"
+                  : now
+                    ? "border-2 border-ink text-ink"
+                    : step.offSite
+                      ? "border-dashed border-line-strong text-ink-muted"
+                      : "border-line-strong text-ink-muted"
+              )}
+            >
+              <StageIcon stage={step.stage} className="h-[18px] w-[18px]" />
+              {done && (
+                <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-surface text-ink-muted ring-1 ring-line">
+                  <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3} aria-hidden>
+                    <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
+            </span>
+          );
+          const who = step.offSite
+            ? "Off-site"
+            : step.staff
+              ? `${step.staff.name}${step.mixed ? " +" : ""}`
+              : done
+                ? ""
+                : editable
+                  ? "Choose"
+                  : "No worker";
+          const body = (
+            <>
+              {circle}
+              <span className={clsx("mt-1 text-[11px] leading-tight", now ? "font-semibold text-ink" : "text-ink-muted")}>
+                {shortStage(step.stage)}
+              </span>
+              {step.partCodes.length > 0 && (
+                <span className="text-[10px] leading-tight text-ink-faint">{step.partCodes.map(partName).join(", ")}</span>
+              )}
+              <span
+                className={clsx(
+                  "mt-0.5 block w-full truncate text-[11px] leading-tight",
+                  step.offSite
+                    ? "italic text-ink-faint"
+                    : missing
+                      ? "font-semibold text-amber-700"
+                      : done
+                        ? "text-ink-faint"
+                        : "font-medium text-ink",
+                  editable && "underline decoration-line-strong decoration-dotted underline-offset-2"
+                )}
+              >
+                {who}
+              </span>
+            </>
+          );
           return (
             <Fragment key={step.stage}>
               {i > 0 && (
-                <li aria-hidden className="mt-[21px] flex w-5 items-center sm:w-7">
-                  <span className={clsx("h-0.5 flex-1", done || now ? "bg-emerald-400" : "bg-line-strong")} />
+                <li aria-hidden className="mt-5 flex w-3 items-center sm:w-5">
+                  <span className="h-px flex-1 bg-line-strong" />
                 </li>
               )}
-              <li className="flex w-[92px] flex-col items-center text-center">
-                <span
-                  className={clsx(
-                    "relative flex h-11 w-11 items-center justify-center rounded-full border-2",
-                    done
-                      ? "border-emerald-500 bg-emerald-500 text-white"
-                      : now
-                        ? clsx(tone.dot, "border-transparent text-white ring-4 ring-accent-soft")
-                        : step.offSite
-                          ? "border-dashed border-stone-400 bg-surface text-stone-500"
-                          : clsx(tone.node, "bg-surface", missing && "border-amber-400")
-                  )}
-                  title={stageLabel(step.stage)}
-                >
-                  {done ? (
-                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.4} aria-hidden>
-                      <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  ) : (
-                    <StageIcon stage={step.stage} />
-                  )}
-                  {step.offSite && !done && (
-                    <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-surface text-stone-600">
-                      <StageIcon stage="OFF_SITE" className="h-3.5 w-3.5" />
-                    </span>
-                  )}
-                </span>
-                <span
-                  className={clsx(
-                    "mt-1.5 text-[11px] font-semibold leading-tight",
-                    done ? "text-ink-faint" : now ? "text-ink" : "text-ink-muted"
-                  )}
-                >
-                  {stageLabel(step.stage)}
-                </span>
-                {step.partCodes.length > 0 && (
-                  <span className="text-[10px] leading-tight text-ink-faint">{step.partCodes.map(partName).join(", ")}</span>
+              <li className="w-[76px]">
+                {editable ? (
+                  <button
+                    type="button"
+                    onClick={() => onPick!(step)}
+                    className="flex w-full flex-col items-center rounded-control py-1 text-center hover:bg-canvas"
+                    aria-label={`${stageLabel(step.stage)}: ${step.staff?.name || "no worker"} — change`}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="flex flex-col items-center py-1 text-center" title={stageLabel(step.stage)}>
+                    {body}
+                  </div>
                 )}
-                <span className="mt-1 w-full">
-                  {step.offSite ? (
-                    <span className="block text-[11px] italic text-stone-600">Off-site</span>
-                  ) : editable && options.length ? (
-                    <select
-                      className={clsx(
-                        "w-full rounded-control border px-1 py-0.5 text-center text-[11px] font-semibold",
-                        missing ? "border-amber-300 bg-amber-50 text-amber-900" : "border-line bg-surface text-ink"
-                      )}
-                      value={step.staff?._id || ""}
-                      disabled={busyStage === step.stage}
-                      onChange={(e) => e.target.value && onChange!(step.stage, e.target.value)}
-                      aria-label={`Worker for ${stageLabel(step.stage)}`}
-                    >
-                      {!step.staff && <option value="">Choose…</option>}
-                      {options.map((s) => (
-                        <option key={s._id} value={s._id}>
-                          {s.name} · {s.activeAssignmentCount || 0}
-                          {s.status === "OFF_DUTY" ? " · off" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span
-                      className={clsx(
-                        "block truncate text-[11px]",
-                        step.staff ? (done ? "text-ink-faint" : "font-semibold text-ink") : "text-amber-800"
-                      )}
-                    >
-                      {step.staff?.name || (done ? "" : editable ? "No one skilled" : "No worker yet")}
-                      {step.mixed && " +"}
-                      {step.waiting && " (pile)"}
-                    </span>
-                  )}
-                </span>
               </li>
             </Fragment>
           );
         })}
       </ol>
+    </div>
+  );
+}
+
+/** The skilled workers for one step, one tap each. */
+export function WorkerPicker({
+  title,
+  subtitle,
+  step,
+  staff,
+  busy,
+  onChoose,
+  onClose
+}: {
+  title: string;
+  subtitle?: string;
+  step: PlanStep;
+  staff: Staff[];
+  busy?: boolean;
+  onChoose: (staffId: string) => void;
+  onClose: () => void;
+}) {
+  const options = staff
+    .filter((s) => (s.active !== false && canDo(s, step.stage)) || s._id === step.staff?._id)
+    .sort((a, b) => (a.status === "OFF_DUTY" ? 1 : 0) - (b.status === "OFF_DUTY" ? 1 : 0) || (a.activeAssignmentCount || 0) - (b.activeAssignmentCount || 0));
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
+      <div className="w-full max-w-sm rounded-lg bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-muted">
+            <StageIcon stage={step.stage} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-ink">{title}</p>
+            {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
+          </div>
+          <button type="button" onClick={onClose} className="min-h-9 px-2 text-ink-muted hover:text-ink" aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {options.length === 0 ? (
+          <p className="text-sm text-ink-muted">No one on the team has this skill yet. Add it under Staff.</p>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-control border border-line">
+            {options.map((s) => {
+              const current = s._id === step.staff?._id;
+              return (
+                <li key={s._id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => (current ? onClose() : onChoose(s._id))}
+                    className={clsx(
+                      "flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm",
+                      current ? "bg-canvas font-semibold text-ink" : "text-ink hover:bg-canvas"
+                    )}
+                  >
+                    <span className="min-w-0 truncate">
+                      {current && <span aria-hidden>✓ </span>}
+                      {s.name}
+                      {s.status === "OFF_DUTY" && <span className="ml-1 text-xs font-normal text-ink-faint">· off today</span>}
+                    </span>
+                    <span className="shrink-0 text-xs font-normal text-ink-muted">
+                      {s.activeAssignmentCount || 0} {s.activeAssignmentCount === 1 ? "job" : "jobs"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

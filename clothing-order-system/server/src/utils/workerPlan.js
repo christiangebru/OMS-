@@ -33,10 +33,12 @@ export async function loadFamily(itemOrId, client = prisma) {
     const parent = await client.orderItem.findUnique({ where: { id: item.parentItemId } });
     if (parent) item = parent;
   }
-  const parts = await client.orderItem.findMany({ where: { parentItemId: item.id, assembledAt: null } });
+  const allParts = await client.orderItem.findMany({ where: { parentItemId: item.id } });
+  const parts = allParts.filter((p) => !p.assembledAt);
   const ids = [item.id, ...parts.map((p) => p.id)];
   const [cps, assignments, order] = await Promise.all([
-    client.stageCheckpoint.findMany({ where: { orderItemId: { in: ids } } }),
+    // Joined parts' scans too: who embroidered them stays on the record.
+    client.stageCheckpoint.findMany({ where: { orderItemId: { in: [item.id, ...allParts.map((p) => p.id)] } } }),
     client.staffAssignment.findMany({ where: { orderItemId: { in: ids }, completedAt: null }, include: { staff: true } }),
     client.order.findUnique({ where: { id: item.order } })
   ]);
@@ -53,14 +55,59 @@ export async function loadFamily(itemOrId, client = prisma) {
   }
   const staffIds = [...new Set(cps.map((c) => c.checkedInByStaffId).filter(Boolean))];
   const staff = staffIds.length ? await client.staff.findMany({ where: { id: { in: staffIds } } }) : [];
+  const staffById = new Map([...staff, ...assignments.map((a) => a.staff).filter(Boolean)].map((s) => [s.id, s]));
   return {
     garment: item,
     parts,
     order,
     info,
     assignments,
-    staffById: new Map([...staff, ...assignments.map((a) => a.staff).filter(Boolean)].map((s) => [s.id, s]))
+    staffById,
+    doneBy: workersByStage(cps, staffById)
   };
+}
+
+/**
+ * Who did each step, from the scans (stage → staff ids, in scan order). Kept
+ * for good: closed, delivered and joined-part steps still name their worker.
+ */
+export function workersByStage(checkpoints = [], staffById = new Map()) {
+  const out = new Map();
+  const sorted = [...checkpoints].sort((a, b) => new Date(a.checkedInAt) - new Date(b.checkedInAt));
+  for (const c of sorted) {
+    if (!c.checkedInByStaffId || !staffById.get(c.checkedInByStaffId)) continue;
+    const stage = canonicalStage(c.stage) || c.stage;
+    if (!out.has(stage)) out.set(stage, []);
+    if (!out.get(stage).includes(c.checkedInByStaffId)) out.get(stage).push(c.checkedInByStaffId);
+  }
+  return out;
+}
+
+/** stage → "Name" or "Name, Name" (for timelines). */
+export function workerNamesByStage(checkpoints = [], staffById = new Map()) {
+  const ids = workersByStage(checkpoints, staffById);
+  return new Map([...ids].map(([stage, list]) => [stage, list.map((id) => staffById.get(id).name).join(", ")]));
+}
+
+/** Who did a step of a garment (and its parts, joined or not), from the scans. */
+export async function doneByNames(item, client = prisma) {
+  const garmentId = item.itemKind === "part" && item.parentItemId ? item.parentItemId : item.id;
+  const rows = await client.orderItem.findMany({
+    where: item.itemKind === "part" ? { id: item.id } : { OR: [{ id: garmentId }, { parentItemId: garmentId }] },
+    select: { id: true }
+  });
+  const ids = item.itemKind === "part" ? [item.id, garmentId] : rows.map((r) => r.id);
+  const cps = await client.stageCheckpoint.findMany({ where: { orderItemId: { in: ids } } });
+  // A part shows its own scans; the garment's only fill steps the part has none for.
+  const own = cps.filter((c) => c.orderItemId === item.id);
+  const others = cps.filter((c) => c.orderItemId !== item.id);
+  const staffIds = [...new Set(cps.map((c) => c.checkedInByStaffId).filter(Boolean))];
+  const staff = staffIds.length ? await client.staff.findMany({ where: { id: { in: staffIds } } }) : [];
+  const byId = new Map(staff.map((s) => [s.id, s]));
+  const names = workerNamesByStage(own, byId);
+  if (item.itemKind !== "part") return workerNamesByStage(cps, byId);
+  for (const [stage, name] of workerNamesByStage(others, byId)) if (!names.has(stage)) names.set(stage, name);
+  return names;
 }
 
 /** Is `stage` done / open on one row? Off-site steps count via the trip that covered them. */
@@ -119,6 +166,12 @@ export function planSteps(fam) {
         const ids = states.map((x) => x.cp?.checkedInByStaffId).filter(Boolean);
         staff = staffBrief(fam.staffById.get(ids[ids.length - 1]));
         mixed = new Set(ids).size > 1;
+      }
+      if (state === "done" && !staff) {
+        // Done on parts that are now joined, or before a re-route: from the scans.
+        const ids = fam.doneBy?.get(canonicalStage(stage) || stage) || [];
+        staff = staffBrief(fam.staffById.get(ids[ids.length - 1]));
+        mixed = ids.length > 1;
       }
       if (state !== "done") {
         const open = fam.assignments.filter(

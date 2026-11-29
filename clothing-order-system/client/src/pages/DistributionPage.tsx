@@ -7,10 +7,9 @@ import { PageHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/Pa
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useToast } from "@/context/ToastContext";
 import { unplannedSteps } from "@/components/WorkerPlan";
-import { StepDiagram } from "@/components/StepDiagram";
+import { StepDiagram, WorkerPicker, canChange, shortStage } from "@/components/StepDiagram";
 import { DuePill } from "@/components/StageChip";
-import { stageTone } from "@/lib/stageColors";
-import { groupBoard, itemCode, partNames, placeLabel } from "@/lib/boardGroups";
+import { itemCode } from "@/lib/boardGroups";
 import clsx from "clsx";
 
 type Filter = "all" | "missing" | "late";
@@ -29,6 +28,8 @@ export function DistributionPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState(params.get("q") || "");
   const [busy, setBusy] = useState<string | null>(null);
+  // The step being changed: the worker list is open for it.
+  const [picking, setPicking] = useState<{ row: QueueItem; step: PlanStep } | null>(null);
   const hydrated = useRef(false);
   const filledOnce = useRef(false);
 
@@ -65,13 +66,12 @@ export function DistributionPage() {
   }, [load]);
   useLiveRefresh(load, 20000);
 
-  const groups = board ? groupBoard(board.items) : [];
   const garments = board
     ? board.items
         .filter((r) => r.itemKind !== "part" && r.place !== "done" && r.plan && r.plan.some((s) => s.state !== "done"))
         .sort(urgent)
     : [];
-  const missing = (r: QueueItem) => (r.plan || []).some((s) => !s.offSite && !s.staff && s.state !== "done" && s.state !== "now");
+  const missing = (r: QueueItem) => (r.plan || []).some((s) => canChange(s) && !s.staff);
   const q = query.trim().toLowerCase();
   const shown = garments.filter(
     (r) =>
@@ -93,8 +93,9 @@ export function DistributionPage() {
       setBoard((b) =>
         b ? { ...b, items: b.items.map((r) => (r.itemId === row.itemId ? { ...r, plan: res.steps } : r)) } : b
       );
-      push(`${row.customer?.name || itemCode(row)}: ${staff.find((s) => s._id === staffId)?.name || "worker"}`, "ok");
+      push(`${shortStage(stage)}: ${staff.find((s) => s._id === staffId)?.name || "worker"}`, "ok");
       setErr(null);
+      setPicking(null);
     } catch (e) {
       setErr(describeApiError(e, "Could not change the worker"));
     } finally {
@@ -102,61 +103,28 @@ export function DistributionPage() {
     }
   }
 
-  function whereNow(row: QueueItem) {
-    const mine = groups.filter((g) => g.lead.itemId === row.itemId);
-    if (!mine.length) return placeLabel(row.place || "storage");
-    return mine
-      .map((g) => {
-        const who = g.rows.map((r) => r.holder?.name).find(Boolean);
-        const parts = g.isParts ? ` (${partNames(g.rows)})` : "";
-        return `${placeLabel(g.place)}${parts}${who ? ` · ${who}` : ""}`;
-      })
-      .join(" · ");
-  }
-
-  /** One person's order: a header, then one card per garment / accessory. */
+  /** One person's order: name and due date, then one line per garment. */
   function OrderCard({ rows }: { rows: QueueItem[] }) {
     const lead = rows[0];
     const rush = lead.priority && lead.priority !== "NORMAL";
     return (
-      <article
-        className={clsx(
-          "rounded-lg border border-l-4 bg-surface shadow-card",
-          lead.overdue ? "border-red-200 border-l-red-500" : rush ? "border-line border-l-amber-500" : "border-line border-l-line-strong"
-        )}
-      >
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-          <Link to={`/orders/${encodeURIComponent(lead.orderId)}`} className="min-w-0 hover:text-accent">
-            <span className="text-base font-semibold text-ink">{lead.customer?.name || "—"}</span>
-            {rush && <span className="ml-2 text-xs font-bold text-amber-800">{lead.priority}</span>}
-            <span className="ml-2 text-xs text-ink-muted">
-              {lead.orderId} · {rows.length} {rows.length === 1 ? "piece" : "pieces"}
-            </span>
+      <article className="rounded-lg border border-line bg-surface">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+          <Link to={`/orders/${encodeURIComponent(lead.orderId)}`} className="min-w-0 hover:underline">
+            <span className="font-semibold text-ink">{lead.customer?.name || "—"}</span>
+            <span className="ml-2 text-xs text-ink-faint">{lead.orderId}</span>
+            {rush && <span className="ml-2 text-[11px] font-semibold text-ink-muted">{lead.priority}</span>}
           </Link>
           <DuePill days={lead.daysRemaining} overdue={lead.overdue} text={daysLabel(lead.daysRemaining, lead.overdue)} />
         </header>
         <ul className="divide-y divide-line">
           {rows.map((row) => (
-            <li key={row.itemId} className="space-y-2 px-4 py-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <p className="min-w-0">
-                  <span className={clsx("mr-2 inline-block h-2 w-2 rounded-full align-middle", stageTone(row.place || "storage").dot)} aria-hidden />
-                  <span className="font-semibold text-ink">{row.clothingType}</span>
-                  {row.itemKind === "accessory" && (
-                    <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">accessory</span>
-                  )}
-                  <span className="ml-2 font-mono text-xs text-ink-muted">{itemCode(row)}</span>
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Now: <span className="font-medium text-ink">{whereNow(row)}</span>
-                </p>
-              </div>
-              <StepDiagram
-                steps={row.plan || []}
-                staff={staff}
-                busyStage={busy?.startsWith(`${row.itemId}:`) ? busy.split(":")[1] : null}
-                onChange={(stage, id) => void change(row, stage, id)}
-              />
+            <li key={row.itemId} className="px-4 py-3">
+              <p className="mb-1.5 text-sm">
+                <span className="font-medium text-ink">{row.clothingType}</span>
+                <span className="ml-2 font-mono text-[11px] text-ink-faint">{itemCode(row)}</span>
+              </p>
+              <StepDiagram steps={row.plan || []} onPick={(step) => setPicking({ row, step })} />
             </li>
           ))}
         </ul>
@@ -174,7 +142,7 @@ export function DistributionPage() {
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader
         title="Assign"
-        description="Every step of every garment gets a worker automatically. Change one here if you need to — the scanner follows this."
+        description="Workers are filled in automatically. Tap a name to change it — the scanner follows this."
       />
 
       {err && <ErrorState message={err} />}
@@ -187,7 +155,7 @@ export function DistributionPage() {
             {(
               [
                 ["all", "All"],
-                ["missing", "Missing a worker"],
+                ["missing", "Needs a worker"],
                 ["late", "Late"]
               ] as const
             ).map(([key, label]) => (
@@ -199,10 +167,8 @@ export function DistributionPage() {
                 className={clsx(
                   "min-h-9 rounded-control border px-3 text-xs font-medium",
                   filter === key
-                    ? "border-accent bg-accent-soft text-accent"
-                    : key === "missing" && counts.missing
-                      ? "border-amber-300 bg-amber-50 text-amber-900"
-                      : "border-line bg-surface text-ink-muted"
+                    ? "border-ink bg-ink text-white"
+                    : "border-line bg-surface text-ink-muted hover:text-ink"
                 )}
               >
                 {label} <span className="tabular">{counts[key]}</span>
@@ -217,15 +183,6 @@ export function DistributionPage() {
             />
           </div>
 
-          {shown.length > 0 && (
-            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
-              <Legend tone="done" label="Done" />
-              <Legend tone="now" label="At it now" />
-              <Legend tone="next" label="Coming" />
-              <Legend tone="off" label="Off-site" />
-            </p>
-          )}
-
           {shown.length === 0 ? (
             <EmptyState
               title={filter === "missing" ? "Every step has a worker" : "Nothing here"}
@@ -235,17 +192,17 @@ export function DistributionPage() {
             <div className="space-y-5">
               {sections(shown).map((sec) =>
                 sec.group ? (
-                  <section key={sec.key} className="rounded-lg border border-line bg-canvas/60 p-3">
-                    <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Group order</span>
-                      <Link to={`/orders/groups/${sec.group._id}`} className="text-base font-semibold text-ink hover:text-accent">
+                  <section key={sec.key} className="space-y-2">
+                    <h2 className="flex flex-wrap items-baseline gap-x-2 px-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Group</span>
+                      <Link to={`/orders/groups/${sec.group._id}`} className="font-semibold text-ink hover:underline">
                         {sec.group.name}
                       </Link>
                       <span className="text-xs text-ink-muted">
                         {sec.orders.length} {sec.orders.length === 1 ? "person" : "people"}
                       </span>
                     </h2>
-                    <div className="space-y-3">
+                    <div className="space-y-2 border-l border-line pl-3">
                       {sec.orders.map((o) => (
                         <OrderCard key={o.orderId} rows={o.rows} />
                       ))}
@@ -256,6 +213,18 @@ export function DistributionPage() {
                 )
               )}
             </div>
+          )}
+
+          {picking && (
+            <WorkerPicker
+              title={`Who does ${shortStage(picking.step.stage).toLowerCase()}?`}
+              subtitle={`${picking.row.customer?.name || "—"} · ${picking.row.clothingType}`}
+              step={picking.step}
+              staff={staff}
+              busy={Boolean(busy)}
+              onChoose={(id) => void change(picking.row, picking.step.stage, id)}
+              onClose={() => setPicking(null)}
+            />
           )}
 
           {counts.missing > 0 && (
@@ -316,25 +285,4 @@ function sections(rows: QueueItem[]): Section[] {
     sec.orders.push({ orderId, rows: list });
   }
   return out;
-}
-
-function Legend({ tone, label }: { tone: "done" | "now" | "next" | "off"; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        aria-hidden
-        className={clsx(
-          "inline-block h-3 w-3 rounded-full border-2",
-          tone === "done"
-            ? "border-emerald-500 bg-emerald-500"
-            : tone === "now"
-              ? "border-transparent bg-teal-600"
-              : tone === "next"
-                ? "border-teal-600 bg-surface"
-                : "border-dashed border-stone-400 bg-surface"
-        )}
-      />
-      {label}
-    </span>
-  );
 }

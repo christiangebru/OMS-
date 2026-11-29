@@ -227,13 +227,21 @@ export function OrderDetailPage() {
                             {boardStatusLabel(it.boardStatus)}
                           </Badge>
                         )}
-                        <p className="mt-1 text-xs text-ink-muted">{it.workerName || "No worker yet"}</p>
+                        {(it.workerName || !it.doneBy?.length) && (
+                          <p className="mt-1 text-xs text-ink-muted">{it.workerName || "No worker yet"}</p>
+                        )}
                         <p className="text-xs capitalize text-ink-muted">{locationLabel}</p>
                       </div>
                     </div>
                     <div className="mt-3">
                       <StageStrip stages={stages} current={current} compact />
                     </div>
+                    {it.doneBy && it.doneBy.length > 0 && (
+                      <p className="mt-2 text-xs text-ink-muted">
+                        <span className="font-semibold text-ink">Done by: </span>
+                        {it.doneBy.map((d) => `${stageLabel(d.stage)} — ${d.name}`).join(" · ")}
+                      </p>
+                    )}
                     <div className="mt-4">
                       <SpecSheet item={it} />
                     </div>

@@ -263,6 +263,16 @@ const NON_WORK_STAGES = new Set(["RECEIVED", "SHOWROOM", "READY", "PACKAGING", "
  * (e.g. the trouser). It is sent by message, never scanned out, and gets its
  * label when it comes back.
  */
+/**
+ * The first work step happens off-site (trouser, shirt, netela kuchet): the
+ * garment goes straight out to the maker, so it has no "Received" scan.
+ */
+export function startsOffSite(stageSequence = [], offSiteStages = []) {
+  const off = new Set(offSiteStages || []);
+  const first = (stageSequence || []).find((s) => !NON_WORK_STAGES.has(canonicalStage(s) || s));
+  return Boolean(first) && off.has(first);
+}
+
 export function isOutsourcedRoute(stageSequence = [], offSiteStages = []) {
   const off = new Set(offSiteStages || []);
   const work = (stageSequence || []).filter((s) => !NON_WORK_STAGES.has(canonicalStage(s) || s));

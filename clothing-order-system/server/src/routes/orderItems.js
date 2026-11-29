@@ -8,6 +8,8 @@ import { buildSingleLabelPdf } from "../utils/labelPdf.js";
 import { buildScanDetails } from "../utils/scanDetails.js";
 import { resolveStageSequence } from "../utils/stageSequence.js";
 import { buildStageStates } from "../utils/stageTimeline.js";
+import { itemOffSiteStages } from "../utils/offSite.js";
+import { doneByNames } from "../utils/workerPlan.js";
 import { persistPublicImage } from "../utils/objectStore.js";
 import { isRecordId } from "../utils/recordId.js";
 
@@ -47,7 +49,7 @@ router.get("/:id/timeline", param("id").custom(isRecordId), async (req, res) => 
     : [];
   const staffMap = new Map(staffDocs.map((st) => [st.id, st]));
 
-  const { stageSequence } = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
+  const { stageSequence, offSiteStages: seqOffSite } = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
   const order = await prisma.order.findUnique({
     where: { id: item.order },
     select: { requiredCompletionDate: true }
@@ -84,7 +86,9 @@ router.get("/:id/timeline", param("id").custom(isRecordId), async (req, res) => 
 
   const stages = buildStageStates(checkpoints, stageSequence, {
     dueDate: order?.requiredCompletionDate,
-    assignment: openAssignment
+    assignment: openAssignment,
+    offSiteStages: itemOffSiteStages(item, seqOffSite),
+    doneBy: await doneByNames(item)
   }).map((st) => {
     const entry = timeline.find((t) => t.stage === st.stage);
     return {

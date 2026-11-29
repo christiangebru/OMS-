@@ -5,7 +5,7 @@ import { workerPile } from "./workerPile.js";
 import {
   OFF_SITE_STAGE,
   currentOffSiteWindow,
-  isOutsourcedRoute,
+  startsOffSite,
   openOffSiteCheckpoint,
   pendingOffSiteWindow
 } from "./offSite.js";
@@ -42,7 +42,8 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
   const received = checkpoints.some((c) => c.stage === RECEIVED_STAGE);
   const open = work.find((c) => c.checkedInAt && !c.checkedOutAt);
   const away = openOffSiteCheckpoint(work);
-  const outsourced = isOutsourcedRoute(stageSequence, offSiteStages);
+  // Sent straight out (trouser, shirt, netela kuchet): no "Received" scan.
+  const straightOut = startsOffSite(stageSequence, offSiteStages);
 
   let kind = "none";
   let fromStage = open?.stage || null;
@@ -67,7 +68,7 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
     const done = work.some((c) => c.checkedOutAt && isGarmentCompleteStage(c.stage)) ||
       work.some((c) => isGarmentCompleteStage(c.stage));
     if (done) kind = "none";
-    else if (!work.length && !received && !outsourced) {
+    else if (!work.length && !received && !straightOut) {
       kind = "receive";
       toStage = next;
     } else {
@@ -104,7 +105,7 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
   // A part whose garment is still being made whole (the shirt out for
   // cutting): nothing to do with the part yet.
   let waitsForWhole = [];
-  if (item.itemKind === "part" && ["start", "send"].includes(kind)) {
+  if (item.itemKind === "part" && ["start", "send", "receive"].includes(kind)) {
     waitsForWhole = await partWaitsFor(prisma, item);
     if (waitsForWhole.length) {
       kind = "none";

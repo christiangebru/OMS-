@@ -115,6 +115,8 @@ export interface OrderItem {
   nextStage?: ProductionStage | null;
   boardStatus?: "waiting" | "assigned" | "distributed" | "received" | "in_progress" | "off_site" | "unassigned" | null;
   workerName?: string | null;
+  /** Who did each step of this garment (and its parts), kept after delivery. */
+  doneBy?: Array<{ stage: string; name: string }>;
   itemKind?: ItemKind;
   parentItemId?: string | null;
   partCode?: string;
@@ -470,6 +472,8 @@ export interface StaffRanking {
 
 export interface StageState {
   stage: ProductionStage;
+  /** Who did (or is doing) this step, from the scans; kept after delivery. */
+  doneBy?: string | null;
   status: "completed" | "in_progress" | "waiting" | "next" | "skipped" | "blocked" | "off_site";
   checkedInAt?: string | null;
   checkedOutAt?: string | null;

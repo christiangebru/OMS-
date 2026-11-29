@@ -27,7 +27,7 @@ import {
 import { isGarmentCompleteStage, isTopLevelItem, findCheckpoint, stageMatchesStep } from "./productionModel.js";
 import { itemOffSiteStages, offSiteTripSummary } from "./offSite.js";
 import { buildNextMove } from "./nextMove.js";
-import { loadFamily, planSteps, publicSteps } from "./workerPlan.js";
+import { doneByNames, loadFamily, planSteps, publicSteps } from "./workerPlan.js";
 
 function daysUntil(date) {
   if (!date) return null;
@@ -312,7 +312,8 @@ export async function buildScanDetails(orderItemIdOrDoc) {
     dueDate: order.requiredCompletionDate,
     assignment: openAssignment,
     assignments: allAssignments,
-    offSiteStages
+    offSiteStages,
+    doneBy: await doneByNames(item)
   });
 
   const workstationStage = open?.stage || nextStage;
