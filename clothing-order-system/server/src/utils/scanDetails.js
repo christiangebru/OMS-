@@ -400,6 +400,7 @@ export async function buildScanDetails(orderItemIdOrDoc) {
       fabricType: item.fabricType,
       color: item.color,
       innerFabricColor: item.innerFabricColor || "",
+      length: item.length || "",
       size: item.size,
       audience: item.audience || "",
       setChoice: item.setChoice || "",

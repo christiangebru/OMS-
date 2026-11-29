@@ -60,6 +60,8 @@ type Draft = {
   fabricType: string;
   color: string;
   innerFabricColor: string;
+  /** Netela only: full length or short. */
+  length: "" | "full" | "short";
   notes: string;
   neckType: NeckType;
   handType: HandType;
@@ -71,6 +73,8 @@ type Draft = {
   category: MeasurementCategory;
   measureValues: Record<string, string>;
   copiedFromPrevious?: boolean;
+  /** Copied from another person's order in the same group (same design). */
+  fromGroup?: boolean;
   selectedPartCodes?: string[];
   audience?: ClothingAudience;
   setChoice?: ItemSetChoice;
@@ -94,6 +98,16 @@ function femaleGarmentTypes(types: ClothingTypeConfig[]) {
   );
 }
 
+/** Netela comes full length or short; the customer picks one. */
+const NETELA_LENGTHS: Array<{ id: "full" | "short"; label: string }> = [
+  { id: "full", label: "Full length" },
+  { id: "short", label: "Short" }
+];
+
+function isNetela(d: { clothingCode?: string }) {
+  return NETELA_KEYS.includes(String(d.clothingCode || "").toLowerCase() as AccessoryKey);
+}
+
 function newKey() {
   return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -106,6 +120,7 @@ function emptyDraft(): Draft {
     fabricType: "",
     color: "",
     innerFabricColor: "",
+    length: "",
     notes: "",
     neckType: "oval",
     handType: "normal",
@@ -168,6 +183,7 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
     fabricType: src.fabricType,
     color: src.color,
     innerFabricColor: src.innerFabricColor || "",
+    length: src.length || "",
     notes: src.notes,
     neckType: src.neckType,
     handType: src.handType,
@@ -195,6 +211,35 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
   };
 }
 
+/**
+ * The same design for the next person in a group: garment, fabric, colours,
+ * neck, sleeve, length, notes, design photos and price are copied; the
+ * measurements are this person's own, so they start empty.
+ */
+function designFromItem(src: OrderItem): Draft {
+  return {
+    ...draftFromItem(src),
+    measureValues: {},
+    images: (src.images || []).map((img) => ({
+      imageUrl: img.imageUrl,
+      caption: img.caption || "",
+      category: img.category || "other"
+    })),
+    copiedFromPrevious: false,
+    fromGroup: true,
+    selectedPartCodes: []
+  };
+}
+
+/** Garments and accessories of an order (not part rows). */
+function designItems(order: Order): OrderItem[] {
+  return (order.items || []).filter((it) => it.itemKind !== "part");
+}
+
+function personName(order: Order) {
+  return order.customer?.name || order.customerName || "Customer";
+}
+
 function toPayloadItem(d: Draft) {
   const accessory = d.itemKind === "accessory";
   const measurements =
@@ -217,6 +262,7 @@ function toPayloadItem(d: Draft) {
     fabricType: d.fabricType || "unspecified",
     color: d.color || "unspecified",
     innerFabricColor: d.itemKind === "accessory" ? "" : d.innerFabricColor || "",
+    length: isNetela(d) ? d.length : "",
     quantity: 1,
     notes: d.notes,
     neckType: d.neckType,
@@ -303,6 +349,13 @@ export function NewOrderPage() {
   const [collectTotal, setCollectTotal] = useState(0);
   const [pendingFemaleType, setPendingFemaleType] = useState("");
   const [partLabelMode, setPartLabelMode] = useState<"none" | "all" | "selected">("none");
+  /** The chosen group with the people (orders) already in it. */
+  const [group, setGroup] = useState<OrderGroup | null>(null);
+  const [groupRefresh, setGroupRefresh] = useState(0);
+  /** Changes for each new person, so the customer search starts empty. */
+  const [personKey, setPersonKey] = useState(0);
+  const [savedThisVisit, setSavedThisVisit] = useState<string[]>([]);
+  const [designFrom, setDesignFrom] = useState("");
 
   useEffect(() => {
     apiJson<ClothingTypeConfig[]>("/api/clothing-types").then(setTypes).catch(() => {});
@@ -340,6 +393,45 @@ export function NewOrderPage() {
       })
       .catch(() => {});
   }, [params]);
+
+  useEffect(() => {
+    if (orderKind !== "group" || groupMode !== "existing" || !groupId) {
+      setGroup(null);
+      return;
+    }
+    let live = true;
+    apiJson<OrderGroup>(`/api/order-groups/${groupId}`)
+      .then((g) => {
+        if (live) setGroup(g);
+      })
+      .catch(() => {
+        if (live) setGroup(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [orderKind, groupMode, groupId, groupRefresh]);
+
+  const groupMembers = useMemo(
+    () => (group?.orders || []).filter((o) => designItems(o).length > 0),
+    [group]
+  );
+  // Copy the design from the person saved last, else the first one in the group.
+  useEffect(() => {
+    if (!groupMembers.length) {
+      setDesignFrom("");
+      return;
+    }
+    if (groupMembers.some((o) => o._id === designFrom)) return;
+    const last = [...savedThisVisit].reverse().find((id) => groupMembers.some((o) => o._id === id));
+    setDesignFrom(last || groupMembers[0]._id);
+  }, [groupMembers, savedThisVisit, designFrom]);
+  const designSource = groupMembers.find((o) => o._id === designFrom) || null;
+
+  function applyGroupDesign() {
+    if (!designSource) return;
+    startCollect(designItems(designSource).map(designFromItem));
+  }
 
   const previousItems = useMemo(
     () =>
@@ -510,10 +602,11 @@ export function NewOrderPage() {
   function canEditNext() {
     if (!editing) return false;
     if (editStep === 0) return Boolean(editing.clothingType.trim());
+    if (editStep === 3 && isNetela(editing)) return Boolean(editing.length);
     return true;
   }
 
-  async function create() {
+  async function create(nextPerson = false) {
     if (!drafts.length || !due) return;
     const dueDate = new Date(due);
     if (Number.isNaN(dueDate.getTime())) {
@@ -542,6 +635,10 @@ export function NewOrderPage() {
           })
         });
         resolvedGroupId = createdGroup._id;
+        // From now on this visit adds people to that group.
+        setGroups((list) => [...list, createdGroup]);
+        setGroupMode("existing");
+        setGroupId(createdGroup._id);
       }
       const created = await apiJson<Order>("/api/orders", {
         method: "POST",
@@ -582,6 +679,32 @@ export function NewOrderPage() {
         }
       }
       const garmentCount = (created.items || []).filter((it) => it.itemKind !== "part").length;
+      if (orderKind === "group" && resolvedGroupId) {
+        const who = customerName || customer?.name || "Order";
+        if (nextPerson) {
+          // Stay in the group: same due date and priority, next person.
+          push(`${who} saved · ${created.orderId}. Now the next person.`, "ok");
+          setSavedThisVisit((list) => [...list, created._id]);
+          setDesignFrom(created._id);
+          setGroupRefresh((n) => n + 1);
+          setCustomer(null);
+          setCustomerId(null);
+          setCustomerName("");
+          setCustomerPhone("");
+          setDrafts([]);
+          setEditing(null);
+          setDeposit(0);
+          resetAddSession();
+          setGarmentWizard("category");
+          setPersonKey((k) => k + 1);
+          setPhase("customer");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        push(`${who} saved · ${created.orderId}`, "ok");
+        navigate(`/orders/groups/${resolvedGroupId}`, { replace: true });
+        return;
+      }
       push(`Order created · ${garmentCount} garment${garmentCount === 1 ? "" : "s"}`, "ok");
       navigate(`/orders/${encodeURIComponent(created.orderId)}`, { replace: true });
     } catch (e) {
@@ -720,11 +843,39 @@ export function NewOrderPage() {
                   </div>
                 )}
                 <p className="text-xs text-ink-muted">
-                  Group values are defaults. Each order stays independent and can override due date and priority.
+                  Each person gets their own order and labels inside the group. After saving one person you can add the
+                  next without leaving this page.
                 </p>
+                {group && (
+                  <div className="rounded-control bg-canvas px-3 py-2">
+                    <p className="text-xs font-semibold text-ink">
+                      {group.name} · {groupMembers.length} {groupMembers.length === 1 ? "person" : "people"} so far
+                    </p>
+                    {groupMembers.length > 0 ? (
+                      <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+                        {groupMembers.map((o) => (
+                          <li key={o._id} className="flex flex-wrap gap-x-2">
+                            <span className="font-medium text-ink">
+                              {savedThisVisit.includes(o._id) ? "✓ " : ""}
+                              {personName(o)}
+                            </span>
+                            <span className="tabular">{o.orderId}</span>
+                            <span>{designItems(o).map((it) => it.clothingType).join(", ")}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-xs text-ink-muted">No one yet — this is the first person.</p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
+          {orderKind === "group" && savedThisVisit.length > 0 && (
+            <p className="text-sm font-semibold text-ink">Next person in {group?.name || "the group"}</p>
+          )}
           <CustomerPicker
+            key={personKey}
             customerId={customerId}
             customerName={customerName}
             customerPhone={customerPhone}
@@ -795,6 +946,46 @@ export function NewOrderPage() {
               <Button type="button" variant="secondary" onClick={beginAdd}>
                 Add another garment
               </Button>
+            )}
+
+            {garmentWizard === "category" && orderKind === "group" && designSource && drafts.length === 0 && (
+              <div className="rounded-control border-2 border-accent/40 bg-accent-soft/40 p-4">
+                <p className="text-sm font-semibold text-ink">Same design as the group</p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Copies the garments, fabric, colours, neck, sleeve, design photos and price. You then enter this
+                  person's measurements; anything else can still be changed for them.
+                </p>
+                {groupMembers.length > 1 && (
+                  <label className="mt-3 block text-xs text-ink-muted">
+                    Copy from
+                    <select className="ui-input mt-1" value={designFrom} onChange={(e) => setDesignFrom(e.target.value)}>
+                      {groupMembers.map((o) => (
+                        <option key={o._id} value={o._id}>
+                          {personName(o)} · {o.orderId}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <ul className="mt-3 space-y-1 text-sm text-ink">
+                  {designItems(designSource).map((it) => (
+                    <li key={it._id || it.clothingCode}>
+                      <span className="font-medium">{it.clothingType}</span>
+                      <span className="text-ink-muted">
+                        {" "}
+                        · {[it.fabricType, it.color, it.length === "full" ? "Full length" : it.length === "short" ? "Short" : ""]
+                          .filter((v) => v && v !== "unspecified")
+                          .join(" · ")}
+                        {it.images?.length ? ` · ${it.images.length} photo${it.images.length === 1 ? "" : "s"}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <Button type="button" className="mt-3" onClick={applyGroupDesign}>
+                  Use this design for {customerName || customer?.name || "this person"}
+                </Button>
+                <p className="mt-3 text-xs text-ink-muted">Or pick a different design below.</p>
+              </div>
             )}
 
             {garmentWizard === "category" && (
@@ -944,6 +1135,11 @@ export function NewOrderPage() {
                     ? "Editing: "
                     : "Adding: "}
                 {editing.clothingType || "new garment"}
+                {editing.fromGroup ? (
+                  <span className="ml-2 text-[11px] font-medium text-accent">
+                    {editing.itemKind === "accessory" ? "Group design" : "Group design · only measurements are new"}
+                  </span>
+                ) : null}
               </p>
               {drafts.filter((d) => d.key !== editing.key).length > 0 && (
                 <p className="mt-0.5 text-xs text-ink-muted">
@@ -1111,6 +1307,29 @@ export function NewOrderPage() {
 
             {editStep === 3 && (
               <div className="grid gap-3 sm:grid-cols-2">
+                {isNetela(editing) ? (
+                  <div className="sm:col-span-2">
+                    <Labeled label="Length">
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {NETELA_LENGTHS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={editing.length === opt.id}
+                            onClick={() => setEditing((d) => (d ? { ...d, length: opt.id } : d))}
+                            className={clsx(
+                              "min-h-11 rounded-control px-4 py-1.5 text-sm font-medium",
+                              editing.length === opt.id ? "bg-accent text-white" : "bg-canvas text-ink-muted hover:text-ink"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      {!editing.length && <p className="text-xs text-ink-muted">Pick one to continue.</p>}
+                    </Labeled>
+                  </div>
+                ) : null}
                 <Labeled label="Fabric">
                   <ChipRow
                     options={FABRIC_OPTIONS}
@@ -1352,7 +1571,13 @@ export function NewOrderPage() {
       <div className="flex justify-between">
         {phase === "customer" && (
           <>
-            <span />
+            {orderKind === "group" && savedThisVisit.length > 0 && groupId ? (
+              <Button type="button" variant="secondary" onClick={() => navigate(`/orders/groups/${groupId}`)}>
+                Done — open the group
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button
               type="button"
               disabled={!customerId && !(customerName.trim() && customerPhone.trim())}
@@ -1446,13 +1671,28 @@ export function NewOrderPage() {
             >
               Back
             </Button>
-            <Button type="button" disabled={busy || !drafts.length || !due} onClick={create}>
-              {busy
-                ? "Creating…"
-                : !due
-                  ? "Set a due date first"
-                  : `Create order · ${drafts.length} garment${drafts.length === 1 ? "" : "s"}`}
-            </Button>
+            {orderKind === "group" ? (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={busy || !drafts.length || !due} onClick={() => void create(false)}>
+                  {busy ? "Saving…" : "Save & finish group"}
+                </Button>
+                <Button type="button" disabled={busy || !drafts.length || !due} onClick={() => void create(true)}>
+                  {busy
+                    ? "Saving…"
+                    : !due
+                      ? "Set a due date first"
+                      : `Save ${customerName || customer?.name || "this person"} & add next person`}
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" disabled={busy || !drafts.length || !due} onClick={() => void create()}>
+                {busy
+                  ? "Creating…"
+                  : !due
+                    ? "Set a due date first"
+                    : `Create order · ${drafts.length} garment${drafts.length === 1 ? "" : "s"}`}
+              </Button>
+            )}
           </>
         )}
       </div>

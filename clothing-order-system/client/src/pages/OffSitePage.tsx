@@ -26,6 +26,8 @@ type Row = {
   outsourced: boolean;
   trip: OffSiteTrip | null;
   message: string;
+  /** Design / reference photos for the maker (also linked in the message). */
+  pictures?: Array<{ url: string; category: string; caption: string }>;
   /** To send only: the steps this trip covers. */
   offSiteFor?: string[];
 };
@@ -338,6 +340,18 @@ export function OffSitePage() {
           <pre className="whitespace-pre-wrap rounded-control bg-canvas p-3 font-mono text-sm text-ink">
             {messageFor.message}
           </pre>
+          {messageFor.pictures && messageFor.pictures.length > 0 && (
+            <div>
+              <p className="ui-label">Design pictures (linked in the message)</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {messageFor.pictures.map((p) => (
+                  <a key={p.url} href={p.url} target="_blank" rel="noreferrer" title={p.caption || p.category}>
+                    <img src={p.url} alt={p.caption || p.category} className="h-20 w-20 rounded-control border border-line object-cover" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {canShare && (
               <Button type="button" onClick={() => void share(messageFor)}>

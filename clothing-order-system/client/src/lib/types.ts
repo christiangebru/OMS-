@@ -76,6 +76,8 @@ export interface OrderItem {
   fabricType: string;
   color: string;
   innerFabricColor?: string;
+  /** Netela length: full | short. */
+  length?: "" | "full" | "short";
   quantity: number;
   notes: string;
   neckType: NeckType;
@@ -304,6 +306,8 @@ export interface NextMove {
   parts: { total: number; ready: number; codes: string[] } | null;
   /** A part whose own steps end here: it goes back to the manager to wait for the other parts. */
   partDone?: boolean;
+  /** A part whose garment is still being made whole (the shirt out for cutting). */
+  waitsForWhole?: string[];
 }
 
 /** One step of a garment's worker plan (who does it). */

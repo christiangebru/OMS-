@@ -1,4 +1,4 @@
-import { Children } from "react";
+import { Children, isValidElement } from "react";
 import type { OrderItem } from "@/lib/types";
 import { audienceShortLabel } from "@/lib/clothingAudience";
 
@@ -35,7 +35,10 @@ function Row({ k, v }: { k: string; v?: string }) {
 }
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  const items = Children.toArray(children).filter(Boolean);
+  // A row with no value renders nothing, so a block of only empty rows has no heading either.
+  const items = Children.toArray(children).filter(
+    (c) => Boolean(c) && !(isValidElement<{ v?: string }>(c) && c.type === Row && !c.props.v)
+  );
   if (!items.length) return null;
   return (
     <section>
@@ -66,12 +69,13 @@ export function SpecSheet({ item }: { item: SpecItem }) {
         <Row k="Code" v={item.clothingCode} />
         <Row k="Category" v={audienceShortLabel(item.audience)} />
         <Row k="Quantity" v={item.quantity ? String(item.quantity) : ""} />
-        <Row k="Size" v={val(item.size)} />
+        {accessory ? null : <Row k="Size" v={val(item.size)} />}
+        <Row k="Length" v={item.length === "full" ? "Full length" : item.length === "short" ? "Short" : ""} />
       </Block>
       <Block title="Fabric">
         <Row k="Fabric" v={val(item.fabricType)} />
         <Row k="Color" v={val(item.color)} />
-        <Row k="Geber (inner)" v={val(item.innerFabricColor)} />
+        {accessory ? null : <Row k="Geber (inner)" v={val(item.innerFabricColor)} />}
       </Block>
       {accessory ? null : !trouser ? (
         <Block title={shirt ? "Shirt" : "Measurements"}>
@@ -90,7 +94,7 @@ export function SpecSheet({ item }: { item: SpecItem }) {
           <Row k="Hip" v={val(m.vest)} />
           <Row k="Fit / size" v={val(item.size)} />
         </Block>
-      ) : shirt ? null : (
+      ) : shirt || accessory ? null : (
         <Block title="Lower body">
           <Row k="Waist" v={val(m.waist)} />
           <Row k="Hip" v={val(m.vest)} />

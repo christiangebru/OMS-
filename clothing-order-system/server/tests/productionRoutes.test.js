@@ -56,6 +56,64 @@ describe("real production routes", () => {
     expect(sent.offSiteStages).toEqual(["SEWING_CUTTING", "FINAL_SEWING"]);
   });
 
+  it("shirt with part labels: cut whole off-site, parts only for design and embroidery, sent whole for final sewing", async () => {
+    const res = await createOrder(
+      [{ ...base, clothingCode: "SHIRT", clothingType: "Shirt", setChoice: "shirt", selectedPartCodes: ["WR", "BD"] }],
+      { partLabelMode: "all" }
+    );
+    expect(res.status).toBe(201);
+    const shirt = res.body.items.find((i) => i.itemKind !== "part");
+    const parts = res.body.items.filter((i) => i.itemKind === "part");
+    expect(parts).toHaveLength(2);
+    const offSite = () => request(app).get("/api/off-site").set(auth(token));
+    const queue = async () => (await request(app).get("/api/production/queue?lite=1").set(auth(token))).body;
+
+    // 1. Only the whole shirt goes out for cutting, with its design details.
+    await request(app).post(`/api/production/items/${shirt._id}/receive`).set(auth(token)).send({});
+    let list = await offSite();
+    expect(list.body.toSend.map((r) => r.itemId)).toEqual([shirt._id]);
+    expect(list.body.toSend[0].offSiteFor).toEqual(["SEWING_CUTTING"]);
+    expect(list.body.toSend[0].message).toContain("Fabric: Wool · Colour: White · Neck: oval · Sleeve: normal");
+    let q = await queue();
+    expect(q.items.map((r) => r.itemId)).toEqual([shirt._id]); // parts not on the floor yet
+    expect(q.items[0].boardStatus).toBe("to_send");
+
+    // Its parts can't start before the shirt comes back.
+    const worker = await createStaff({ name: "Emb", stages: ["DESIGN", "EMBROIDERY", "FINISHING"] });
+    expect((await scan(parts[0].labelBarcode, "DESIGN", worker._id)).status).toBe(400);
+    const early = await lookup(parts[0].labelBarcode);
+    expect(early.body.scanDetails.production.move).toMatchObject({ kind: "none", waitsForWhole: ["SEWING_CUTTING"] });
+
+    expect((await request(app).post(`/api/off-site/items/${shirt._id}/send`).set(auth(token)).send({ offSiteHandlerName: "Kebede" })).status).toBe(200);
+    expect((await request(app).post(`/api/off-site/items/${shirt._id}/back`).set(auth(token)).send({})).status).toBe(200);
+
+    // 2. Back in the shop: the parts do design and embroidery; the shirt waits.
+    const waiting = await lookup(shirt.labelBarcode);
+    expect(waiting.body.scanDetails.production.move.kind).toBe("parts");
+    q = await queue();
+    expect(q.items.filter((r) => r.parentItemId === shirt._id)).toHaveLength(2);
+    for (const p of parts) {
+      for (const st of ["DESIGN", "EMBROIDERY"]) {
+        expect((await scan(p.labelBarcode, st, worker._id)).status).toBe(200);
+        expect((await scan(p.labelBarcode, st, worker._id)).status).toBe(200);
+      }
+    }
+    // A finished part is not sent off-site on its own.
+    list = await offSite();
+    expect(list.body.toSend.map((r) => r.itemId)).toEqual([shirt._id]);
+    expect(list.body.toSend[0].offSiteFor).toEqual(["FINAL_SEWING"]);
+    const partSend = await request(app).post(`/api/off-site/items/${parts[0]._id}/send`).set(auth(token)).send({});
+    expect(partSend.status).toBe(400);
+
+    // 3. The whole shirt goes out for final sewing; the parts go with it.
+    expect((await request(app).post(`/api/off-site/items/${shirt._id}/send`).set(auth(token)).send({})).status).toBe(200);
+    const joined = await prisma.orderItem.findMany({ where: { parentItemId: shirt._id } });
+    expect(joined.every((p) => p.assembledAt)).toBe(true);
+    expect((await request(app).post(`/api/off-site/items/${shirt._id}/back`).set(auth(token)).send({})).status).toBe(200);
+    const after = await lookup(shirt.labelBarcode);
+    expect(after.body.scanDetails.production.move).toMatchObject({ kind: "start", toStage: "FINISHING" });
+  });
+
   it("upper-body-only dress: wrist and upper body get embroidery, lower body skips it", async () => {
     const res = await createOrder(
       [{ ...base, clothingCode: "DRESS", clothingType: "Dress — upper body embroidery only", selectedPartCodes: ["WR", "UB", "LB"] }],

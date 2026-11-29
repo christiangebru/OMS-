@@ -16,6 +16,7 @@ import {
   isPartReadyForAssembly
 } from "./productionModel.js";
 import { CANONICAL_WORKSTATION_STAGES, canonicalStage } from "../constants/production.js";
+import { partWaitsFor, wholeGarmentStages } from "./partPhase.js";
 
 export const RECEIVED_STAGE = "RECEIVED";
 
@@ -79,22 +80,45 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
   // moves, so a finished part goes back to the manager to wait for the others.
   let partDone = false;
   const assembleAtForPart = item.itemKind === "part" ? assemblyStage(stageSequence) : null;
+  // An off-site trip at or after assembly (the shirt's final sewing) is the
+  // whole garment's trip, never a part's.
+  const tripStages =
+    assembleAtForPart && toStage === OFF_SITE_STAGE
+      ? pendingOffSiteWindow(
+          open ? work.map((c) => (c.id === open.id ? { ...c, checkedOutAt: new Date() } : c)) : work,
+          stageSequence,
+          offSiteStages
+        )?.stages || []
+      : [];
+  const pastAssembly = (st) => stageSequence.indexOf(st) >= stageSequence.indexOf(assembleAtForPart);
   if (
     assembleAtForPart &&
     toStage &&
-    toStage !== OFF_SITE_STAGE &&
-    stageSequence.indexOf(toStage) >= stageSequence.indexOf(assembleAtForPart)
+    (toStage === OFF_SITE_STAGE ? tripStages.some(pastAssembly) : pastAssembly(toStage))
   ) {
     toStage = null;
     partDone = true;
     if (kind !== "transfer" && kind !== "back") kind = "none";
   }
 
+  // A part whose garment is still being made whole (the shirt out for
+  // cutting): nothing to do with the part yet.
+  let waitsForWhole = [];
+  if (item.itemKind === "part" && ["start", "send"].includes(kind)) {
+    waitsForWhole = await partWaitsFor(prisma, item);
+    if (waitsForWhole.length) {
+      kind = "none";
+      toStage = null;
+    }
+  }
+
   // A garment made as separate parts: until they are ready, the parts move, not it.
+  // Steps every part skips (the shirt's cutting) are done on the whole garment.
   let parts = null;
   if (item.itemKind !== "part" && (kind === "start" || kind === "receive")) {
     const rows = await prisma.orderItem.findMany({ where: { parentItemId: item.id, assembledAt: null } });
-    if (rows.length) {
+    const wholeStep = kind === "start" && wholeGarmentStages(stageSequence, rows).includes(toStage);
+    if (rows.length && !wholeStep) {
       const cps = await prisma.stageCheckpoint.findMany({ where: { orderItemId: { in: rows.map((r) => r.id) } } });
       const ready = rows.filter((r) =>
         isPartReadyForAssembly(
@@ -174,6 +198,7 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
       suggested: false,
       holder: null,
       partDone: false,
+      waitsForWhole: [],
       parts
     };
   }
@@ -190,6 +215,7 @@ export async function buildNextMove({ item, checkpoints, stageSequence, offSiteS
     suggested,
     holder,
     partDone,
+    waitsForWhole,
     parts
   };
 }
