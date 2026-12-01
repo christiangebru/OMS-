@@ -26,7 +26,8 @@ function buildCustomerSummary(customer) {
         _id: customer.id,
         name: customer.name,
         phone: customer.phone,
-        secondaryPhone: customer.secondaryPhone
+        secondaryPhone: customer.secondaryPhone,
+        trusted: Boolean(customer.trusted)
       }
     : null;
 }

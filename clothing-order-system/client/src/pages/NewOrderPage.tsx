@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining } from "@/lib/api";
@@ -331,6 +332,7 @@ export function NewOrderPage() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [reuseMode, setReuseMode] = useState<"scratch" | "previous">("scratch");
   const [deposit, setDeposit] = useState(0);
+  const [depositMethod, setDepositMethod] = useState<PaymentMethod>("cash");
   const [due, setDue] = useState("");
   const [priority, setPriority] = useState<OrderPriority>("NORMAL");
   const [orderKind, setOrderKind] = useState<"individual" | "group">("individual");
@@ -652,6 +654,7 @@ export function NewOrderPage() {
           priority,
           totalAgreedPrice: Number(agreed),
           depositPaid: Number(deposit),
+          depositMethod,
           items: drafts.map((d) => {
             const cfg = types.find(
               (t) => t.label.toLowerCase() === d.clothingType.toLowerCase() || t.key === d.clothingCode.toLowerCase()
@@ -1454,6 +1457,17 @@ export function NewOrderPage() {
                 onChange={(e) => setDeposit(Number(e.target.value))}
               />
             </Labeled>
+            {deposit > 0 && (
+              <Labeled label="Paid by">
+                <select className="ui-input" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </Labeled>
+            )}
             <div>
               <p className="ui-label">Order total / balance</p>
               <p className="mt-2 text-xl font-semibold tabular">

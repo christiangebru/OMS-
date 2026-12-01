@@ -99,6 +99,20 @@ export function CustomerDetailPage() {
     }
   }
 
+  async function setTrusted(trusted: boolean) {
+    if (!id) return;
+    try {
+      const updated = await apiJson<Customer>(`/api/customers/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ trusted })
+      });
+      setCustomer((c) => (c ? { ...c, ...updated } : updated));
+      push(trusted ? "Marked as trusted: may take garments before paying" : "No longer marked as trusted", "ok");
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : "Update failed");
+    }
+  }
+
   function reuseMeasurement(m: Measurement) {
     const cat = (["male", "female", "child", "baby"].includes(m.category || "")
       ? m.category
@@ -188,6 +202,20 @@ export function CustomerDetailPage() {
 
       {tab === "profile" && (
         <div className="space-y-6">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 border border-line bg-surface px-4 py-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5"
+              checked={Boolean(customer.trusted)}
+              onChange={(e) => void setTrusted(e.target.checked)}
+            />
+            <span>
+              <span className="font-semibold text-ink">Trusted customer</span>
+              <span className="block text-xs text-ink-muted">
+                May take garments before paying in full. The unpaid note at handover stays quiet.
+              </span>
+            </span>
+          </label>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="border border-line bg-surface px-4 py-3">
               <p className="ui-label">Outstanding</p>

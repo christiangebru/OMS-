@@ -41,7 +41,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
     include: { customer: true, items: true, group: { select: { id: true, name: true } } }
   });
 
-  const items = orders.flatMap((o) => o.items.map((item) => ({ item, order: o })));
+  const items = orders.flatMap((o) => o.items.filter((item) => !item.handedOverAt).map((item) => ({ item, order: o })));
   const itemIds = items.map(({ item }) => item.id);
 
   const [checkpoints, openAssignments, allAssignments] = await Promise.all([

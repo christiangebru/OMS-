@@ -39,9 +39,10 @@ export function formatDate(value?: string | Date | null, withTime = false) {
     : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+/** Whole birr with the currency: 18,500 ETB. */
 export function formatMoney(n?: number | null) {
-  const v = Number(n) || 0;
-  return v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const v = Math.round(Number(n) || 0);
+  return `${v.toLocaleString("en-US")} ETB`;
 }
 
 export function daysLabel(daysRemaining?: number | null, overdue?: boolean) {

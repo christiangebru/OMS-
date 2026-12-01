@@ -10,6 +10,7 @@ export type NavKey =
   | "staff"
   | "labels"
   | "offsite"
+  | "owed"
   | "users";
 
 export const NAV_ITEMS: Array<{
@@ -22,6 +23,7 @@ export const NAV_ITEMS: Array<{
   { to: "/", key: "dashboard", label: "Overview", group: "main", end: true },
   { to: "/orders", key: "orders", label: "Orders", group: "main" },
   { to: "/customers", key: "customers", label: "Customers", group: "main" },
+  { to: "/owed", key: "owed", label: "Owed", group: "main" },
   { to: "/production", key: "production", label: "Floor", group: "production" },
   { to: "/scan", key: "scan", label: "Scanner", group: "production" },
   { to: "/distribution", key: "distribution", label: "Assign", group: "production" },
@@ -32,9 +34,9 @@ export const NAV_ITEMS: Array<{
 ];
 
 const ROLE_NAV: Record<UserRole, NavKey[]> = {
-  admin: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
-  manager: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite"],
-  reception: ["dashboard", "orders", "customers", "scan", "labels"],
+  admin: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
+  manager: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite"],
+  reception: ["dashboard", "orders", "customers", "owed", "scan", "labels"],
   cutter: ["dashboard", "production", "scan", "orders"],
   tailor: ["dashboard", "production", "scan", "orders"],
   embroiderer: ["dashboard", "production", "scan", "orders"],

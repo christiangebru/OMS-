@@ -12,6 +12,9 @@ import { SmartImage } from "@/components/SmartImage";
 import { useAuth } from "@/context/AuthContext";
 import { canWriteOrders, canSee, canDeleteOrders } from "@/lib/roles";
 import { RowActions } from "@/components/RowActions";
+import { PaymentsPanel } from "@/components/PaymentsPanel";
+import { HandOverPanel } from "@/components/HandOverPanel";
+import { isManagerRole } from "@/lib/roles";
 
 export function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -27,6 +30,9 @@ export function OrderDetailPage() {
       .catch(() => setTypes([]));
   }, []);
 
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
+
   useEffect(() => {
     if (!orderId) return;
     let cancelled = false;
@@ -41,7 +47,7 @@ export function OrderDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [orderId]);
+  }, [orderId, reloadKey]);
 
   if (err && !order) {
     return <ErrorState title="Order API failed" message={err} />;
@@ -154,6 +160,15 @@ export function OrderDetailPage() {
         />
       </section>
 
+      <PaymentsPanel
+        orderId={order.orderId}
+        canWrite={canEdit}
+        canDelete={isManagerRole(user?.role)}
+        onChange={(m) => setOrder((o) => (o ? { ...o, depositPaid: m.paid, balanceRemaining: m.balance } : o))}
+      />
+
+      <HandOverPanel order={order} onDone={reload} />
+
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-sm font-semibold text-ink">Garments</h2>
@@ -180,7 +195,7 @@ export function OrderDetailPage() {
             );
             const away = it.boardStatus === "off_site";
             const current = away ? "OFF_SITE" : it.currentStage || it.nextStage || stages[0];
-            const locationLabel = isDelivered
+            const locationLabel = isDelivered || it.handedOverAt
               ? "With the customer"
               : away
               ? "Off-site"
@@ -228,14 +243,14 @@ export function OrderDetailPage() {
                         ) : null}
                       </div>
                       <div className="text-right">
-                        {isDelivered ? (
-                          <Badge tone="ok">Delivered</Badge>
+                        {isDelivered || it.handedOverAt ? (
+                          <Badge tone="ok">{isDelivered ? "Delivered" : "Handed over"}</Badge>
                         ) : it.boardStatus && (
                           <Badge tone={it.boardStatus === "waiting" ? "warn" : it.boardStatus === "in_progress" || it.boardStatus === "off_site" ? "progress" : "ok"}>
                             {boardStatusLabel(it.boardStatus)}
                           </Badge>
                         )}
-                        {!isDelivered && (it.workerName || !it.doneBy?.length) && (
+                        {!isDelivered && !it.handedOverAt && (it.workerName || !it.doneBy?.length) && (
                           <p className="mt-1 text-xs text-ink-muted">{it.workerName || "No worker yet"}</p>
                         )}
                         <p className="text-xs capitalize text-ink-muted">{locationLabel}</p>

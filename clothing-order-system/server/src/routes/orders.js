@@ -29,6 +29,7 @@ import {
   upsertItemsForOrder
 } from "../utils/orderItemsWrite.js";
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
+import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -418,6 +419,7 @@ router.post(
   body("useGroupPriority").optional().isBoolean(),
   body("totalAgreedPrice").optional().isFloat({ min: 0 }),
   body("depositPaid").optional().isFloat({ min: 0 }),
+  body("depositMethod").optional().isIn(PAYMENT_METHODS),
   body("customerId").optional({ checkFalsy: true }).custom(isRecordId),
   body("customerName").optional().trim().notEmpty(),
   body("customerPhone").optional().trim().notEmpty(),
@@ -471,7 +473,7 @@ router.post(
               productionStatus: req.body.productionStatus || "pending",
               priority,
               totalAgreedPrice,
-              depositPaid: Number(req.body.depositPaid) || 0,
+              depositPaid: 0, // set from the deposit payment below
               totalRevenue,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
@@ -496,7 +498,7 @@ router.post(
               productionStatus: req.body.productionStatus || "pending",
               priority,
               totalAgreedPrice,
-              depositPaid: Number(req.body.depositPaid) || 0,
+              depositPaid: 0, // set from the deposit payment below
               totalRevenue,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
@@ -511,6 +513,13 @@ router.post(
         await createItemsForOrder(doc, itemPayloads, tx, {
           partLabelMode: req.body.partLabelMode || "none"
         });
+        if (Number(req.body.depositPaid) > 0) {
+          await recordPayment(
+            doc,
+            { amount: Number(req.body.depositPaid), method: req.body.depositMethod || "cash", note: "Deposit", userId: req.user.id, paidAt: createdAt },
+            tx
+          );
+        }
         await logProduction(req.user.id, doc, "order_created", null, doc.productionStatus, "", tx);
         return doc;
       });
@@ -538,6 +547,7 @@ router.put(
   body("groupId").optional({ nullable: true, checkFalsy: true }).custom(isRecordId),
   body("totalAgreedPrice").optional().isFloat({ min: 0 }),
   body("depositPaid").optional().isFloat({ min: 0 }),
+  body("depositMethod").optional().isIn(PAYMENT_METHODS),
   body("customerId").optional({ checkFalsy: true }).custom(isRecordId),
   body("customerName").optional().trim().notEmpty(),
   body("customerPhone").optional().trim().notEmpty(),
@@ -584,8 +594,16 @@ router.put(
         if (req.body.totalAgreedPrice !== undefined) {
           data.totalAgreedPrice = Number(req.body.totalAgreedPrice);
         }
+        // Money received is a list of payments: a changed total is recorded as a correction.
         if (req.body.depositPaid !== undefined) {
-          data.depositPaid = Number(req.body.depositPaid);
+          const diff = Math.round((Number(req.body.depositPaid) - (order.depositPaid || 0)) * 100) / 100;
+          if (diff !== 0) {
+            await recordPayment(
+              order,
+              { amount: diff, method: req.body.depositMethod || "other", note: "Correction from order edit", userId: req.user.id },
+              tx
+            );
+          }
         }
         if (req.body.notes !== undefined) data.notes = String(req.body.notes);
         if (req.body.partLabelMode) data.partLabelMode = req.body.partLabelMode;

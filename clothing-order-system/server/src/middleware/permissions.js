@@ -16,7 +16,9 @@ export const CAPABILITIES = {
   "dashboard": ["admin", "manager", "reception"],
   "scan": UserRole,
   "labels": ["admin", "manager", "packer", "reception"],
-  "users.manage": ["admin"]
+  "users.manage": ["admin"],
+  "payments.write": ["admin", "manager", "reception"],
+  "payments.delete": ["admin", "manager"]
 };
 
 export function hasCapability(role, capability) {

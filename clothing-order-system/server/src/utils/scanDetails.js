@@ -391,7 +391,8 @@ export async function buildScanDetails(orderItemIdOrDoc) {
           name: customer.name,
           phone: customer.phone,
           secondaryPhone: customer.secondaryPhone || "",
-          email: customer.email || ""
+          email: customer.email || "",
+          trusted: Boolean(customer.trusted)
         }
       : null,
     item: {

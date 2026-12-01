@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
 import { stageTone } from "@/lib/stageColors";
 import { WorkerPlan } from "@/components/WorkerPlan";
+import { PaymentForm } from "@/components/PaymentsPanel";
 import { SpecSheet } from "@/components/SpecSheet";
 import { CameraScanPane } from "@/components/CameraScanPane";
 import { partName } from "@/lib/labels";
@@ -763,9 +764,13 @@ function OrderScan({
   onError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [paidNow, setPaidNow] = useState<{ paid: number; balance: number } | null>(null);
   const action = details.production?.action;
   const stage = (details.production?.actionStage || details.timing.nextExpectedStage) as ProductionStage;
-  const owed = Math.max(0, details.pricing?.balanceRemaining || 0);
+  const owed = Math.max(0, paidNow ? paidNow.balance : details.pricing?.balanceRemaining || 0);
+  const paidSoFar = paidNow ? paidNow.paid : details.pricing?.depositPaid || 0;
+  const trusted = Boolean(details.customer?.trusted);
   const incomplete = details.production?.incompleteItems || [];
   const delivered = action === "done" || details.order.productionStatus === "delivered";
   const delivering = !delivered && (action === "deliver" || stage === "DELIVERED");
@@ -828,11 +833,31 @@ function OrderScan({
         label && (
           <>
             {owedOnDelivery && (
-              <p className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid{" "}
-                {formatMoney(details.pricing.depositPaid)} of {formatMoney(details.pricing.totalAgreedPrice)}. Collect it
-                if you can — you can still hand it over.
-              </p>
+              <div className={trusted ? "space-y-2 border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
+                <p className={trusted ? "text-sm text-ink-muted" : "text-sm text-amber-900"}>
+                  <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid {formatMoney(paidSoFar)} of{" "}
+                  {formatMoney(details.pricing.totalAgreedPrice)}.{" "}
+                  {trusted ? "Trusted customer — fine to hand over." : "Collect it if you can — you can still hand it over."}
+                </p>
+                {paying ? (
+                  <PaymentForm
+                    orderId={details.order.orderId}
+                    suggested={owed}
+                    onSaved={(m) => {
+                      setPaidNow({ paid: m.paid, balance: m.balance });
+                      setPaying(false);
+                    }}
+                    onCancel={() => setPaying(false)}
+                  />
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setPaying(true)}>
+                    Take payment now
+                  </Button>
+                )}
+              </div>
+            )}
+            {delivering && paidNow && owed === 0 && (
+              <p className="bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Paid in full. Ready to hand over.</p>
             )}
             <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void run()}>
               {busy ? "Working…" : label}

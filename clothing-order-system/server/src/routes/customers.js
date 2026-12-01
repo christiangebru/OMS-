@@ -183,6 +183,7 @@ router.patch(
   body("secondaryPhone").optional().isString(),
   body("email").optional().isString(),
   body("address").optional().isString(),
+  body("trusted").optional().isBoolean(),
   body("notes").optional().isString(),
   async (req, res) => {
     const errors = validationResult(req);
@@ -204,6 +205,7 @@ router.patch(
     if (req.body.email !== undefined) data.email = String(req.body.email).trim();
     if (req.body.address !== undefined) data.address = String(req.body.address).trim();
     if (req.body.notes !== undefined) data.notes = String(req.body.notes).trim();
+    if (req.body.trusted !== undefined) data.trusted = Boolean(req.body.trusted);
 
     try {
       const updated = await prisma.customer.update({ where: { id: customer.id }, data });
