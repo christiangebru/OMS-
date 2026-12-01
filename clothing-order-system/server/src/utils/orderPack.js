@@ -107,6 +107,7 @@ export async function deliverPackedOrder(order, { userId, staffId, notes = "" },
       lastUpdatedBy: userId || undefined
     }
   });
+  await client.orderItem.updateMany({ where: { order: order.id, handedOverAt: null }, data: { handedOverAt: new Date() } });
   await client.productionLog.create({
     data: {
       orderId: order.orderId,
@@ -120,6 +121,61 @@ export async function deliverPackedOrder(order, { userId, staffId, notes = "" },
     }
   });
   return updated;
+}
+
+/**
+ * Part delivery: give the customer some finished garments now (close customers
+ * with large orders). When the last garment is handed over the order is delivered.
+ */
+export async function handOverItems(order, { itemIds = [], userId, notes = "" }, client = prisma) {
+  if (order.productionStatus === "delivered") {
+    throw Object.assign(new Error("Order is already delivered"), { status: 400 });
+  }
+  const items = await client.orderItem.findMany({ where: { order: order.id } });
+  const top = items.filter(isTopLevelItem);
+  const wanted = top.filter((i) => itemIds.includes(i.id) && !i.handedOverAt);
+  if (!wanted.length) throw Object.assign(new Error("Choose at least one finished garment"), { status: 400 });
+
+  const checkpoints = await client.stageCheckpoint.findMany({ where: { orderItemId: { in: wanted.map((i) => i.id) } } });
+  for (const item of wanted) {
+    const { stageSequence, offSiteStages } = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
+    const stage = deriveCurrentStage(
+      checkpoints.filter((c) => c.orderItemId === item.id),
+      stageSequence,
+      itemOffSiteStages(item, offSiteStages)
+    );
+    if (!isGarmentCompleteStage(stage)) {
+      throw Object.assign(new Error(`${item.clothingType} is not finished yet`), { status: 400 });
+    }
+  }
+
+  const now = new Date();
+  const ids = wanted.map((i) => i.id);
+  await client.orderItem.updateMany({
+    where: { OR: [{ id: { in: ids } }, { parentItemId: { in: ids } }] },
+    data: { handedOverAt: now }
+  });
+  const left = top.filter((i) => !i.handedOverAt && !ids.includes(i.id));
+  let updated = order;
+  if (!left.length) {
+    updated = await client.order.update({
+      where: { id: order.id },
+      data: { productionStatus: "delivered", packedAt: order.packedAt || now, lastUpdatedBy: userId || undefined }
+    });
+  }
+  await client.productionLog.create({
+    data: {
+      orderId: order.orderId,
+      mongoOrderId: order.id,
+      userId: userId || null,
+      action: left.length ? "hand_over" : "deliver",
+      fromStatus: order.productionStatus,
+      toStatus: updated.productionStatus,
+      notes: notes || `Handed over: ${wanted.map((i) => i.clothingType).join(", ")}`,
+      metadata: { itemIds: ids }
+    }
+  });
+  return { order: updated, handedOver: ids.length, left: left.length };
 }
 
 export async function findOrderByContainerBarcode(value) {

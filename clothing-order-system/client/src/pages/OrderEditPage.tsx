@@ -280,7 +280,6 @@ export function OrderEditPage() {
       productionStatus,
       priority,
       totalAgreedPrice: Number(totalAgreedPrice),
-      depositPaid: Number(depositPaid),
       notes,
       items: items.map((it) => ({
         _id: it._id,
@@ -556,18 +555,9 @@ export function OrderEditPage() {
             />
           </div>
           <div>
-            <label className="ui-label" htmlFor="deposit">
-              Deposit paid
-            </label>
-            <input
-              id="deposit"
-              type="number"
-              min={0}
-              step="0.01"
-              value={depositPaid}
-              onChange={(e) => setDepositPaid(Number(e.target.value))}
-              className="ui-input"
-            />
+            <p className="ui-label">Paid so far</p>
+            <p className="mt-2 text-sm font-semibold tabular text-ink">{formatMoney(depositPaid)}</p>
+            <p className="text-xs text-ink-muted">Add payments on the order page (Payments).</p>
           </div>
           <div>
             <label className="ui-label" htmlFor="order-notes">

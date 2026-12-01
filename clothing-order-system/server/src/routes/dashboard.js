@@ -256,14 +256,14 @@ function bucketKey(date, range) {
 router.get("/business", requireCapability("dashboard"), async (req, res) => {
   try {
     const { from, to, range } = parseRange(req.query);
-    const [ordersInRange, allOpen, customersInRange, customerCount, logs, checkpointsToday] =
+    const [ordersInRange, allOpen, customersInRange, customerCount, logs, checkpointsToday, paymentsInRange] =
       await Promise.all([
         prisma.order.findMany({
           where: { createdAt: { gte: from, lte: to } },
           include: { customer: true, items: true }
         }),
+        // Every order, delivered ones too: money can still be owed after handover.
         prisma.order.findMany({
-          where: { productionStatus: { notIn: ["delivered"] } },
           select: {
             totalAgreedPrice: true,
             depositPaid: true,
@@ -284,29 +284,44 @@ router.get("/business", requireCapability("dashboard"), async (req, res) => {
         prisma.stageCheckpoint.findMany({
           where: { checkedOutAt: { gte: startOfDay(new Date()), lte: to } },
           select: { id: true, stage: true, checkedInAt: true, startedAt: true, checkedOutAt: true }
+        }),
+        prisma.payment.findMany({
+          where: { paidAt: { gte: from, lte: to } },
+          select: { amount: true, paidAt: true, method: true }
         })
       ]);
 
-    const revenue = ordersInRange.reduce((sum, o) => sum + (o.totalRevenue || o.totalAgreedPrice || 0), 0);
+    // Revenue = money actually received in the period; order value = what new orders are worth.
+    const received = paymentsInRange.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const orderValue = ordersInRange.reduce((sum, o) => sum + (o.totalAgreedPrice || o.totalRevenue || 0), 0);
+    const revenue = received;
     const orderCount = ordersInRange.length;
-    const aov = orderCount ? revenue / orderCount : 0;
+    const aov = orderCount ? Math.round(orderValue / orderCount) : 0;
+    const byMethod = {};
+    for (const p of paymentsInRange) byMethod[p.method] = (byMethod[p.method] || 0) + (p.amount || 0);
     const outstanding = allOpen.reduce(
       (sum, o) => sum + Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0)),
       0
     );
-    const ready = allOpen.filter((o) =>
+    const ready = allOpen.filter((o) => o.productionStatus !== "delivered").filter((o) =>
       ["completed", "ready_to_pack", "ready_for_pickup"].includes(o.productionStatus)
     ).length;
 
     const trendMap = new Map();
     for (const o of ordersInRange) {
       const key = bucketKey(o.createdAt, range);
-      const e = trendMap.get(key) || { period: key, revenue: 0, orders: 0 };
-      e.revenue += o.totalRevenue || o.totalAgreedPrice || 0;
+      const e = trendMap.get(key) || { period: key, revenue: 0, orderValue: 0, orders: 0, t: new Date(o.createdAt).getTime() };
+      e.orderValue += o.totalAgreedPrice || o.totalRevenue || 0;
       e.orders += 1;
       trendMap.set(key, e);
     }
-    const trend = [...trendMap.values()];
+    for (const p of paymentsInRange) {
+      const key = bucketKey(p.paidAt, range);
+      const e = trendMap.get(key) || { period: key, revenue: 0, orderValue: 0, orders: 0, t: new Date(p.paidAt).getTime() };
+      e.revenue += p.amount || 0;
+      trendMap.set(key, e);
+    }
+    const trend = [...trendMap.values()].sort((a, b) => a.t - b.t).map(({ t, ...e }) => e);
 
     const statusMap = new Map();
     for (const o of ordersInRange) {
@@ -349,6 +364,9 @@ router.get("/business", requireCapability("dashboard"), async (req, res) => {
       organization: "Atelier OMS",
       kpis: {
         revenue,
+        received,
+        orderValue,
+        receivedByMethod: byMethod,
         orders: orderCount,
         customers: customersInRange.length,
         totalCustomers: customerCount,

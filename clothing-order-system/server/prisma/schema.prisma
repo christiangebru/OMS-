@@ -42,6 +42,8 @@ model Customer {
   email          String   @default("")
   address        String   @default("")
   notes          String   @default("")
+  /// Close customer who may take garments before paying in full (the delivery warning stays quiet).
+  trusted        Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -111,6 +113,7 @@ model Order {
   productionStatus              String    @default("pending")
   priority                      String    @default("NORMAL")
   totalAgreedPrice              Float     @default(0)
+  /// Money received so far: always the sum of this order's payments.
   depositPaid                   Float     @default(0)
   totalRevenue                  Float     @default(0)
   notes                         String    @default("")
@@ -128,6 +131,7 @@ model Order {
   customer Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
   group    OrderGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   items    OrderItem[]
+  payments Payment[]
 
   @@index([tenantId])
   @@index([customerId])
@@ -135,6 +139,25 @@ model Order {
   @@index([groupCode])
   @@index([productionStatus])
   @@map("orders")
+}
+
+/// One amount received for an order (the deposit is the first one).
+model Payment {
+  id         String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  orderId    String // FK -> Order.id
+  amount     Float
+  /// cash | telebirr | cbe_birr | bank | other
+  method     String   @default("cash")
+  paidAt     DateTime @default(now())
+  note       String   @default("")
+  recordedBy String?
+  createdAt  DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([paidAt])
+  @@map("payments")
 }
 
 model OrderItem {
@@ -179,6 +202,8 @@ model OrderItem {
   skipStages         String[]  @default([])
   offSiteRouteCustom Boolean   @default(false)
   printPartLabel     Boolean   @default(false)
+  /// Given to the customer (part delivery, or with the whole order).
+  handedOverAt       DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -124,6 +124,8 @@ export interface OrderItem {
   partCode?: string;
   itemIndex?: number;
   assembledAt?: string | null;
+  /** Given to the customer (part delivery, or with the whole order). */
+  handedOverAt?: string | null;
   offSiteStages?: string[];
   printPartLabel?: boolean;
   /** Made entirely by an outside maker (trouser). */
@@ -143,6 +145,8 @@ export interface CustomerSummary {
   email?: string;
   address?: string;
   notes?: string;
+  /** Close customer: may take garments before paying in full. */
+  trusted?: boolean;
 }
 
 export interface Order {
@@ -650,7 +654,12 @@ export interface DashboardBusiness {
   to: string;
   organization: string;
   kpis: {
+    /** Money received in the period (same as received). */
     revenue: number;
+    received?: number;
+    /** What new orders in the period are worth. */
+    orderValue?: number;
+    receivedByMethod?: Record<string, number>;
     orders: number;
     customers: number;
     totalCustomers: number;
@@ -658,7 +667,7 @@ export interface DashboardBusiness {
     outstanding: number;
     ready: number;
   };
-  trend: Array<{ period: string; revenue: number; orders: number }>;
+  trend: Array<{ period: string; revenue: number; orderValue?: number; orders: number }>;
   statusDistribution: Array<{ status: string; count: number }>;
   payment: { paid: number; outstanding: number; outstandingAmount: number };
   topCustomers: Array<{ customerId: string; name: string; revenue: number; orders: number }>;

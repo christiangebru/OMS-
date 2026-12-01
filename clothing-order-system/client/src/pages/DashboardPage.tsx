@@ -160,11 +160,14 @@ function OfficeDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-            <Metric label="Revenue / sales" value={formatMoney(biz.kpis.revenue)} />
+            <Link to="/owed" className="contents">
+              <Metric label="Still owed" value={formatMoney(biz.kpis.outstanding)} tone={biz.kpis.outstanding ? "urgent" : undefined} />
+            </Link>
+            <Metric label="Received (cash in)" value={formatMoney(biz.kpis.received ?? biz.kpis.revenue)} />
+            <Metric label="Order value (new)" value={formatMoney(biz.kpis.orderValue ?? 0)} />
             <Metric label="Orders" value={biz.kpis.orders} />
             <Metric label="New customers" value={biz.kpis.customers} />
             <Metric label="Avg order value" value={formatMoney(biz.kpis.averageOrderValue)} />
-            <Metric label="Outstanding" value={formatMoney(biz.kpis.outstanding)} tone={biz.kpis.outstanding ? "urgent" : undefined} />
             <Metric label="Ready orders" value={biz.kpis.ready} />
             <Metric
               label="Delivered (period)"
@@ -209,7 +212,7 @@ function OfficeDashboard() {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
-        <ChartCard title="Sales / revenue trend" error={bizErr} empty={!biz?.trend.length} emptyText="No sales in this period.">
+        <ChartCard title="Money received vs. new orders" error={bizErr} empty={!biz?.trend.length} emptyText="No sales in this period.">
           {biz && biz.trend.length > 0 && (
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={biz.trend}>
@@ -217,7 +220,8 @@ function OfficeDashboard() {
                 <XAxis dataKey="period" tick={{ fontSize: 11, fill: "#6B645C" }} />
                 <YAxis tick={{ fontSize: 11, fill: "#6B645C" }} />
                 <Tooltip />
-                <Line type="monotone" dataKey="revenue" stroke="#3E5C48" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="revenue" name="Received" stroke="#3E5C48" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="orderValue" name="Order value" stroke="#A89F94" strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
               </LineChart>
             </ResponsiveContainer>
           )}
