@@ -203,6 +203,7 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
       sleeveLength: src.measurements?.arm || "",
       height: src.measurements?.height || "",
       dressLength: src.measurements?.height || "",
+      shirtLength: src.measurements?.height || "",
       inseam: src.measurements?.inseam || "",
       neck: src.measurements?.neck || "",
       armhole: src.measurements?.armhole || ""
@@ -264,7 +265,8 @@ function toPayloadItem(d: Draft) {
     clothingType: d.clothingType,
     fabricType: d.fabricType || "unspecified",
     color: d.color || "unspecified",
-    innerFabricColor: d.itemKind === "accessory" ? "" : d.innerFabricColor || "",
+    innerFabricColor:
+      d.itemKind === "accessory" || d.setChoice === "shirt" || d.setChoice === "trouser" ? "" : d.innerFabricColor || "",
     length: isNetela(d) ? d.length : "",
     quantity: 1,
     notes: d.notes,
@@ -1293,6 +1295,7 @@ export function NewOrderPage() {
                           <input
                             className="ui-input"
                             inputMode="decimal"
+                            aria-label={`${f.label} (${f.unit})`}
                             value={editing.measureValues[f.key] || ""}
                             onChange={(e) =>
                               setEditing((d) =>
@@ -1349,7 +1352,7 @@ export function NewOrderPage() {
                     onPick={(v) => setEditing((d) => (d ? { ...d, color: v } : d))}
                   />
                 </Labeled>
-                {editing.itemKind === "accessory" ? null : (
+                {editing.itemKind === "accessory" || editing.setChoice === "shirt" || editing.setChoice === "trouser" ? null : (
                   <Labeled label="Inner fabric (Geber) color">
                     <ChipRow
                       options={GEBER_OPTIONS}
@@ -1750,8 +1753,8 @@ function ChipRow({
 
 function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="ui-label">{label}</label>
+    <div role="group" aria-label={label}>
+      <p className="ui-label">{label}</p>
       {children}
     </div>
   );

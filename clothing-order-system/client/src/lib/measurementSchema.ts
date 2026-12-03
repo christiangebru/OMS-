@@ -23,7 +23,8 @@ export const MEASUREMENT_SCHEMAS: Record<MeasurementCategory, MeasurementGroup[]
       fields: [
         { key: "chest", label: "Chest", unit: "cm", store: "column", column: "chest" },
         { key: "shoulder", label: "Shoulder", unit: "cm", store: "column", column: "shoulder" },
-        { key: "neck", label: "Neck", unit: "cm", store: "column", column: "neck" }
+        { key: "neck", label: "Neck", unit: "cm", store: "column", column: "neck" },
+        { key: "shirtLength", label: "Shirt length", unit: "cm", store: "fields" }
       ]
     },
     {
@@ -130,7 +131,7 @@ export function valuesToItemMeasurements(
     waist: values.waist || "",
     shoulder: values.shoulder || "",
     arm: values.sleeveLength || "",
-    height: values.height || values.dressLength || "",
+    height: values.height || values.dressLength || values.shirtLength || "",
     vest: values.hip || "",
     inseam: values.inseam || "",
     neck: values.neck || "",

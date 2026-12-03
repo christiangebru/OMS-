@@ -77,20 +77,20 @@ export function boardStatusLabel(status?: string | null) {
   }
 }
 
+/** Four plain words for an order: each garment's own step shows the detail. */
 export function productionStatusLabel(status?: string | null) {
   switch (status) {
     case "pending":
-      return "Pending";
+      return "Not started";
     case "cutting":
     case "stitching":
     case "finishing":
-      return status.charAt(0).toUpperCase() + status.slice(1);
+      return "In production";
     case "completed":
-      return "Complete";
     case "ready_to_pack":
-      return "Ready to pack";
+      return "Ready";
     case "ready_for_pickup":
-      return "Ready for pickup";
+      return "Ready · packed";
     case "delivered":
       return "Delivered";
     default:

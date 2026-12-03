@@ -378,6 +378,7 @@ export interface ScanDetails {
       barcodeValue?: string;
       currentStage: ProductionStage | null;
       isCurrent: boolean;
+      handedOverAt?: string | null;
     }>;
   };
   pricing: {

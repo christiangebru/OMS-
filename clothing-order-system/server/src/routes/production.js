@@ -238,7 +238,7 @@ router.post(
             ok: true,
             action: "deliver",
             scanKind: "order",
-            message: "Ready for pickup / delivered",
+            message: "Delivered — handed to the customer",
             checkpoint: null,
             scanDetails,
             order: orderHydrated

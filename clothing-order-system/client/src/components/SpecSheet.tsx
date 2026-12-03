@@ -57,7 +57,7 @@ function isShirt(type?: string) {
 }
 
 export function SpecSheet({ item }: { item: SpecItem }) {
-  const m = item.measurements || {};
+  const m: Partial<NonNullable<OrderItem["measurements"]>> = item.measurements || {};
   const accessory = item.itemKind === "accessory";
   const trouser = !accessory && isTrouser(item.clothingType);
   const shirt = !accessory && isShirt(item.clothingType);

@@ -2,19 +2,22 @@ import type { OrderItem } from "@/lib/types";
 
 const MALE_FIELDS = [
   ["chest", "Chest"],
-  ["waist", "Waist"],
+  ["neck", "Neck"],
   ["shoulder", "Shoulder"],
   ["arm", "Sleeve"],
-  ["height", "Height"]
+  ["height", "Shirt length"],
+  ["waist", "Waist"],
+  ["inseam", "Trouser length"]
 ] as const;
 
 const FEMALE_FIELDS = [
   ["breast", "Bust"],
-  ["waist", "Waist"],
-  ["vest", "Hip / vest"],
   ["shoulder", "Shoulder"],
+  ["armhole", "Armhole"],
   ["arm", "Sleeve"],
-  ["height", "Length / height"]
+  ["waist", "Waist"],
+  ["vest", "Hip"],
+  ["height", "Length"]
 ] as const;
 
 const CHILD_FIELDS = [
@@ -79,6 +82,7 @@ export function ItemMeasurementFields({
             <label className="ui-label">{label}</label>
             <input
               inputMode="decimal"
+              aria-label={label}
               placeholder="cm"
               value={item.measurements?.[key] || ""}
               onChange={(e) =>

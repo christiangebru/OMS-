@@ -724,6 +724,7 @@ export async function buildOrderScanDetails(orderOrDoc) {
         barcodeValue: g.barcodeValue,
         labelBarcode: g.labelBarcode,
         currentStage: g.currentStage || null,
+        handedOverAt: g.handedOverAt || null,
         isCurrent: false
       }))
     },

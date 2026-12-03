@@ -106,6 +106,15 @@ export function PaymentsPanel({
   );
 }
 
+function localDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Today → the real time now; an earlier day → noon of that day. */
+function paidAtIso(day: string) {
+  return day === localDay(new Date()) ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString();
+}
+
 /** Amount (pre-filled with what is owed), method, date. Used on the order page and at delivery. */
 export function PaymentForm({
   orderId,
@@ -122,7 +131,7 @@ export function PaymentForm({
 }) {
   const [amount, setAmount] = useState(suggested > 0 ? String(Math.round(suggested)) : "");
   const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paidAt, setPaidAt] = useState(() => localDay(new Date()));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -138,7 +147,7 @@ export function PaymentForm({
     try {
       const m = await apiJson<MoneyState>(`/api/payments/order/${encodeURIComponent(orderId)}`, {
         method: "POST",
-        body: JSON.stringify({ amount: value, method, paidAt: new Date(`${paidAt}T12:00:00`).toISOString(), note })
+        body: JSON.stringify({ amount: value, method, paidAt: paidAtIso(paidAt), note })
       });
       onSaved(m);
     } catch (e) {
@@ -150,7 +159,7 @@ export function PaymentForm({
 
   return (
     <div className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <label className="block">
           <span className="ui-label">Amount (ETB)</span>
           <input className="ui-input tabular" type="number" min={1} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -165,7 +174,7 @@ export function PaymentForm({
             ))}
           </select>
         </label>
-        <label className="block">
+        <label className="col-span-2 block lg:col-span-1">
           <span className="ui-label">Date</span>
           <input className="ui-input" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
         </label>
