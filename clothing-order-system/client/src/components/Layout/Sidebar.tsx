@@ -11,7 +11,7 @@ export function Sidebar() {
   const people = items.filter((i) => i.group === "people");
 
   return (
-    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
       <div className="flex h-14 items-center gap-2.5 border-b border-line px-5">
         <div className="flex h-8 w-8 items-center justify-center rounded-control bg-accent text-[11px] font-semibold tracking-wide text-white">
           AT
