@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isOrderDelayed } from "../utils/orderId.js";
 import { buildProductionQueue } from "../utils/productionBoard.js";
+import { buildOverview } from "../utils/overview.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -89,6 +90,16 @@ router.get("/notifications", async (_req, res) => {
   }
 
   res.json({ delayed, lowProductionTime: lowTime, thresholdDays: LOW_DAYS_THRESHOLD });
+});
+
+/** The owner's one-screen summary (orders, money, what needs attention, workshop). */
+router.get("/overview", requireCapability("dashboard"), async (_req, res) => {
+  try {
+    res.json(await buildOverview());
+  } catch (err) {
+    console.error("[dashboard/overview]", err);
+    res.status(500).json({ message: err.message || "Overview query failed" });
+  }
 });
 
 router.get("/operations", requireCapability("dashboard"), async (_req, res) => {
