@@ -20,7 +20,7 @@ describe("buildMakerMessage", () => {
       design: { fabric: "Cotton", color: "White", neckType: "V-shape", handType: "wide" },
       pictures: ["https://api.example.com/uploads/a.jpg"]
     });
-    expect(msg).toContain("Fabric: Cotton · Colour: White · Neck: V-shape · Sleeve: wide");
+    expect(msg).toContain("Fabric: Cotton · Colour: White · Neck style: V-shape · Sleeve style: wide");
     expect(msg).toContain("Design pictures:\nhttps://api.example.com/uploads/a.jpg");
   });
 });

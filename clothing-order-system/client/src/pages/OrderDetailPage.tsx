@@ -150,7 +150,12 @@ export function OrderDetailPage() {
         <Fact
           label="Priority / status"
           value={order.priority && order.priority !== "NORMAL" ? order.priority : "Normal"}
-          hint={productionStatusLabel(order.productionStatus)}
+          hint={
+            order.productionStatus === "pending" &&
+            order.items.some((it) => it.handedOverAt || it.doneBy?.length || it.boardStatus === "in_progress" || it.boardStatus === "off_site")
+              ? "In production"
+              : productionStatusLabel(order.productionStatus)
+          }
         />
         <Fact
           label="Balance"

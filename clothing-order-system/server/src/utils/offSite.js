@@ -339,8 +339,8 @@ export function buildMakerMessage({
     d.fabric && `Fabric: ${d.fabric}`,
     d.color && `Colour: ${d.color}`,
     d.innerFabricColor && `Inner fabric: ${d.innerFabricColor}`,
-    d.neckType && `Neck: ${d.neckType}`,
-    d.handType && `Sleeve: ${d.handType}`
+    d.neckType && `Neck style: ${d.neckType}`,
+    d.handType && `Sleeve style: ${d.handType}`
   ]
     .filter(Boolean)
     .join(" · ");

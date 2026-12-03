@@ -3,7 +3,7 @@ import { body, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
-import { PAYMENT_METHODS, listPayments, recordPayment, syncPaidTotal } from "../utils/payments.js";
+import { PAYMENT_METHODS, ensurePaymentHistory, listPayments, recordPayment, serializePayment, syncPaidTotal } from "../utils/payments.js";
 import { handOverItems } from "../utils/orderPack.js";
 import { isTopLevelItem } from "../utils/productionModel.js";
 
@@ -63,6 +63,22 @@ router.get("/owed", requireCapability("orders.read"), async (_req, res) => {
     })
     .filter((r) => r.balance > 0);
   res.json({ rows, total: rows.reduce((s, r) => s + r.balance, 0) });
+});
+
+/** Every payment from one customer, newest first, with its order. */
+router.get("/customer/:customerId", requireCapability("orders.read"), param("customerId").notEmpty(), async (req, res) => {
+  if (bad(req, res)) return;
+  const orders = await prisma.order.findMany({ where: { customerId: req.params.customerId }, select: { id: true, orderId: true } });
+  for (const o of orders) await ensurePaymentHistory(o);
+  const rows = await prisma.payment.findMany({
+    where: { orderId: { in: orders.map((o) => o.id) } },
+    orderBy: { paidAt: "desc" }
+  });
+  const ids = [...new Set(rows.map((r) => r.recordedBy).filter(Boolean))];
+  const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  const names = new Map(users.map((u) => [u.id, u.name]));
+  const orderIds = new Map(orders.map((o) => [o.id, o.orderId]));
+  res.json({ payments: rows.map((r) => ({ ...serializePayment(r, names), orderId: orderIds.get(r.orderId) })) });
 });
 
 router.get("/order/:orderId", requireCapability("orders.read"), param("orderId").notEmpty(), async (req, res) => {

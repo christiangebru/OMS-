@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 export function HandOverPanel({ order, onDone }: { order: Order; onDone: () => void }) {
   const garments = order.items.filter((it) => it.itemKind !== "part" && !it.parentItemId);
   const given = garments.filter((it) => it.handedOverAt);
-  const ready = garments.filter((it) => !it.handedOverAt && it.currentStage === "SHOWROOM");
+  const ready = garments.filter((it): it is typeof it & { _id: string } => Boolean(it._id) && !it.handedOverAt && it.currentStage === "SHOWROOM");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);

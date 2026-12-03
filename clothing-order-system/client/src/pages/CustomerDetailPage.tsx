@@ -11,6 +11,7 @@ import { formatDate, formatMoney, shortOrderId } from "@/lib/format";
 import { PageHeader, ErrorState, EmptyState, Badge } from "@/components/ui/PageHeader";
 import { Tabs } from "@/components/ui/FilterChips";
 import { Button } from "@/components/ui/Button";
+import { methodLabel, type Payment } from "@/lib/payments";
 import { useToast } from "@/context/ToastContext";
 
 export function CustomerDetailPage() {
@@ -20,6 +21,13 @@ export function CustomerDetailPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"profile" | "orders" | "garments" | "measures" | "payments">("profile");
+  const [payments, setPayments] = useState<Array<Payment & { orderId: string }> | null>(null);
+  useEffect(() => {
+    if (tab !== "payments" || !id) return;
+    apiJson<{ payments: Array<Payment & { orderId: string }> }>(`/api/payments/customer/${id}`)
+      .then((r) => setPayments(r.payments))
+      .catch(() => setPayments([]));
+  }, [tab, id]);
   const [identity, setIdentity] = useState({
     name: "",
     phone: "",
@@ -413,7 +421,7 @@ export function CustomerDetailPage() {
               <p className="tabular font-semibold">{formatMoney(agreed)}</p>
             </div>
             <div>
-              <p className="ui-label">Deposits</p>
+              <p className="ui-label">Paid</p>
               <p className="tabular font-semibold">{formatMoney(paid)}</p>
             </div>
             <div>
@@ -421,21 +429,31 @@ export function CustomerDetailPage() {
               <p className="tabular font-semibold">{formatMoney(Math.max(0, agreed - paid))}</p>
             </div>
           </div>
+          {payments === null ? (
+            <p className="px-4 py-3 text-sm text-ink-muted">Loading payments…</p>
+          ) : payments.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-ink-muted">No payments yet.</p>
+          ) : (
           <ul className="divide-y divide-line">
-            {(customer.orders || []).map((o) => (
-              <li key={o._id} className="flex items-center justify-between px-4 py-3 text-sm">
-                <Link
-                  to={`/orders/${encodeURIComponent(o.orderId)}`}
-                  className="font-mono font-medium text-accent hover:underline"
-                >
-                  {shortOrderId(o.orderId)}
+            {payments.map((p) => (
+              <li key={p._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <div>
+                  <p className="font-medium tabular text-ink">
+                    {formatMoney(p.amount)} <span className="font-normal text-ink-muted">· {methodLabel(p.method)}</span>
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    {formatDate(p.paidAt)}
+                    {p.recordedBy ? ` · ${p.recordedBy}` : ""}
+                    {p.note ? ` · ${p.note}` : ""}
+                  </p>
+                </div>
+                <Link to={`/orders/${encodeURIComponent(p.orderId)}`} className="font-mono text-xs font-medium text-accent hover:underline">
+                  {shortOrderId(p.orderId)}
                 </Link>
-                <span className="tabular text-ink-muted">
-                  {formatMoney(o.depositPaid)} / {formatMoney(o.totalAgreedPrice)}
-                </span>
               </li>
             ))}
           </ul>
+          )}
         </div>
       )}
 

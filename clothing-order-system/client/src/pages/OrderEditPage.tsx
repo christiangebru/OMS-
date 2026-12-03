@@ -20,22 +20,12 @@ import { ImageGalleryUploader } from "@/components/ImageGalleryUploader";
 import { ClothingTypePicker } from "@/components/ClothingTypePicker";
 import { ItemMeasurementFields } from "@/components/ItemMeasurementFields";
 import { Button } from "@/components/ui/Button";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, productionStatusLabel } from "@/lib/format";
 import { BarcodeImage } from "@/components/BarcodeImage";
 
 const NECK: NeckType[] = ["V-shape", "square", "oval"];
 const HAND: HandType[] = ["wide", "normal"];
 const SIZES: SizeCategory[] = ["adult", "kids", "baby"];
-const STATUSES: ProductionStatus[] = [
-  "pending",
-  "cutting",
-  "stitching",
-  "finishing",
-  "completed",
-  "ready_to_pack",
-  "ready_for_pickup",
-  "delivered"
-];
 const PRIORITIES: OrderPriority[] = ["NORMAL", "RUSH", "VIP"];
 
 const FABRIC_OPTIONS = ["Menen (cotton)", "Wool"];
@@ -136,7 +126,6 @@ export function OrderEditPage() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [groupCode, setGroupCode] = useState("");
   const [requiredDate, setRequiredDate] = useState("");
   const [productionStatus, setProductionStatus] = useState<ProductionStatus>("pending");
   const [priority, setPriority] = useState<OrderPriority>("NORMAL");
@@ -174,7 +163,6 @@ export function OrderEditPage() {
         setCustomerId(o.customerId || o.customer?._id || null);
         setCustomerName(o.customerName || o.customer?.name || "");
         setCustomerPhone(o.customerPhone || o.customer?.phone || "");
-        setGroupCode(o.groupCode || "");
         setRequiredDate(o.requiredCompletionDate?.slice(0, 10) || "");
         setProductionStatus(o.productionStatus);
         setPriority(o.priority || "NORMAL");
@@ -275,9 +263,7 @@ export function OrderEditPage() {
       customerId: customerId || undefined,
       customerName: customerId ? undefined : customerName,
       customerPhone: customerId ? undefined : customerPhone,
-      groupCode,
       requiredCompletionDate: new Date(requiredDate).toISOString(),
-      productionStatus,
       priority,
       totalAgreedPrice: Number(totalAgreedPrice),
       notes,
@@ -438,7 +424,7 @@ export function OrderEditPage() {
           <div className="ui-card px-4 py-3">
             <p className="ui-label">Due</p>
             <p className="mt-1 font-semibold text-ink">{formatDate(requiredDate)}</p>
-            <p className="text-xs capitalize text-ink-muted">{priority.toLowerCase()} · {productionStatus}</p>
+            <p className="text-xs capitalize text-ink-muted">{priority.toLowerCase()} · {productionStatusLabel(productionStatus)}</p>
           </div>
           <div className="ui-card px-4 py-3">
             <p className="ui-label">Balance</p>
@@ -482,18 +468,6 @@ export function OrderEditPage() {
             </div>
           ) : null}
           <div>
-            <label className="ui-label" htmlFor="group">
-              Group code (optional)
-            </label>
-            <input
-              id="group"
-              value={groupCode}
-              onChange={(e) => setGroupCode(e.target.value)}
-              className="ui-input"
-              placeholder="e.g. WEDDING-2026"
-            />
-          </div>
-          <div>
             <label className="ui-label" htmlFor="due">
               Required completion date
             </label>
@@ -507,23 +481,6 @@ export function OrderEditPage() {
             />
           </div>
           <div>
-            <label className="ui-label" htmlFor="status">
-              Production status
-            </label>
-            <select
-              id="status"
-              value={productionStatus}
-              onChange={(e) => setProductionStatus(e.target.value as ProductionStatus)}
-              className="ui-input"
-            >
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label className="ui-label" htmlFor="priority">
               Priority
             </label>
@@ -535,7 +492,7 @@ export function OrderEditPage() {
             >
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {p === "NORMAL" ? "Normal" : p === "RUSH" ? "Rush" : p}
                 </option>
               ))}
             </select>
@@ -570,10 +527,6 @@ export function OrderEditPage() {
               rows={2}
               className="ui-input"
             />
-          </div>
-          <div>
-            <p className="ui-label">Balance remaining</p>
-            <p className="mt-2 text-lg font-bold text-ink">{balance.toFixed(2)}</p>
           </div>
         </section>
 

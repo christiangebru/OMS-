@@ -94,16 +94,14 @@ export async function deliverPackedOrder(order, { userId, staffId, notes = "" },
   if (order.productionStatus === "delivered") {
     throw Object.assign(new Error("Order is already delivered"), { status: 400 });
   }
-  if (!order.packedAt && order.productionStatus !== "ready_for_pickup") {
-    throw Object.assign(
-      new Error("Pack the order with the order barcode before pickup / delivery"),
-      { status: 400 }
-    );
-  }
+  // Picked up at the counter: packing and handing over happen in one step.
+  const wasPacked = Boolean(order.packedAt) || order.productionStatus === "ready_for_pickup";
+  if (!wasPacked) await assertOrderReadyToPack(order, client);
   const updated = await client.order.update({
     where: { id: order.id },
     data: {
       productionStatus: "delivered",
+      packedAt: order.packedAt || new Date(),
       lastUpdatedBy: userId || undefined
     }
   });

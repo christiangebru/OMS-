@@ -750,6 +750,12 @@ function ItemDetails({
 }
 
 /** Order label (ORD-n): pack or hand over the whole order. */
+/**
+ * Order label (ORD-n): give the order to the customer.
+ * - Everything finished → one "Hand over" (packs and delivers together); "Pack only" for later pickup.
+ * - Some pieces finished → tick them and hand them over now (part delivery).
+ * Money owed is only a warning, quiet for trusted customers, with "Take payment now".
+ */
 function OrderScan({
   details,
   code,
@@ -766,24 +772,21 @@ function OrderScan({
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState(false);
   const [paidNow, setPaidNow] = useState<{ paid: number; balance: number } | null>(null);
-  const action = details.production?.action;
-  const stage = (details.production?.actionStage || details.timing.nextExpectedStage) as ProductionStage;
+  const [picked, setPicked] = useState<string[]>([]);
   const owed = Math.max(0, paidNow ? paidNow.balance : details.pricing?.balanceRemaining || 0);
   const paidSoFar = paidNow ? paidNow.paid : details.pricing?.depositPaid || 0;
   const trusted = Boolean(details.customer?.trusted);
-  const incomplete = details.production?.incompleteItems || [];
-  const delivered = action === "done" || details.order.productionStatus === "delivered";
-  const delivering = !delivered && (action === "deliver" || stage === "DELIVERED");
-  const owedOnDelivery = delivering && owed > 0;
-  const label = delivered
-    ? null
-    : action === "pack" || stage === "PACKAGING"
-      ? "Pack order"
-      : action === "deliver" || stage === "DELIVERED"
-        ? "Mark picked up / delivered"
-        : null;
+  const delivered = details.production?.action === "done" || details.order.productionStatus === "delivered";
+  const packed = !delivered && Boolean(details.order.packedAt || details.order.productionStatus === "ready_for_pickup");
+  const garments = details.order.siblingItems || [];
+  const given = garments.filter((g) => g.handedOverAt);
+  const left = garments.filter((g) => !g.handedOverAt);
+  const finishedLeft = left.filter((g) => g.currentStage === "SHOWROOM");
+  const allFinished = left.length > 0 && finishedLeft.length === left.length;
+  const canHandOverAll = !delivered && (packed || allFinished);
+  const partial = !delivered && !canHandOverAll && finishedLeft.length > 0;
 
-  async function run() {
+  async function scanAs(stage: "PACKAGING" | "DELIVERED") {
     setBusy(true);
     try {
       const r = await apiJson<ScanResult>("/api/production/scan", {
@@ -798,21 +801,85 @@ function OrderScan({
     }
   }
 
+  async function handOverPicked() {
+    setBusy(true);
+    try {
+      const r = await apiJson<{ message: string }>(`/api/payments/order/${encodeURIComponent(details.order.orderId)}/hand-over`, {
+        method: "POST",
+        body: JSON.stringify({ itemIds: picked })
+      });
+      const fresh = await apiJson<{ scanDetails: ScanDetails }>(`/api/production/lookup?barcodeValue=${encodeURIComponent(code)}`);
+      setPicked([]);
+      onDone(fresh.scanDetails, r.message);
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : "Could not hand over");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function status(g: (typeof garments)[number]) {
+    if (delivered || g.handedOverAt) return "Given to the customer";
+    if (g.currentStage === "SHOWROOM") return packed ? "Packed" : "Finished";
+    return stageLabel(g.currentStage || "") || "Not started";
+  }
+
+  const money = owed > 0 && (canHandOverAll || partial) && (
+    <div className={trusted ? "space-y-2 border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
+      <p className={trusted ? "text-sm text-ink-muted" : "text-sm text-amber-900"}>
+        <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid {formatMoney(paidSoFar)} of{" "}
+        {formatMoney(details.pricing.totalAgreedPrice)}.{" "}
+        {trusted ? "Trusted customer — fine to hand over." : "Collect it if you can — you can still hand it over."}
+      </p>
+      {paying ? (
+        <PaymentForm
+          orderId={details.order.orderId}
+          suggested={owed}
+          onSaved={(m) => {
+            setPaidNow({ paid: m.paid, balance: m.balance });
+            setPaying(false);
+          }}
+          onCancel={() => setPaying(false)}
+        />
+      ) : (
+        <Button type="button" size="sm" variant="secondary" onClick={() => setPaying(true)}>
+          Take payment now
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <section className="space-y-3 border border-line bg-surface p-4">
       <div>
         <p className="text-xl font-semibold text-ink">{details.customer?.name || "—"}</p>
         <p className="text-sm text-ink-muted">
           Whole order · <span className="font-mono">{code}</span>
+          {given.length > 0 && !delivered ? ` · ${given.length} of ${garments.length} given` : ""}
         </p>
       </div>
       <ul className="divide-y divide-line text-sm">
-        {(details.order.siblingItems || []).map((g) => (
-          <li key={g._id} className="flex justify-between gap-2 py-1.5">
-            <span className="text-ink">{g.clothingType}</span>
-            <span className="text-ink-muted">{stageLabel(g.currentStage || "") || "Not started"}</span>
-          </li>
-        ))}
+        {garments.map((g) => {
+          const tickable = partial && canCheck && !g.handedOverAt && g.currentStage === "SHOWROOM";
+          return (
+            <li key={g._id} className="flex items-center justify-between gap-2 py-1.5">
+              {tickable ? (
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-ink">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={picked.includes(g._id)}
+                    onChange={(e) => setPicked((p) => (e.target.checked ? [...p, g._id] : p.filter((x) => x !== g._id)))}
+                  />
+                  {g.clothingType}
+                </label>
+              ) : (
+                <span className="text-ink">{g.clothingType}</span>
+              )}
+              <span className="text-ink-muted">{status(g)}</span>
+            </li>
+          );
+        })}
       </ul>
       {delivered ? (
         <div className="flex items-center gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
@@ -820,50 +887,39 @@ function OrderScan({
             ✓
           </span>
           <div>
-            <p className="font-semibold text-emerald-900">Order complete — delivered</p>
-            <p className="text-xs text-emerald-800">Picked up by the customer. Nothing left to do.</p>
+            <p className="font-semibold text-emerald-900">Delivered</p>
+            <p className="text-xs text-emerald-800">
+              {owed > 0 ? `Given to the customer · ${formatMoney(owed)} still to pay.` : "Given to the customer. Nothing left to do."}
+            </p>
           </div>
         </div>
-      ) : action === "blocked" || incomplete.length > 0 ? (
-        <p className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Not ready to pack: {incomplete.length} garment{incomplete.length === 1 ? "" : "s"} still in production.
-        </p>
-      ) : (
-        canCheck &&
-        label && (
-          <>
-            {owedOnDelivery && (
-              <div className={trusted ? "space-y-2 border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
-                <p className={trusted ? "text-sm text-ink-muted" : "text-sm text-amber-900"}>
-                  <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid {formatMoney(paidSoFar)} of{" "}
-                  {formatMoney(details.pricing.totalAgreedPrice)}.{" "}
-                  {trusted ? "Trusted customer — fine to hand over." : "Collect it if you can — you can still hand it over."}
-                </p>
-                {paying ? (
-                  <PaymentForm
-                    orderId={details.order.orderId}
-                    suggested={owed}
-                    onSaved={(m) => {
-                      setPaidNow({ paid: m.paid, balance: m.balance });
-                      setPaying(false);
-                    }}
-                    onCancel={() => setPaying(false)}
-                  />
-                ) : (
-                  <Button type="button" size="sm" variant="secondary" onClick={() => setPaying(true)}>
-                    Take payment now
-                  </Button>
-                )}
-              </div>
-            )}
-            {delivering && paidNow && owed === 0 && (
-              <p className="bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Paid in full. Ready to hand over.</p>
-            )}
-            <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void run()}>
-              {busy ? "Working…" : label}
+      ) : !canCheck ? null : canHandOverAll ? (
+        <>
+          {money}
+          {paidNow && owed === 0 && <p className="bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Paid in full.</p>}
+          <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void scanAs("DELIVERED")}>
+            {busy ? "Working…" : "Hand over to the customer"}
+          </Button>
+          {!packed && (
+            <Button type="button" variant="secondary" className="w-full" disabled={busy} onClick={() => void scanAs("PACKAGING")}>
+              Pack only — picked up later
             </Button>
-          </>
-        )
+          )}
+        </>
+      ) : partial ? (
+        <>
+          <p className="text-sm text-ink-muted">
+            {left.length - finishedLeft.length} still in production. Tick the finished pieces to give them now.
+          </p>
+          {picked.length > 0 && money}
+          <Button type="button" className="w-full" disabled={busy || !picked.length} onClick={() => void handOverPicked()}>
+            {busy ? "Working…" : picked.length ? `Give ${picked.length} now` : "Tick what to give"}
+          </Button>
+        </>
+      ) : (
+        <p className="bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Nothing finished yet: {left.length} garment{left.length === 1 ? "" : "s"} still in production.
+        </p>
       )}
     </section>
   );

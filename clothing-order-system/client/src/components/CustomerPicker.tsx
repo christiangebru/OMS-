@@ -23,12 +23,7 @@ export function CustomerPicker({
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Customer[]>([]);
   const [open, setOpen] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newEmail, setNewEmail] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,28 +65,8 @@ export function CustomerPicker({
       onSelect(detail, latest);
       setQ("");
       setOpen(false);
-      setShowNew(false);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Failed to load customer");
-    }
-  }
-
-  async function createCustomer() {
-    setSaving(true);
-    setErr(null);
-    try {
-      const created = await apiJson<Customer>("/api/customers", {
-        method: "POST",
-        body: JSON.stringify({ name: newName, phone: newPhone, email: newEmail })
-      });
-      await pick(created);
-      setNewName("");
-      setNewPhone("");
-      setNewEmail("");
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Could not create customer");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -173,40 +148,6 @@ export function CustomerPicker({
         </div>
       )}
 
-      <div>
-        <button
-          type="button"
-          onClick={() => setShowNew((v) => !v)}
-          className="text-xs font-semibold text-accent hover:underline"
-        >
-          {showNew ? "Hide new customer form" : "Create customer first"}
-        </button>
-        {showNew && (
-          <div className="mt-2 grid gap-3 rounded-lg border border-dashed border-line p-3 sm:grid-cols-4">
-            <input
-              placeholder="Name"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className="ui-input mt-0"
-            />
-            <input
-              placeholder="Phone"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              className="ui-input mt-0"
-            />
-            <input
-              placeholder="Email (optional)"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              className="ui-input mt-0"
-            />
-            <Button type="button" disabled={saving || !newName.trim() || !newPhone.trim()} onClick={createCustomer}>
-              {saving ? "Saving…" : "Create & select"}
-            </Button>
-          </div>
-        )}
-      </div>
       {err && <p className="text-xs text-red-700">{err}</p>}
     </div>
   );

@@ -92,7 +92,7 @@ describe("real production routes", () => {
     let list = await offSite();
     expect(list.body.toSend.map((r) => r.itemId)).toEqual([shirt._id]);
     expect(list.body.toSend[0].offSiteFor).toEqual(["SEWING_CUTTING"]);
-    expect(list.body.toSend[0].message).toContain("Fabric: Wool · Colour: White · Neck: oval · Sleeve: normal");
+    expect(list.body.toSend[0].message).toContain("Fabric: Wool · Colour: White · Neck style: oval · Sleeve style: normal");
     let q = await queue();
     expect(q.items.map((r) => r.itemId)).toEqual([shirt._id]); // parts not on the floor yet
     expect(q.items[0].boardStatus).toBe("to_send");
@@ -222,7 +222,7 @@ describe("real production routes", () => {
       expect(row.message).toContain("Waist 82");
       expect(row.message).toContain("Trouser length 104");
       // Neck and sleeve styles mean nothing on a trouser.
-      expect(row.message).not.toMatch(/Neck:|Sleeve:/);
+      expect(row.message).not.toMatch(/Neck style:|Sleeve style:/);
       expect(row.message).toContain(`Please write ${order.orderId}-1 on the garment.`);
     });
 

@@ -127,4 +127,39 @@ describe("payments and handing over", () => {
     expect(biz.body.kpis.orderValue).toBe(5000);
     expect(biz.body.kpis.outstanding).toBe(2500);
   });
+
+  it("counter pickup: one scan packs and delivers a finished order", async () => {
+    const res = await createOrder([trouser], { totalAgreedPrice: 3000, depositPaid: 3000 });
+    await finishTrouser(res.body.items[0]._id);
+    const r = await request(app)
+      .post("/api/production/scan")
+      .set(auth(token))
+      .send({ barcodeValue: res.body.orderId, stage: "DELIVERED" });
+    expect(r.status).toBe(200);
+    expect(r.body.message).toMatch(/Delivered/);
+    const order = await prisma.order.findUnique({ where: { orderId: res.body.orderId } });
+    expect(order.productionStatus).toBe("delivered");
+    expect(order.packedAt).not.toBeNull();
+    const items = await prisma.orderItem.findMany({ where: { order: order.id } });
+    expect(items.every((i) => i.handedOverAt)).toBe(true);
+  });
+
+  it("an unfinished order still cannot be handed over in one scan", async () => {
+    const res = await createOrder([shirt, trouser], { mensGarmentSet: "both", totalAgreedPrice: 9000 });
+    const r = await request(app)
+      .post("/api/production/scan")
+      .set(auth(token))
+      .send({ barcodeValue: res.body.orderId, stage: "DELIVERED" });
+    expect(r.status).toBe(400);
+  });
+
+  it("lists a customer's payments across orders, newest first", async () => {
+    const a = await createOrder([trouser], { totalAgreedPrice: 3000, depositPaid: 1000 });
+    await pay(a.body.orderId, { amount: 500, method: "telebirr" });
+    const order = await prisma.order.findUnique({ where: { orderId: a.body.orderId } });
+    const r = await request(app).get(`/api/payments/customer/${order.customerId}`).set(auth(token));
+    expect(r.status).toBe(200);
+    expect(r.body.payments.map((p) => p.amount)).toEqual([500, 1000]);
+    expect(r.body.payments[0].orderId).toBe(a.body.orderId);
+  });
 });
