@@ -821,8 +821,8 @@ export function NewOrderPage() {
             </fieldset>
             {forStock && (
               <p className="rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
-                Made in the workshop for the showroom — no customer. It goes through the normal steps, and every piece
-                gets its own label. Set the sale price per piece; you can change it later under Ready-made.
+                Made in the workshop for the shop — no customer. It goes through the normal steps, and every piece
+                gets its own label with its sale price on it.
               </p>
             )}
             {orderKind === "group" && (

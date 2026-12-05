@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
 import type { NextMove, ProductionStage, ScanDetails, Staff } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
-import { isManagerRole, isFloorRole, canSee } from "@/lib/roles";
+import { isManagerRole, isFloorRole, canSee, canEditReadyMade } from "@/lib/roles";
 import { stageLabel, shortOrderId, daysLabel, formatDate, formatMoney, labelBarcode } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
@@ -13,6 +13,7 @@ import { PaymentForm } from "@/components/PaymentsPanel";
 import { SpecSheet } from "@/components/SpecSheet";
 import { CameraScanPane } from "@/components/CameraScanPane";
 import { partName } from "@/lib/labels";
+import { CLOTHING_AUDIENCE_OPTIONS } from "@/lib/clothingAudience";
 import { SmartImage } from "@/components/SmartImage";
 import clsx from "clsx";
 
@@ -37,6 +38,7 @@ export function ScanPage() {
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [editing, setEditing] = useState(false);
   // Next-step worker (pre-filled with the planned one; "Change" to pick another).
   const [workerId, setWorkerId] = useState("");
   const [picking, setPicking] = useState(false);
@@ -56,6 +58,12 @@ export function ScanPage() {
   const offSitePage = canSee(user?.role, "offsite");
   const move = details?.production?.move;
   const isOrderScan = details?.scanKind === "order" || !details?.item;
+  // Owner/admin can change a ready-made piece until it has gone to the shop.
+  const canEditPiece =
+    canEditReadyMade(user?.role) &&
+    Boolean(details?.order.forStock && details.item) &&
+    details?.order.productionStatus !== "delivered" &&
+    !details?.order.siblingItems?.some((g) => g._id === details.item?._id && g.handedOverAt);
   const toStage = move?.toStage || "";
   const goingOffSite = Boolean(move && (move.toOffSite || move.kind === "send"));
   const scanOutMode = Boolean(move && (move.kind === "transfer" || move.kind === "back") && !move.partDone && !direct);
@@ -102,6 +110,7 @@ export function ScanPage() {
       );
       setDetails(data.scanDetails);
       setFeedback(null);
+      setEditing(false);
     } catch (e) {
       setDetails(null);
       setFeedback({ ok: false, message: describeApiError(e, "Barcode not found") });
@@ -294,11 +303,14 @@ export function ScanPage() {
             <OrderScan details={details} code={code} canCheck={canCheck} onDone={(d, msg) => { setDetails(d); setFeedback({ ok: true, message: msg }); }} onError={(msg) => setFeedback({ ok: false, message: msg })} />
           ) : (
             <>
+              <KindBand details={details} />
               {/* Who and what */}
               <section className="border border-line bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-xl font-semibold text-ink">{details.customer?.name || "—"}</p>
+                    <p className="truncate text-xl font-semibold text-ink">
+                      {details.order.forStock ? "Ready-made" : details.customer?.name || "—"}
+                    </p>
                     <p className="text-sm text-ink-muted">
                       {details.item?.clothingType}
                       {details.group?.name ? ` · ${details.group.name}` : ""}
@@ -345,7 +357,7 @@ export function ScanPage() {
               {/* The one thing to do */}
               {move && canCheck && (
                 <section className="space-y-3 border-2 border-accent bg-surface p-4">
-                  <MoveBody move={move} scanOut={scanOutMode} delivered={details.order.productionStatus === "delivered"} />
+                  <MoveBody move={move} scanOut={scanOutMode} delivered={details.order.productionStatus === "delivered"} stock={details.order.forStock} />
                   {move.kind === "parts" && details.item && (
                     <Link
                       to={`/orders/${encodeURIComponent(details.order.orderId)}/print-labels?parts=${details.item._id}`}
@@ -468,6 +480,11 @@ export function ScanPage() {
                 <Button type="button" variant="secondary" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>
                   {showDetails ? "Hide details" : "Details"}
                 </Button>
+                {canEditPiece && (
+                  <Button type="button" variant="secondary" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+                    {editing ? "Close edit" : "Edit price & details"}
+                  </Button>
+                )}
                 {canLabels && (
                   <Link to="/labels" className="inline-flex min-h-10 items-center rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-surface">
                     Print label
@@ -482,6 +499,17 @@ export function ScanPage() {
                   </Link>
                 )}
               </div>
+
+              {editing && canEditPiece && details.item && (
+                <EditReadyMade
+                  item={details.item}
+                  onCancel={() => setEditing(false)}
+                  onSaved={async (message) => {
+                    await lookupBarcode(code);
+                    setFeedback({ ok: true, message });
+                  }}
+                />
+              )}
 
               {showDetails && (
                 <ItemDetails
@@ -522,7 +550,7 @@ function whereNow(d: ScanDetails) {
   return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
-function MoveBody({ move, scanOut, delivered }: { move: NextMove; scanOut?: boolean; delivered?: boolean }) {
+function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut?: boolean; delivered?: boolean; stock?: boolean }) {
   const to = move.toOffSite ? "Off-site" : stageLabel(move.toStage || "");
   if (scanOut) {
     return (
@@ -602,14 +630,16 @@ function MoveBody({ move, scanOut, delivered }: { move: NextMove; scanOut?: bool
         return (
           <div>
             <p className="ui-label">Complete</p>
-            <p className="text-lg font-semibold text-emerald-800">✓ Delivered to the customer</p>
+            <p className="text-lg font-semibold text-emerald-800">{stock ? "✓ Sent to the shop" : "✓ Delivered to the customer"}</p>
           </div>
         );
       }
       return (
         <div>
           <p className="ui-label">Nothing to do</p>
-          <p className="text-lg font-semibold text-ink">Finished — scan the order label to pack it</p>
+          <p className="text-lg font-semibold text-ink">
+            {stock ? "Finished — scan the order label to send it to the shop" : "Finished — scan the order label to pack it"}
+          </p>
         </div>
       );
     default:
@@ -696,7 +726,9 @@ function ItemDetails({
       <section className="border border-line bg-surface p-4">
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Order" v={shortOrderId(details.order.orderId)} />
-          {details.pricing && <Fact k="Balance" v={formatMoney(details.pricing.balanceRemaining)} />}
+          {details.order.forStock
+            ? details.item?.unitPrice != null && <Fact k="Sale price" v={details.item.unitPrice ? formatMoney(details.item.unitPrice) : "Not set"} />
+            : details.pricing && <Fact k="Balance" v={formatMoney(details.pricing.balanceRemaining)} />}
         </dl>
         {details.item && (
           <div className="mt-4">
@@ -773,7 +805,9 @@ function OrderScan({
   const [paying, setPaying] = useState(false);
   const [paidNow, setPaidNow] = useState<{ paid: number; balance: number } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const owed = Math.max(0, paidNow ? paidNow.balance : details.pricing?.balanceRemaining || 0);
+  // Ready-made pieces have no customer: they leave production "to the shop", nothing is owed.
+  const stock = Boolean(details.order.forStock);
+  const owed = stock ? 0 : Math.max(0, paidNow ? paidNow.balance : details.pricing?.balanceRemaining || 0);
   const paidSoFar = paidNow ? paidNow.paid : details.pricing?.depositPaid || 0;
   const trusted = Boolean(details.customer?.trusted);
   const delivered = details.production?.action === "done" || details.order.productionStatus === "delivered";
@@ -819,7 +853,7 @@ function OrderScan({
   }
 
   function status(g: (typeof garments)[number]) {
-    if (delivered || g.handedOverAt) return "Given to the customer";
+    if (delivered || g.handedOverAt) return stock ? "Sent to the shop" : "Given to the customer";
     if (g.currentStage === "SHOWROOM") return packed ? "Packed" : "Finished";
     return stageLabel(g.currentStage || "") || "Not started";
   }
@@ -850,12 +884,14 @@ function OrderScan({
   );
 
   return (
+    <>
+    <KindBand details={details} />
     <section className="space-y-3 border border-line bg-surface p-4">
       <div>
-        <p className="text-xl font-semibold text-ink">{details.customer?.name || "—"}</p>
+        <p className="text-xl font-semibold text-ink">{stock ? "Ready-made" : details.customer?.name || "—"}</p>
         <p className="text-sm text-ink-muted">
           Whole order · <span className="font-mono">{code}</span>
-          {given.length > 0 && !delivered ? ` · ${given.length} of ${garments.length} given` : ""}
+          {given.length > 0 && !delivered ? ` · ${given.length} of ${garments.length} ${stock ? "sent" : "given"}` : ""}
         </p>
       </div>
       <ul className="divide-y divide-line text-sm">
@@ -887,9 +923,9 @@ function OrderScan({
             ✓
           </span>
           <div>
-            <p className="font-semibold text-emerald-900">Delivered</p>
+            <p className="font-semibold text-emerald-900">{stock ? "Sent to the shop" : "Delivered"}</p>
             <p className="text-xs text-emerald-800">
-              {owed > 0 ? `Given to the customer · ${formatMoney(owed)} still to pay.` : "Given to the customer. Nothing left to do."}
+              {stock ? "Out of production. Nothing left to do." : owed > 0 ? `Given to the customer · ${formatMoney(owed)} still to pay.` : "Given to the customer. Nothing left to do."}
             </p>
           </div>
         </div>
@@ -898,9 +934,9 @@ function OrderScan({
           {money}
           {paidNow && owed === 0 && <p className="bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Paid in full.</p>}
           <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void scanAs("DELIVERED")}>
-            {busy ? "Working…" : "Hand over to the customer"}
+            {busy ? "Working…" : stock ? "Send to the shop" : "Hand over to the customer"}
           </Button>
-          {!packed && (
+          {!packed && !stock && (
             <Button type="button" variant="secondary" className="w-full" disabled={busy} onClick={() => void scanAs("PACKAGING")}>
               Pack only — picked up later
             </Button>
@@ -909,11 +945,20 @@ function OrderScan({
       ) : partial ? (
         <>
           <p className="text-sm text-ink-muted">
-            {left.length - finishedLeft.length} still in production. Tick the finished pieces to give them now.
+            {left.length - finishedLeft.length} still in production. Tick the finished pieces to{" "}
+            {stock ? "send to the shop now" : "give them now"}.
           </p>
           {picked.length > 0 && money}
           <Button type="button" className="w-full" disabled={busy || !picked.length} onClick={() => void handOverPicked()}>
-            {busy ? "Working…" : picked.length ? `Give ${picked.length} now` : "Tick what to give"}
+            {busy
+              ? "Working…"
+              : picked.length
+                ? stock
+                  ? `Send ${picked.length} to the shop`
+                  : `Give ${picked.length} now`
+                : stock
+                  ? "Tick what to send"
+                  : "Tick what to give"}
           </Button>
         </>
       ) : (
@@ -922,6 +967,175 @@ function OrderScan({
         </p>
       )}
     </section>
+    </>
+  );
+}
+
+const MEASURE_LABELS: Record<string, string> = {
+  chest: "Chest",
+  breast: "Bust",
+  waist: "Waist",
+  shoulder: "Shoulder",
+  arm: "Sleeve",
+  armhole: "Armhole",
+  neck: "Neck",
+  height: "Length",
+  inseam: "Trouser length",
+  vest: "Vest"
+};
+
+/** Owner/admin: change a ready-made piece's sale price and specs after scanning it. */
+function EditReadyMade({
+  item,
+  onSaved,
+  onCancel
+}: {
+  item: NonNullable<ScanDetails["item"]>;
+  onSaved: (message: string) => Promise<void> | void;
+  onCancel: () => void;
+}) {
+  const m = (item.measurements || {}) as Record<string, string | undefined>;
+  // Only the sizes this piece was made with.
+  const sizeKeys = Object.keys(MEASURE_LABELS).filter((k) => m[k]);
+  const [f, setF] = useState({
+    unitPrice: String(item.unitPrice ?? ""),
+    color: item.color || "",
+    fabricType: item.fabricType || "",
+    size: item.size || "adult",
+    audience: item.audience || "",
+    length: item.length || "",
+    notes: item.notes || ""
+  });
+  const [sizes, setSizes] = useState<Record<string, string>>(() => Object.fromEntries(sizeKeys.map((k) => [k, String(m[k] ?? "")])));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const price = Number(f.unitPrice);
+    if (f.unitPrice === "" || !Number.isFinite(price) || price < 0) return setErr("Enter a sale price (0 or more).");
+    if (!f.color.trim() || !f.fabricType.trim()) return setErr("Colour and fabric can't be empty.");
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await apiJson<{ message: string }>(`/api/order-items/${item._id}/ready-made`, {
+        method: "PATCH",
+        body: JSON.stringify({ ...f, unitPrice: price, ...(sizeKeys.length ? { measurements: sizes } : {}) })
+      });
+      await onSaved(r.message);
+    } catch (e2) {
+      setErr(describeApiError(e2, "Could not save"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-3 border border-line bg-surface p-4">
+      <p className="text-sm font-semibold text-ink">Edit {item.clothingType}</p>
+      <label className="block">
+        <span className="ui-label">Sale price (ETB)</span>
+        <input className="ui-input text-base tabular" type="number" min={0} inputMode="numeric" value={f.unitPrice} onChange={set("unitPrice")} />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="ui-label">Colour</span>
+          <input className="ui-input text-base" value={f.color} onChange={set("color")} />
+        </label>
+        <label className="block">
+          <span className="ui-label">Fabric</span>
+          <input className="ui-input text-base" value={f.fabricType} onChange={set("fabricType")} />
+        </label>
+        <label className="block">
+          <span className="ui-label">For</span>
+          <select className="ui-input text-base" value={f.audience} onChange={set("audience")}>
+            <option value="">—</option>
+            {CLOTHING_AUDIENCE_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label.replace(" clothing", "")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="ui-label">Size</span>
+          <select className="ui-input text-base" value={f.size} onChange={set("size")}>
+            <option value="adult">Adult</option>
+            <option value="kids">Kids</option>
+            <option value="baby">Baby</option>
+          </select>
+        </label>
+        {item.length ? (
+          <label className="block">
+            <span className="ui-label">Length</span>
+            <select className="ui-input text-base" value={f.length} onChange={set("length")}>
+              <option value="full">Full</option>
+              <option value="short">Short</option>
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {sizeKeys.length > 0 && (
+        <fieldset className="grid grid-cols-3 gap-3">
+          <legend className="ui-label mb-1">Measurements (cm)</legend>
+          {sizeKeys.map((k) => (
+            <label key={k} className="block">
+              <span className="text-xs text-ink-muted">{MEASURE_LABELS[k]}</span>
+              <input
+                className="ui-input mt-0.5 text-base tabular"
+                inputMode="decimal"
+                value={sizes[k]}
+                onChange={(e) => setSizes((x) => ({ ...x, [k]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <label className="block">
+        <span className="ui-label">Notes</span>
+        <textarea className="ui-input text-base" rows={2} value={f.notes} onChange={set("notes")} />
+      </label>
+      {err && <p className="bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" className="flex-1" disabled={busy}>
+          {busy ? "Saving…" : "Save changes"}
+        </Button>
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The first thing the scanner says: a ready-made piece for the shop (with its
+ * sale price for logins that see money), or a customer's order that is not for sale.
+ */
+function KindBand({ details }: { details: ScanDetails }) {
+  if (details.order.forStock) {
+    const price = details.item?.unitPrice;
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-control bg-accent px-4 py-3 text-white">
+        <div>
+          <p className="font-semibold">Ready-made · for the shop</p>
+          <p className="text-xs text-white/80">No customer. Made in the workshop to sell.</p>
+        </div>
+        {price != null && (
+          <p className="whitespace-nowrap text-lg font-semibold tabular">{price ? formatMoney(price) : "No price"}</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-control bg-ink px-4 py-3 text-white">
+      <p className="font-semibold">Customer order · not for sale</p>
+      <p className="text-xs text-white/80">
+        Made for {details.customer?.name || "a customer"}
+        {details.customer?.phone ? `, ${details.customer.phone}` : ""}
+      </p>
+    </div>
   );
 }
 

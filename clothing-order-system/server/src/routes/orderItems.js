@@ -3,6 +3,8 @@ import { param, body, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { s, sMany } from "../utils/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
+import { requireCapability } from "../middleware/permissions.js";
+import { ItemAudience, SizeCategory } from "../constants/production.js";
 import { uploadItemImages } from "../middleware/upload.js";
 import { buildSingleLabelPdf } from "../utils/labelPdf.js";
 import { buildScanDetails } from "../utils/scanDetails.js";
@@ -198,6 +200,55 @@ router.patch(
       ? await prisma.orderItemImage.update({ where: { id: image.id }, data })
       : image;
     res.json(s(updated));
+  }
+);
+
+/**
+ * Ready-made piece (stock order, no customer): the owner or admin can change
+ * its sale price and specs by scanning it. Customer garments are changed on
+ * the order instead; a piece already sent to the shop belongs to the shop.
+ */
+const TEXT_FIELDS = ["color", "fabricType", "notes"];
+router.patch(
+  "/:id/ready-made",
+  requireCapability("readymade.edit"),
+  param("id").custom(isRecordId),
+  body("unitPrice").optional().isFloat({ min: 0 }),
+  body("color").optional().isString().trim().notEmpty(),
+  body("fabricType").optional().isString().trim().notEmpty(),
+  body("notes").optional().isString(),
+  body("size").optional().isIn(SizeCategory),
+  body("audience").optional().isIn(["", ...ItemAudience]),
+  body("length").optional().isIn(["", "full", "short"]),
+  body("measurements").optional().isObject(),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ message: "Check the values", errors: errors.array() });
+
+    const item = await prisma.orderItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return res.status(404).json({ message: "Garment not found" });
+    const order = await prisma.order.findUnique({ where: { id: item.order }, select: { forStock: true } });
+    if (!order?.forStock) {
+      return res.status(400).json({ message: "This is a customer's garment — change it on the order." });
+    }
+    if (item.handedOverAt) return res.status(400).json({ message: "Already sent to the shop — change it there." });
+
+    const data = {};
+    if (req.body.unitPrice !== undefined) data.unitPrice = Number(req.body.unitPrice);
+    for (const f of TEXT_FIELDS) if (req.body[f] !== undefined) data[f] = String(req.body[f]).trim();
+    for (const f of ["size", "audience", "length"]) if (req.body[f] !== undefined) data[f] = req.body[f];
+    if (req.body.measurements) {
+      // Only the size fields the piece already has (stored as text, like on new orders); gender stays.
+      const current = item.measurements && typeof item.measurements === "object" ? { ...item.measurements } : {};
+      for (const [k, v] of Object.entries(req.body.measurements)) {
+        if (k === "gender" || !(k in current)) continue;
+        current[k] = v == null ? "" : String(v).trim().slice(0, 20);
+      }
+      data.measurements = current;
+    }
+    if (!Object.keys(data).length) return res.status(400).json({ message: "Nothing to change" });
+    const updated = await prisma.orderItem.update({ where: { id: item.id }, data });
+    res.json({ ok: true, item: s(updated), message: "Saved. Reprint its label if the price or specs on it changed." });
   }
 );
 

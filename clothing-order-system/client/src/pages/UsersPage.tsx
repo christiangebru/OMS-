@@ -20,7 +20,7 @@ const ROLE_OPTIONS: Array<{ id: LoginRole; label: string; hint: string }> = [
   { id: "owner", label: "Owner", hint: "Everything, including revenue and business totals" },
   { id: "admin", label: "Admin", hint: "Logins, orders and the workshop; no business totals" },
   { id: "manager", label: "Manager", hint: "The workshop: floor, assign, off-site, scanning; no money" },
-  { id: "reception", label: "Staff", hint: "Front desk and showroom: orders, customers, payments, hand over" }
+  { id: "reception", label: "Staff", hint: "Front desk: orders, customers, payments, hand over" }
 ];
 
 function roleLabel(role: string) {
