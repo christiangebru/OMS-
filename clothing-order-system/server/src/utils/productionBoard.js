@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { orderDisplayName } from "./stock.js";
 import { ProductionStage } from "../constants/production.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { deriveCurrentStage, nextExpectedStage, resolveStageSequence } from "./stageSequence.js";
@@ -266,7 +267,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       daysRemaining: days != null ? Number(days.toFixed(1)) : null,
       overdue,
       customer: order.customer
-        ? { _id: order.customer.id, name: order.customer.name, phone: order.customer.phone }
+        ? { _id: order.customer.id, name: orderDisplayName(order), phone: order.forStock ? "" : order.customer.phone }
         : null,
       currentStage,
       nextStage,

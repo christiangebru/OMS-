@@ -56,7 +56,8 @@ function itemCode(order: Order, it: OrderItem, index: number) {
 
 export function labelsForOrder(order: Order): OrderLabels {
   const stock = Boolean(order.forStock);
-  const customer = stock ? "Ready-made stock" : order.customerName || order.customer?.name || "—";
+  // A ready-made batch carries its own name (e.g. "3 × Shirt · Men · White").
+  const customer = stock ? order.customerName || order.customer?.name || "Ready-made" : order.customerName || order.customer?.name || "—";
   const base = {
     // A stock piece has no customer due date on its sticker.
     due: stock ? "" : order.requiredCompletionDate,

@@ -153,6 +153,8 @@ export interface CustomerSummary {
 export interface Order {
   /** Made for ready-made stock (no customer). */
   forStock?: boolean;
+  /** Ready-made batch name, shown instead of a customer. */
+  batchName?: string;
   _id: string;
   orderId: string;
   customerId?: string;

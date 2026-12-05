@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { orderDisplayName } from "../utils/stock.js";
 import { body, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -77,7 +78,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
     itemId: item.id,
     code,
     orderId: order.orderId,
-    customer: { name: customer?.name || "", phone: customer?.phone || "" },
+    customer: { name: orderDisplayName(order, customer), phone: order?.forStock ? "" : customer?.phone || "" },
     clothingType: item.clothingType,
     itemKind: item.itemKind || "garment",
     measurements: item.measurements || null,
@@ -89,7 +90,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
     pictures,
     message: buildMakerMessage({
       code,
-      customerName: customer?.name,
+      customerName: orderDisplayName(order, customer),
       clothingType: item.clothingType,
       work,
       measurements: item.measurements,

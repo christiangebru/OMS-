@@ -30,7 +30,7 @@ import {
 } from "../utils/orderItemsWrite.js";
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
 import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
-import { expandStockItems, stockCustomerId } from "../utils/stock.js";
+import { batchTitle, expandStockItems, orderDisplayName, stockCustomerId } from "../utils/stock.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -347,7 +347,7 @@ router.get("/:orderId/barcode-label", param("orderId").notEmpty(), async (req, r
   const pdf = await buildSingleLabelPdf({
     barcodeValue: order.barcodeValue,
     title: order.orderId,
-    subtitle: customer?.name || ""
+    subtitle: orderDisplayName(order, customer)
   });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="order-${order.orderId}-label.pdf"`);
@@ -428,6 +428,7 @@ router.post(
   body("partLabelMode").optional().isIn(PartLabelMode),
   body("notes").optional().isString(),
   body("forStock").optional().isBoolean(),
+  body("batchName").optional().isString().isLength({ max: 60 }),
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -440,6 +441,9 @@ router.post(
       delete req.body.groupId;
       req.body.totalAgreedPrice = 0;
     }
+    // Ready-made batches get their own name (typed, or built from the pieces) and an RMD number.
+    const batchName = forStock ? String(req.body.batchName || "").trim() || batchTitle(req.body.items) : "";
+    const idPrefix = forStock ? "RMD" : "ORD";
 
     const itemCheck = validateItems(req.body.items);
     if (!itemCheck.ok) return res.status(400).json({ message: itemCheck.message });
@@ -451,7 +455,7 @@ router.post(
         const customerId = forStock ? await stockCustomerId(tx) : await resolveCustomerId(req.body, tx);
         const group = await resolveGroup(req.body, tx);
         const itemPayloads = req.body.items.map(normalizeItemPayload);
-        let orderId = await generateOrderId(tx);
+        let orderId = await generateOrderId(tx, idPrefix);
         const createdAt = new Date();
         const estimatedProductionCompletion = computeEstimatedCompletion(createdAt, itemPayloads);
         const totalRevenue = itemPayloads.reduce((sum, i) => sum + i.lineTotal, 0);
@@ -489,6 +493,7 @@ router.post(
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
               forStock,
+              batchName,
               barcodeValue: generateOrderBarcodeValue(orderId),
               barcodeGeneratedAt: createdAt,
               createdBy: req.user.id,
@@ -497,7 +502,7 @@ router.post(
           });
         } catch (dup) {
           if (dup.code !== "P2002") throw dup;
-          orderId = await generateOrderIdFallback(tx);
+          orderId = await generateOrderIdFallback(tx, idPrefix);
           doc = await tx.order.create({
             data: {
               tenantId: DEFAULT_TENANT_ID,
@@ -515,6 +520,7 @@ router.post(
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
               forStock,
+              batchName,
               barcodeValue: generateOrderBarcodeValue(orderId),
               barcodeGeneratedAt: createdAt,
               createdBy: req.user.id,

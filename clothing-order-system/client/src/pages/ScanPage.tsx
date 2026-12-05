@@ -309,7 +309,7 @@ export function ScanPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-xl font-semibold text-ink">
-                      {details.order.forStock ? "Ready-made" : details.customer?.name || "—"}
+                      {details.customer?.name || (details.order.forStock ? "Ready-made" : "—")}
                     </p>
                     <p className="text-sm text-ink-muted">
                       {details.item?.clothingType}
@@ -888,7 +888,7 @@ function OrderScan({
     <KindBand details={details} />
     <section className="space-y-3 border border-line bg-surface p-4">
       <div>
-        <p className="text-xl font-semibold text-ink">{stock ? "Ready-made" : details.customer?.name || "—"}</p>
+        <p className="text-xl font-semibold text-ink">{details.customer?.name || (stock ? "Ready-made" : "—")}</p>
         <p className="text-sm text-ink-muted">
           Whole order · <span className="font-mono">{code}</span>
           {given.length > 0 && !delivered ? ` · ${given.length} of ${garments.length} ${stock ? "sent" : "given"}` : ""}

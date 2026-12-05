@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { orderDisplayName } from "./stock.js";
 import { buildProductionQueue } from "./productionBoard.js";
 import { isTopLevelItem } from "./productionModel.js";
 
@@ -56,6 +57,7 @@ export async function buildOverview(now = new Date()) {
         totalAgreedPrice: true,
         depositPaid: true,
         forStock: true,
+        batchName: true,
         customer: { select: { id: true, name: true, phone: true, trusted: true } },
         items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true } }
       }
@@ -98,7 +100,7 @@ export async function buildOverview(now = new Date()) {
       priority: o.priority,
       dueDate: due,
       daysLeft,
-      customer: o.customer ? { _id: o.customer.id, name: o.customer.name, phone: o.customer.phone, trusted: o.customer.trusted } : null,
+      customer: o.customer ? { _id: o.customer.id, name: orderDisplayName(o), phone: o.forStock ? "" : o.customer.phone, trusted: o.customer.trusted } : null,
       garments: top.length,
       done: ready ? top.length : done,
       given,

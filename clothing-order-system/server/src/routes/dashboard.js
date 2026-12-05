@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { orderDisplayName } from "../utils/stock.js";
 import { prisma } from "../db/prisma.js";
 import { s } from "../utils/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -63,7 +64,7 @@ router.get("/notifications", async (_req, res) => {
   const lowTime = [];
 
   for (const o of orders) {
-    const customerName = nameById.get(o.customerId) || "—";
+    const customerName = o.forStock ? orderDisplayName(o) : nameById.get(o.customerId) || "—";
     if (isOrderDelayed(o)) {
       delayed.push({
         orderId: o.orderId,
