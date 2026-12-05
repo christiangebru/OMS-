@@ -11,8 +11,6 @@ export type NavKey =
   | "labels"
   | "offsite"
   | "owed"
-  | "stock"
-  | "showroom"
   | "users";
 
 export const NAV_ITEMS: Array<{
@@ -26,8 +24,6 @@ export const NAV_ITEMS: Array<{
   { to: "/orders", key: "orders", label: "Orders", group: "main" },
   { to: "/customers", key: "customers", label: "Customers", group: "main" },
   { to: "/owed", key: "owed", label: "Owed", group: "main" },
-  { to: "/showroom", key: "showroom", label: "Showroom", group: "main" },
-  { to: "/stock", key: "stock", label: "Ready-made", group: "main" },
   { to: "/production", key: "production", label: "Floor", group: "production" },
   { to: "/scan", key: "scan", label: "Scanner", group: "production" },
   { to: "/distribution", key: "distribution", label: "Assign", group: "production" },
@@ -38,12 +34,12 @@ export const NAV_ITEMS: Array<{
 ];
 
 const ROLE_NAV: Record<UserRole, NavKey[]> = {
-  owner: ["dashboard", "orders", "customers", "owed", "showroom", "stock", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
-  admin: ["dashboard", "orders", "customers", "owed", "showroom", "stock", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
+  owner: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
+  admin: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
   // The manager runs the workshop and sees no money.
-  manager: ["dashboard", "orders", "customers", "showroom", "stock", "production", "scan", "distribution", "staff", "labels", "offsite"],
-  // "Staff": front desk + showroom.
-  reception: ["dashboard", "showroom", "orders", "customers", "owed", "stock", "scan", "labels"],
+  manager: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite"],
+  // "Staff": front desk.
+  reception: ["dashboard", "orders", "customers", "owed", "scan", "labels"],
   cutter: ["dashboard", "production", "scan", "orders"],
   tailor: ["dashboard", "production", "scan", "orders"],
   embroiderer: ["dashboard", "production", "scan", "orders"],
@@ -88,14 +84,14 @@ export function canSeeMoney(role?: string) {
   return role === "owner" || role === "admin" || role === "reception";
 }
 
-/** Can sell ready-made pieces and take payments (not the manager). */
-export function hasSalesRights(role?: string) {
-  return canSeeMoney(role);
-}
-
 /** Business totals: revenue, cash in, everything owed. */
 export function canSeeTotals(role?: string) {
   return role === "owner";
+}
+
+/** Change a ready-made piece's sale price and specs from the Scanner. */
+export function canEditReadyMade(role?: string) {
+  return role === "owner" || role === "admin";
 }
 
 export function isFloorRole(role?: string) {

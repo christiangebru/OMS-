@@ -38,8 +38,6 @@ const DistributionPage = lazy(() =>
   import("@/pages/DistributionPage").then((m) => ({ default: m.DistributionPage }))
 );
 const OwedPage = lazy(() => import("@/pages/OwedPage").then((m) => ({ default: m.OwedPage })));
-const ShowroomPage = lazy(() => import("@/pages/ShowroomPage").then((m) => ({ default: m.ShowroomPage })));
-const StockPage = lazy(() => import("@/pages/StockPage").then((m) => ({ default: m.StockPage })));
 const OffSitePage = lazy(() => import("@/pages/OffSitePage").then((m) => ({ default: m.OffSitePage })));
 const UsersPage = lazy(() => import("@/pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
@@ -112,18 +110,6 @@ function LabelsOnly({ children }: { children: ReactElement }) {
 function ProductionOnly({ children }: { children: ReactElement }) {
   const { user } = useAuth();
   if (!canSee(user?.role, "production")) return <Navigate to="/" replace />;
-  return children;
-}
-
-function ShowroomOnly({ children }: { children: ReactElement }) {
-  const { user } = useAuth();
-  if (!canSee(user?.role, "showroom")) return <Navigate to="/" replace />;
-  return children;
-}
-
-function StockOnly({ children }: { children: ReactElement }) {
-  const { user } = useAuth();
-  if (!canSee(user?.role, "stock")) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -232,22 +218,6 @@ export default function App() {
               <MoneyOnly>
                 <OwedPage />
               </MoneyOnly>
-            }
-          />
-          <Route
-            path="showroom"
-            element={
-              <ShowroomOnly>
-                <ShowroomPage />
-              </ShowroomOnly>
-            }
-          />
-          <Route
-            path="stock"
-            element={
-              <StockOnly>
-                <StockPage />
-              </StockOnly>
             }
           />
           <Route

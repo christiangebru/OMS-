@@ -437,6 +437,7 @@ export async function buildScanDetails(orderItemIdOrDoc) {
     order: {
       orderId: order.orderId,
       _id: order.id,
+      forStock: Boolean(order.forStock),
       productionStatus: order.productionStatus,
       priority: order.priority,
       createdAt: order.createdAt,
@@ -711,6 +712,7 @@ export async function buildOrderScanDetails(orderOrDoc) {
     order: {
       orderId: order.orderId,
       _id: order.id,
+      forStock: Boolean(order.forStock),
       productionStatus: order.productionStatus,
       priority: order.priority,
       createdAt: order.createdAt,

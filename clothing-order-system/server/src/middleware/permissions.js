@@ -7,7 +7,7 @@ import { UserRole } from "../constants/production.js";
  *  owner     – everything, including business money totals
  *  admin     – logins, settings, orders and the workshop; order balances but no business totals
  *  manager   – the workshop only: no prices, balances or payments
- *  reception – "Staff": front desk + showroom; order balances, no staff data, no assignment
+ *  reception – "Staff": front desk; order balances, no staff data, no assignment
  * Worker roles (cutter, tailor…) are reserved; their rights are unchanged.
  */
 const WORKERS = ["cutter", "tailor", "embroiderer", "finisher", "packer", "delivery"];
@@ -30,7 +30,9 @@ export const CAPABILITIES = {
   /** Business totals: revenue, cash in, everything owed, reports. */
   "money.totals": [],
   "payments.write": ["admin", "reception"],
-  "payments.delete": ["admin"]
+  "payments.delete": ["admin"],
+  /** Change a ready-made piece's sale price and specs from the Scanner (owner + admin). */
+  "readymade.edit": ["admin"]
 };
 
 export function hasCapability(role, capability) {

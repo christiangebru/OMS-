@@ -344,6 +344,7 @@ export interface ScanDetails {
     color: string;
     size: string;
     audience?: string;
+    length?: string;
     setChoice?: string;
     neckType: string;
     handType: string;
@@ -369,6 +370,8 @@ export interface ScanDetails {
   order: {
     orderId: string;
     _id: string;
+    /** Ready-made piece for the shop (no customer). */
+    forStock?: boolean;
     productionStatus: ProductionStatus;
     priority?: OrderPriority;
     createdAt?: string;

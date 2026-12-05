@@ -67,7 +67,7 @@ export function OrderDetailPage() {
   const canEdit = canWriteOrders(user?.role);
   const canLabels = canSee(user?.role, "labels");
   const canDelete = canDeleteOrders(user?.role);
-  // A stock order has no customer to pay: its prices live on the Ready-made page.
+  // A ready-made order has no customer to pay: its sale prices are on the labels.
   const money = canSeeMoney(user?.role) && !order?.forStock;
   const customerId = order.customerId || order.customer?._id;
   const paid = (order.balanceRemaining || 0) <= 0;
@@ -130,7 +130,7 @@ export function OrderDetailPage() {
               order.customerName || "—"
             )
           }
-          hint={order.forStock ? "No customer — see Ready-made" : order.customerPhone || order.customer?.phone}
+          hint={order.forStock ? "No customer — made for the shop" : order.customerPhone || order.customer?.phone}
         />
         {order.group && (
           <Fact
@@ -178,7 +178,7 @@ export function OrderDetailPage() {
         />
       )}
 
-      {/* Selling a ready-made piece comes with the showroom screen. */}
+      {/* Ready-made pieces leave production from the Scanner (order label → Send to the shop). */}
       {!order.forStock && <HandOverPanel order={order} onDone={reload} />}
 
       <section className="space-y-3">
