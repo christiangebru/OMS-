@@ -1443,8 +1443,15 @@ export function NewOrderPage() {
                       min={1}
                       max={50}
                       inputMode="numeric"
-                      value={editing.pieces || 1}
-                      onChange={(e) => setEditing((d) => (d ? { ...d, pieces: Math.min(50, Math.max(1, Number(e.target.value) || 1)) } : d))}
+                      value={editing.pieces || ""}
+                      placeholder="1"
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        // Empty means 1 (the grey hint); nothing is pre-typed, so "3" stays 3.
+                        const v = e.target.value;
+                        const n = v === "" ? undefined : Math.min(50, Math.max(1, Math.floor(Number(v)) || 1));
+                        setEditing((d) => (d ? { ...d, pieces: n } : d));
+                      }}
                     />
                   </Labeled>
                 )}
@@ -1457,6 +1464,7 @@ export function NewOrderPage() {
                       inputMode="numeric"
                       value={editing.unitPrice || ""}
                       placeholder="0"
+                      onFocus={(e) => e.target.select()}
                       onChange={(e) => setEditing((d) => (d ? { ...d, unitPrice: Number(e.target.value) } : d))}
                     />
                   </Labeled>
@@ -1508,8 +1516,11 @@ export function NewOrderPage() {
                 className="ui-input tabular"
                 type="number"
                 min={0}
-                value={deposit}
-                onChange={(e) => setDeposit(Number(e.target.value))}
+                inputMode="numeric"
+                value={deposit || ""}
+                placeholder="0"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setDeposit(Number(e.target.value) || 0)}
               />
             </Labeled>
             {deposit > 0 && (
