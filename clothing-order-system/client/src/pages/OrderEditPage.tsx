@@ -278,7 +278,7 @@ export function OrderEditPage() {
         fabricType: it.fabricType,
         color: it.color,
         innerFabricColor: it.innerFabricColor || "",
-        quantity: Number(it.quantity),
+        quantity: Number(it.quantity) || 1,
         notes: it.notes,
         neckType: it.neckType,
         handType: it.handType,
@@ -286,7 +286,7 @@ export function OrderEditPage() {
         audience: it.audience || undefined,
         setChoice: it.setChoice || undefined,
         measurements: it.measurements,
-        productionDays: Number(it.productionDays),
+        productionDays: Number(it.productionDays) || 3,
         unitPrice: Number(it.unitPrice),
         difficultyLevel: Number(it.difficultyLevel) || 3,
         images: (it.images || []).map((img) => ({
@@ -513,8 +513,10 @@ export function OrderEditPage() {
               type="number"
               min={0}
               step="0.01"
-              value={totalAgreedPrice}
-              onChange={(e) => setTotalAgreedPrice(Number(e.target.value))}
+              value={totalAgreedPrice || ""}
+              placeholder="0"
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setTotalAgreedPrice(Number(e.target.value) || 0)}
               className="ui-input"
             />
           </div>
@@ -636,9 +638,10 @@ export function OrderEditPage() {
                   <input
                     type="number"
                     min={1}
-                    required
-                    value={it.quantity}
-                    onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                    value={it.quantity || ""}
+                    placeholder="1"
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => updateItem(index, { quantity: Number(e.target.value) || 0 })}
                     className="ui-input mt-0"
                   />
                 </Field>
@@ -648,8 +651,10 @@ export function OrderEditPage() {
                       type="number"
                       min={0}
                       step="0.01"
-                      value={it.unitPrice}
-                      onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                      value={it.unitPrice || ""}
+                      placeholder="0"
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) || 0 })}
                       className="ui-input mt-0"
                     />
                   </Field>
@@ -658,8 +663,10 @@ export function OrderEditPage() {
                   <input
                     type="number"
                     min={1}
-                    value={it.productionDays}
-                    onChange={(e) => updateItem(index, { productionDays: Number(e.target.value) })}
+                    value={it.productionDays || ""}
+                    placeholder="3"
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => updateItem(index, { productionDays: Number(e.target.value) || 0 })}
                     className="ui-input mt-0"
                   />
                 </Field>
@@ -668,7 +675,9 @@ export function OrderEditPage() {
                     type="number"
                     min={1}
                     max={5}
-                    value={it.difficultyLevel ?? 3}
+                    value={it.difficultyLevel || ""}
+                    placeholder="3"
+                    onFocus={(e) => e.target.select()}
                     onChange={(e) =>
                       updateItem(index, { difficultyLevel: Number(e.target.value) })
                     }
