@@ -1,5 +1,5 @@
 import type { Order, OrderItem } from "./types";
-import { labelBarcode } from "./format";
+import { formatMoney, labelBarcode } from "./format";
 
 export type LabelKind = "order" | "garment" | "part" | "accessory";
 
@@ -16,6 +16,8 @@ export type Label = {
   orderId: string;
   /** Parts only: WR, UB, LB, BD. */
   partCode?: string;
+  /** Ready-made stock piece: printed with its price instead of a customer. */
+  stock?: boolean;
 };
 
 export type GarmentGroup = { label: Label; parts: Label[] };
@@ -41,14 +43,23 @@ export function partName(code?: string) {
   return PART_NAMES[c] || c || "Part";
 }
 
+/** "Women · M · White · 1,800 ETB" — what a shopper needs on a ready-made piece. */
+function stockLine(it: OrderItem) {
+  const who = it.audience === "men" ? "Men" : it.audience === "women" ? "Women" : it.audience?.startsWith("kids") ? "Kids" : "";
+  const price = it.unitPrice ? formatMoney(it.unitPrice) : "";
+  return [who, it.color && it.color !== "unspecified" ? it.color : "", price].filter(Boolean).join(" · ");
+}
+
 function itemCode(order: Order, it: OrderItem, index: number) {
   return it.labelBarcode || labelBarcode(order.orderId, it.itemIndex || index, it.barcodeValue, it.partCode);
 }
 
 export function labelsForOrder(order: Order): OrderLabels {
-  const customer = order.customerName || order.customer?.name || "—";
+  const stock = Boolean(order.forStock);
+  const customer = stock ? "Ready-made stock" : order.customerName || order.customer?.name || "—";
   const base = {
-    due: order.requiredCompletionDate,
+    // A stock piece has no customer due date on its sticker.
+    due: stock ? "" : order.requiredCompletionDate,
     priority: order.priority || "NORMAL",
     orderId: order.orderId
   };
@@ -69,7 +80,8 @@ export function labelsForOrder(order: Order): OrderLabels {
       code,
       // A netela's length tells full and short apart at a glance.
       title: it.length === "full" ? `${it.clothingType} · Full` : it.length === "short" ? `${it.clothingType} · Short` : it.clothingType,
-      subtitle: customer
+      subtitle: stock ? stockLine(it) : customer,
+      stock
     };
     if (label.kind === "accessory") {
       accessories.push(label);

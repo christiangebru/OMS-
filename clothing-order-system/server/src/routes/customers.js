@@ -12,12 +12,15 @@ const router = Router();
 router.use(requireAuth);
 
 router.get("/", query("q").optional().isString(), async (req, res) => {
-  const where = { tenantId: DEFAULT_TENANT_ID };
+  // The built-in ready-made stock record is not a customer.
+  const where = { tenantId: DEFAULT_TENANT_ID, isStock: false };
   const q = (req.query.q || "").trim();
   if (q) {
+    const digits = q.replace(/[^\d+]/g, "");
     where.OR = [
       { name: { contains: q, mode: "insensitive" } },
-      { phone: { contains: q.replace(/[^\d+]/g, "") } },
+      // Only search phones when the text has digits ("" would match everyone).
+      ...(digits ? [{ phone: { contains: digits } }] : []),
       { email: { contains: q, mode: "insensitive" } }
     ];
   }

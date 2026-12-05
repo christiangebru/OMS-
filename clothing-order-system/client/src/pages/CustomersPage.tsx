@@ -99,7 +99,7 @@ export function CustomersPage() {
               <tr>
                 <th>Name</th>
                 <th>Phone</th>
-                <th>Email</th>
+                <th className="hidden xl:table-cell">Email</th>
                 <th>Orders</th>
                 <th>Active</th>
                 <th>Last order</th>
@@ -111,16 +111,16 @@ export function CustomersPage() {
             <tbody>
               {customers.map((c) => (
                 <tr key={c._id} className="border-t border-line">
-                  <td className="font-medium text-ink">{c.name}</td>
+                  <td className="whitespace-nowrap font-medium text-ink">{c.name}</td>
                   <td className="text-ink-muted">{c.phone}</td>
-                  <td className="text-xs text-ink-muted">{c.email || "—"}</td>
+                  <td className="hidden text-xs text-ink-muted xl:table-cell">{c.email || "—"}</td>
                   <td className="tabular">{c.orderCount ?? 0}</td>
                   <td className="tabular">{c.activeGarmentCount ?? 0}</td>
-                  <td className="text-xs text-ink-muted">{formatDate(c.lastOrderDate)}</td>
-                  <td className="text-xs text-ink-muted">
+                  <td className="whitespace-nowrap text-xs text-ink-muted">{formatDate(c.lastOrderDate)}</td>
+                  <td className="whitespace-nowrap text-xs text-ink-muted">
                     {(c.activeGarmentCount || 0) > 0 ? "In production" : "Idle"}
                   </td>
-                  {money && <td className="tabular text-xs">{formatMoney(c.outstandingBalance)}</td>}
+                  {money && <td className="whitespace-nowrap tabular text-xs">{formatMoney(c.outstandingBalance)}</td>}
                   <td className="text-right">
                     <RowActions
                       actions={[

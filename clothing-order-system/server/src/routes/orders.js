@@ -30,6 +30,7 @@ import {
 } from "../utils/orderItemsWrite.js";
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
 import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
+import { expandStockItems, stockCustomerId } from "../utils/stock.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -426,9 +427,19 @@ router.post(
   body("mensGarmentSet").optional().isIn(["shirt", "trouser", "both"]),
   body("partLabelMode").optional().isIn(PartLabelMode),
   body("notes").optional().isString(),
+  body("forStock").optional().isBoolean(),
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+    // Ready-made stock: no customer, no deposit, one garment (and label) per piece.
+    const forStock = req.body.forStock === true || req.body.forStock === "true";
+    if (forStock) {
+      req.body.items = expandStockItems(req.body.items);
+      delete req.body.depositPaid;
+      delete req.body.groupId;
+      req.body.totalAgreedPrice = 0;
+    }
 
     const itemCheck = validateItems(req.body.items);
     if (!itemCheck.ok) return res.status(400).json({ message: itemCheck.message });
@@ -437,7 +448,7 @@ router.post(
 
     try {
       const created = await prisma.$transaction(async (tx) => {
-        const customerId = await resolveCustomerId(req.body, tx);
+        const customerId = forStock ? await stockCustomerId(tx) : await resolveCustomerId(req.body, tx);
         const group = await resolveGroup(req.body, tx);
         const itemPayloads = req.body.items.map(normalizeItemPayload);
         let orderId = await generateOrderId(tx);
@@ -477,6 +488,7 @@ router.post(
               totalRevenue,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
+              forStock,
               barcodeValue: generateOrderBarcodeValue(orderId),
               barcodeGeneratedAt: createdAt,
               createdBy: req.user.id,
@@ -502,6 +514,7 @@ router.post(
               totalRevenue,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
+              forStock,
               barcodeValue: generateOrderBarcodeValue(orderId),
               barcodeGeneratedAt: createdAt,
               createdBy: req.user.id,

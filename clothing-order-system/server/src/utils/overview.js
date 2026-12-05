@@ -1,6 +1,7 @@
 import { prisma } from "../db/prisma.js";
 import { buildProductionQueue } from "./productionBoard.js";
 import { isTopLevelItem } from "./productionModel.js";
+import { listStock } from "./stock.js";
 
 /**
  * The owner's one-screen summary. Every count is per ORDER (garments are
@@ -43,7 +44,8 @@ export async function buildOverview(now = new Date()) {
   const firstWeek = addDays(thisWeek, -7 * (weeksBack - 1));
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
-  const [orders, payments, board] = await Promise.all([
+  const windowStart = firstWeek < monthStart ? firstWeek : monthStart;
+  const [orders, orderPayments, board, stockPieces, sales] = await Promise.all([
     prisma.order.findMany({
       select: {
         id: true,
@@ -54,16 +56,22 @@ export async function buildOverview(now = new Date()) {
         priority: true,
         totalAgreedPrice: true,
         depositPaid: true,
+        forStock: true,
         customer: { select: { id: true, name: true, phone: true, trusted: true } },
         items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true } }
       }
     }),
     prisma.payment.findMany({
-      where: { paidAt: { gte: firstWeek < monthStart ? firstWeek : monthStart } },
+      where: { paidAt: { gte: windowStart } },
       select: { amount: true, paidAt: true }
     }),
-    buildProductionQueue({ includeRecommendations: false })
+    buildProductionQueue({ includeRecommendations: false }),
+    listStock(),
+    prisma.sale.findMany({ where: { soldAt: { gte: windowStart } }, select: { saleTotal: true, soldAt: true } })
   ]);
+  // Money in = order payments + showroom sales of ready-made pieces.
+  const shopSales = sales.map((s) => ({ amount: s.saleTotal, paidAt: s.soldAt }));
+  const payments = [...orderPayments, ...shopSales];
 
   // Board rows grouped by order: where each garment is right now.
   const rowsByOrder = new Map();
@@ -74,7 +82,8 @@ export async function buildOverview(now = new Date()) {
 
   const open = [];
   for (const o of orders) {
-    if (o.productionStatus === "delivered") continue;
+    // Ready-made stock has no customer waiting: it shows as stock, not as orders.
+    if (o.productionStatus === "delivered" || o.forStock) continue;
     const top = o.items.filter(isTopLevelItem);
     const given = top.filter((i) => i.handedOverAt).length;
     const rows = (rowsByOrder.get(o.orderId) || []).filter((r) => isTopLevelItem(r));
@@ -129,7 +138,7 @@ export async function buildOverview(now = new Date()) {
       )
     });
   }
-  const newThisWeek = orders.filter((o) => o.createdAt >= thisWeek);
+  const newThisWeek = orders.filter((o) => !o.forStock && o.createdAt >= thisWeek);
 
   const money = {
     receivedToday: sum(payments.filter((p) => inRange(p, today, tomorrow)), (p) => p.amount),
@@ -147,6 +156,7 @@ export async function buildOverview(now = new Date()) {
           days: Math.floor((today - startOfDay(oldest.o.createdAt)) / DAY)
         }
       : null,
+    shopSalesThisWeek: sum(shopSales.filter((p) => p.paidAt >= thisWeek), (p) => p.amount),
     newOrdersThisWeek: newThisWeek.length,
     newOrderValueThisWeek: sum(newThisWeek, (o) => o.totalAgreedPrice),
     weeks
@@ -203,9 +213,13 @@ export async function buildOverview(now = new Date()) {
       // These two split every unfinished order (late and due ones are in one of them too).
       inProduction: open.filter((o) => o.started && o.state !== "ready").length,
       notStarted: open.filter((o) => !o.started && o.state !== "ready").length,
-      newToday: orders.filter((o) => o.createdAt >= today).length
+      newToday: orders.filter((o) => !o.forStock && o.createdAt >= today).length
     },
     money,
+    stock: {
+      inProduction: stockPieces.filter((p) => p.status === "in_production").length,
+      inStock: stockPieces.filter((p) => p.status === "in_stock").length
+    },
     attention,
     workshop: {
       stages: [...stageCounts.values()],

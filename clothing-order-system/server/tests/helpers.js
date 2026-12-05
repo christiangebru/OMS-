@@ -12,6 +12,8 @@ import orderGroupRoutes from "../src/routes/orderGroups.js";
 import userRoutes from "../src/routes/users.js";
 import offSiteRoutes from "../src/routes/offSite.js";
 import paymentRoutes from "../src/routes/payments.js";
+import stockRoutes from "../src/routes/stock.js";
+import showroomRoutes from "../src/routes/showroom.js";
 import orderRoutes from "../src/routes/orders.js";
 import uploadRoutes from "../src/routes/upload.js";
 import { versionHandler } from "../src/routes/health.js";
@@ -32,7 +34,7 @@ export async function clearDb() {
     `TRUNCATE TABLE
       "staff_assignments","stage_checkpoints","order_item_images","order_items","orders",
       "order_groups","measurements","production_logs","staff_skills","staff","customers","users",
-      "clothing_type_configs","statistic_snapshots"
+      "clothing_type_configs","statistic_snapshots","sales"
      RESTART IDENTITY CASCADE`
   );
 }
@@ -51,6 +53,8 @@ export function createTestApp() {
   app.use("/api/users", userRoutes);
   app.use("/api/off-site", offSiteRoutes);
   app.use("/api/payments", paymentRoutes);
+  app.use("/api/stock", stockRoutes);
+  app.use("/api/showroom", showroomRoutes);
   app.get("/version", versionHandler());
   app.get("/api/version", versionHandler());
   app.use((err, _req, res, _next) => {

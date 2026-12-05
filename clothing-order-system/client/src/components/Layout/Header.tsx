@@ -1,40 +1,38 @@
-import { NavLink, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { navForRole, roleLabel } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
-import clsx from "clsx";
+import { NavGroup } from "./Sidebar";
 
 export function Header() {
   const { user, logout } = useAuth();
   const items = navForRole(user?.role);
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+
+  // Close the phone menu whenever the page changes.
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // Which menu entry the current page belongs to (longest matching path wins).
+  const current = items
+    .filter((i) => (i.to === "/" ? pathname === "/" : pathname === i.to || pathname.startsWith(`${i.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length)[0];
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
       <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
-          <Link
-            to="/"
-            className="rounded-control bg-accent px-2 py-1 text-[11px] font-semibold text-white"
-          >
+          <Link to="/" className="rounded-control bg-accent px-2 py-1 text-[11px] font-semibold text-white" aria-label="Overview">
             AT
           </Link>
-          <nav className="flex gap-1 overflow-x-auto text-xs font-medium" aria-label="Mobile">
-            {items.map((l) => (
-              <NavLink
-                key={l.to}
-                to={l.to}
-                end={l.end}
-                className={({ isActive }) =>
-                  clsx(
-                    "whitespace-nowrap rounded-control px-2 py-1",
-                    isActive ? "bg-accent-soft text-accent" : "text-ink-muted hover:text-ink"
-                  )
-                }
-              >
-                {l.label}
-              </NavLink>
-            ))}
-          </nav>
+          <span className="truncate text-sm font-semibold text-ink">{current?.label || "Atelier"}</span>
         </div>
         <div className="hidden lg:block" />
         <div className="flex items-center gap-3">
@@ -42,11 +40,41 @@ export function Header() {
             <p className="text-xs font-semibold text-ink">{user?.name}</p>
             <p className="text-[11px] capitalize text-ink-muted">{roleLabel(user?.role)}</p>
           </div>
-          <Button variant="secondary" size="sm" type="button" onClick={logout}>
+          <Button variant="secondary" size="sm" type="button" className="hidden lg:inline-flex" onClick={() => logout()}>
             Log out
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            className="lg:hidden"
+            aria-expanded={open}
+            aria-controls="phone-menu"
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? "Close" : "Menu"}
           </Button>
         </div>
       </div>
+
+      {open && (
+        <div id="phone-menu" className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-line bg-surface lg:hidden">
+          <nav className="space-y-5 p-3" aria-label="Menu">
+            <NavGroup label="" items={items.filter((i) => i.group === "main")} large />
+            <NavGroup label="Production" items={items.filter((i) => i.group === "production")} large />
+            <NavGroup label="People" items={items.filter((i) => i.group === "people")} large />
+          </nav>
+          <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
+            <div>
+              <p className="text-sm font-semibold text-ink">{user?.name}</p>
+              <p className="text-xs text-ink-muted">{roleLabel(user?.role)}</p>
+            </div>
+            <Button variant="secondary" type="button" onClick={() => logout()}>
+              Log out
+            </Button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

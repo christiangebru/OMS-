@@ -72,6 +72,8 @@ type Draft = {
   images: OrderItemImage[];
   productionDays: number;
   unitPrice: number;
+  /** Ready-made stock only: how many identical pieces (each gets its own label). */
+  pieces?: number;
   difficultyLevel: number;
   category: MeasurementCategory;
   measureValues: Record<string, string>;
@@ -270,7 +272,7 @@ function toPayloadItem(d: Draft) {
     innerFabricColor:
       d.itemKind === "accessory" || d.setChoice === "shirt" || d.setChoice === "trouser" ? "" : d.innerFabricColor || "",
     length: isNetela(d) ? d.length : "",
-    quantity: 1,
+    quantity: Math.max(1, Number(d.pieces) || 1),
     notes: d.notes,
     neckType: d.neckType,
     handType: d.handType,
@@ -342,7 +344,10 @@ export function NewOrderPage() {
   const [depositMethod, setDepositMethod] = useState<PaymentMethod>("cash");
   const [due, setDue] = useState("");
   const [priority, setPriority] = useState<OrderPriority>("NORMAL");
-  const [orderKind, setOrderKind] = useState<"individual" | "group">("individual");
+  const [orderKind, setOrderKind] = useState<"individual" | "group" | "stock">(
+    params.get("for") === "stock" ? "stock" : "individual"
+  );
+  const forStock = orderKind === "stock";
   const [groupMode, setGroupMode] = useState<"new" | "existing">("existing");
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [groupId, setGroupId] = useState(params.get("groupId") || "");
@@ -456,7 +461,8 @@ export function NewOrderPage() {
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
-  const agreed = drafts.reduce((s, d) => s + (Number(d.unitPrice) || 0), 0);
+  const stockPieces = drafts.reduce((n, d) => n + Math.max(1, Number(d.pieces) || 1), 0);
+  const agreed = drafts.reduce((s, d) => s + (Number(d.unitPrice) || 0) * (forStock ? Math.max(1, Number(d.pieces) || 1) : 1), 0);
   const balance = balanceRemaining(agreed, deposit);
 
   function resetAddSession() {
@@ -654,9 +660,10 @@ export function NewOrderPage() {
       const created = await apiJson<Order>("/api/orders", {
         method: "POST",
         body: JSON.stringify({
-          customerId: customerId || undefined,
-          customerName: customerId ? undefined : customerName,
-          customerPhone: customerId ? undefined : customerPhone,
+          forStock: forStock || undefined,
+          customerId: forStock ? undefined : customerId || undefined,
+          customerName: forStock || customerId ? undefined : customerName,
+          customerPhone: forStock || customerId ? undefined : customerPhone,
           requiredCompletionDate: dueDate.toISOString(),
           priority,
           totalAgreedPrice: Number(agreed),
@@ -680,7 +687,7 @@ export function NewOrderPage() {
       });
       const cid = created.customer?._id || customerId;
       const first = drafts[0];
-      if (cid && first && Object.values(first.measureValues).some(Boolean)) {
+      if (!forStock && cid && first && Object.values(first.measureValues).some(Boolean)) {
         try {
           await apiJson(`/api/customers/${cid}/measurements`, {
             method: "POST",
@@ -717,7 +724,12 @@ export function NewOrderPage() {
         navigate(`/orders/groups/${resolvedGroupId}`, { replace: true });
         return;
       }
-      push(`Order created · ${garmentCount} garment${garmentCount === 1 ? "" : "s"}`, "ok");
+      push(
+        forStock
+          ? `Stock order created · ${garmentCount} piece${garmentCount === 1 ? "" : "s"}, each with its own label`
+          : `Order created · ${garmentCount} garment${garmentCount === 1 ? "" : "s"}`,
+        "ok"
+      );
       navigate(`/orders/${encodeURIComponent(created.orderId)}`, { replace: true });
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not create order");
@@ -795,8 +807,24 @@ export function NewOrderPage() {
                 >
                   Group / event
                 </button>
+                <button
+                  type="button"
+                  className={clsx(
+                    "min-h-11 rounded-control px-3 text-sm",
+                    orderKind === "stock" ? "bg-accent text-white" : "bg-canvas text-ink-muted"
+                  )}
+                  onClick={() => setOrderKind("stock")}
+                >
+                  For stock (ready-made)
+                </button>
               </div>
             </fieldset>
+            {forStock && (
+              <p className="rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
+                Made in the workshop for the showroom — no customer. It goes through the normal steps, and every piece
+                gets its own label. Set the sale price per piece; you can change it later under Ready-made.
+              </p>
+            )}
             {orderKind === "group" && (
               <div className="space-y-3 rounded-control border border-line p-3">
                 <div className="flex gap-2">
@@ -886,6 +914,7 @@ export function NewOrderPage() {
           {orderKind === "group" && savedThisVisit.length > 0 && (
             <p className="text-sm font-semibold text-ink">Next person in {group?.name || "the group"}</p>
           )}
+          {!forStock && (
           <CustomerPicker
             key={personKey}
             customerId={customerId}
@@ -911,6 +940,7 @@ export function NewOrderPage() {
               setCustomerPhone(p);
             }}
           />
+          )}
           </div>
         )}
 
@@ -1405,8 +1435,21 @@ export function NewOrderPage() {
 
             {editStep === 4 && (
               <div className="space-y-4">
+                {forStock && (
+                  <Labeled label="How many pieces (each gets its own label)">
+                    <input
+                      className="ui-input tabular"
+                      type="number"
+                      min={1}
+                      max={50}
+                      inputMode="numeric"
+                      value={editing.pieces || 1}
+                      onChange={(e) => setEditing((d) => (d ? { ...d, pieces: Math.min(50, Math.max(1, Number(e.target.value) || 1)) } : d))}
+                    />
+                  </Labeled>
+                )}
                 {money && (
-                  <Labeled label="Agreed price for this garment">
+                  <Labeled label={forStock ? "Sale price per piece" : "Agreed price for this garment"}>
                     <input
                       className="ui-input tabular"
                       type="number"
@@ -1432,7 +1475,7 @@ export function NewOrderPage() {
 
         {phase === "review" && (
           <div className="mb-6 grid gap-3 sm:grid-cols-2">
-            <Labeled label="Due date">
+            <Labeled label={forStock ? "Ready by" : "Due date"}>
               <input className="ui-input" type="date" required value={due} onChange={(e) => setDue(e.target.value)} />
             </Labeled>
             <Labeled label="Priority">
@@ -1458,7 +1501,7 @@ export function NewOrderPage() {
                 </label>
               </div>
             )}
-            {money && (
+            {money && !forStock && (
             <>
             <Labeled label="Deposit (whole order)">
               <input
@@ -1493,9 +1536,9 @@ export function NewOrderPage() {
 
         {phase === "review" && (
           <div className="space-y-4 text-sm">
-            <Row k="Customer" v={customerName || customer?.name || "—"} />
+            <Row k="Customer" v={forStock ? "Ready-made stock (no customer)" : customerName || customer?.name || "—"} />
             <Row k="Due" v={`${due || "—"} · ${priority}`} />
-            {money && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}
+            {money && !forStock && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}
             {drafts.some((d) => d.audience) ? (
               <Row
                 k="Categories"
@@ -1506,14 +1549,26 @@ export function NewOrderPage() {
               {drafts.map((d) => (
                 <li key={d.key} className="rounded-lg border border-line p-4">
                   <div className="flex justify-between gap-3">
-                    <p className="font-semibold text-ink">{d.clothingType}</p>
-                    {money && <span className="tabular font-medium">{formatMoney(d.unitPrice)}</span>}
+                    <p className="font-semibold text-ink">
+                      {d.clothingType}
+                      {forStock && (d.pieces || 1) > 1 ? ` × ${d.pieces} pieces` : ""}
+                    </p>
+                    {money && (
+                      <span className="tabular font-medium">
+                        {formatMoney(d.unitPrice)}
+                        {forStock ? " each" : ""}
+                      </span>
+                    )}
                   </div>
                   <SpecSheet item={toPayloadItem(d) as OrderItem} />
                 </li>
               ))}
             </ul>
-            {money && <p className="text-right text-base font-semibold tabular">Total {formatMoney(agreed)}</p>}
+            {money && (
+              <p className="text-right text-base font-semibold tabular">
+                {forStock ? "Stock value" : "Total"} {formatMoney(agreed)}
+              </p>
+            )}
             <div className="rounded-lg border border-line p-4">
               <p className="ui-label">Part labels</p>
               <p className="mt-1 text-xs text-ink-muted">
@@ -1610,7 +1665,7 @@ export function NewOrderPage() {
             )}
             <Button
               type="button"
-              disabled={!customerId && !(customerName.trim() && customerPhone.trim())}
+              disabled={!forStock && !customerId && !(customerName.trim() && customerPhone.trim())}
               onClick={() => {
                 setGarmentWizard(drafts.length ? "list" : "category");
                 setPhase("garments");
@@ -1719,8 +1774,12 @@ export function NewOrderPage() {
                 {busy
                   ? "Creating…"
                   : !due
-                    ? "Set a due date first"
-                    : `Create order · ${drafts.length} garment${drafts.length === 1 ? "" : "s"}`}
+                    ? forStock
+                      ? "Set a ready-by date first"
+                      : "Set a due date first"
+                    : forStock
+                      ? `Make for stock · ${stockPieces} piece${stockPieces === 1 ? "" : "s"}`
+                      : `Create order · ${drafts.length} garment${drafts.length === 1 ? "" : "s"}`}
               </Button>
             )}
           </>

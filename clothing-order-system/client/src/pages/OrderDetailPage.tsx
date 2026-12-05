@@ -67,7 +67,8 @@ export function OrderDetailPage() {
   const canEdit = canWriteOrders(user?.role);
   const canLabels = canSee(user?.role, "labels");
   const canDelete = canDeleteOrders(user?.role);
-  const money = canSeeMoney(user?.role);
+  // A stock order has no customer to pay: its prices live on the Ready-made page.
+  const money = canSeeMoney(user?.role) && !order?.forStock;
   const customerId = order.customerId || order.customer?._id;
   const paid = (order.balanceRemaining || 0) <= 0;
   const isDelivered = order.productionStatus === "delivered";
@@ -119,7 +120,7 @@ export function OrderDetailPage() {
 
       <section className={clsx("grid gap-px overflow-hidden border border-line bg-line sm:grid-cols-2", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <Fact
-          label="Customer"
+          label={order.forStock ? "For" : "Customer"}
           value={
             customerId ? (
               <Link to={`/customers/${customerId}`} className="hover:text-accent">
@@ -129,7 +130,7 @@ export function OrderDetailPage() {
               order.customerName || "—"
             )
           }
-          hint={order.customerPhone || order.customer?.phone}
+          hint={order.forStock ? "No customer — see Ready-made" : order.customerPhone || order.customer?.phone}
         />
         {order.group && (
           <Fact
@@ -177,7 +178,8 @@ export function OrderDetailPage() {
         />
       )}
 
-      <HandOverPanel order={order} onDone={reload} />
+      {/* Selling a ready-made piece comes with the showroom screen. */}
+      {!order.forStock && <HandOverPanel order={order} onDone={reload} />}
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -232,8 +234,8 @@ export function OrderDetailPage() {
                         </p>
                         <p className="mt-1 text-xs capitalize text-ink-muted">
                           {it.size}
-                          {it.fabricType ? ` · ${it.fabricType}` : ""}
-                          {it.color ? ` · ${it.color}` : ""}
+                          {it.fabricType && it.fabricType !== "unspecified" ? ` · ${it.fabricType}` : ""}
+                          {it.color && it.color !== "unspecified" ? ` · ${it.color}` : ""}
                         </p>
                         {it.offSiteTrip ? (
                           <p className="mt-1 text-xs font-medium text-amber-800">

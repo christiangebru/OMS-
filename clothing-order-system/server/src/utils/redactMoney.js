@@ -30,7 +30,9 @@ const MONEY_KEYS = new Set([
   "paidTotal",
   "pricing",
   "balanceRemaining",
-  "outstandingBalance"
+  "outstandingBalance",
+  "saleTotal",
+  "soldPrice"
 ]);
 
 /** Money only when the value is a number ("paid" / "outstanding" are also used as counts or flags elsewhere). */
