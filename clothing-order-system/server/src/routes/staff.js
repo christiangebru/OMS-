@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { orderDisplayName } from "../utils/stock.js";
 import { body, param, query, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { s, sMany } from "../utils/serialize.js";
@@ -180,7 +181,7 @@ router.get("/:id/workload", param("id").custom(isRecordId), async (req, res) => 
         orderId: a.orderItem.orderId
       },
       due: o?.requiredCompletionDate || null,
-      customerName: o?.customer?.name || null,
+      customerName: o ? orderDisplayName(o) || null : null,
       orderItemId: a.orderItem.id
     });
   });

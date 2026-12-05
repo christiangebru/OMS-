@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { orderDisplayName } from "./stock.js";
 import { s } from "./serialize.js";
 import { operationalItemBarcode, operationalPartBarcode } from "./barcode.js";
 import { storedImagePath } from "./publicImage.js";
@@ -20,12 +21,12 @@ export function balanceRemaining(order) {
   return Math.max(0, total - deposit);
 }
 
-function buildCustomerSummary(customer) {
+function buildCustomerSummary(customer, order) {
   return customer
     ? {
         _id: customer.id,
-        name: customer.name,
-        phone: customer.phone,
+        name: orderDisplayName(order, customer),
+        phone: order?.forStock ? "" : customer.phone,
         secondaryPhone: customer.secondaryPhone,
         trusted: Boolean(customer.trusted)
       }
@@ -294,9 +295,9 @@ function assembleOrder(order, customer, items, images, checkpoints, presence = n
 
   return {
     ...s(order),
-    customer: buildCustomerSummary(customer),
-    customerName: customer?.name || "",
-    customerPhone: customer?.phone || "",
+    customer: buildCustomerSummary(customer, order),
+    customerName: orderDisplayName(order, customer),
+    customerPhone: order.forStock ? "" : customer?.phone || "",
     items: hydratedItems,
     completion,
     balanceRemaining: balanceRemaining(order),

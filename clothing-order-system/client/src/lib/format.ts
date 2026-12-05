@@ -1,6 +1,7 @@
+/** Customer orders are ORD-1001; ready-made batches for the shop are RMD-1002. */
 export function shortOrderId(id?: string | null) {
   if (!id) return "—";
-  if (/^ORD-\d+$/i.test(id)) return id.toUpperCase();
+  if (/^(ORD|RMD)-\d+$/i.test(id)) return id.toUpperCase();
   const tail = id.replace(/^ORD-/i, "").replace(/-/g, "");
   return `ORD-${tail.slice(-4).toUpperCase()}`;
 }
@@ -8,10 +9,10 @@ export function shortOrderId(id?: string | null) {
 /** Printed / spoken garment barcode. Never a UUID, CUID, or ITM-* blob. */
 export function labelBarcode(orderId?: string | null, index = 1, stored?: string | null, partCode?: string | null) {
   const n = Math.max(1, Number(index) || 1);
-  if (stored && /^ORD-\d+-\d+-[A-Z]{2,4}$/i.test(stored)) return stored.toUpperCase();
-  if (stored && /^ORD-\d+-\d+$/i.test(stored) && !partCode) return stored.toUpperCase();
-  const seq = String(orderId || "").match(/^ORD-(\d+)$/i);
-  const base = seq ? `ORD-${seq[1]}-${n}` : `${shortOrderId(orderId)}-${n}`;
+  if (stored && /^(ORD|RMD)-\d+-\d+-[A-Z]{2,4}$/i.test(stored)) return stored.toUpperCase();
+  if (stored && /^(ORD|RMD)-\d+-\d+$/i.test(stored) && !partCode) return stored.toUpperCase();
+  const seq = String(orderId || "").match(/^(ORD|RMD)-(\d+)$/i);
+  const base = seq ? `${seq[1].toUpperCase()}-${seq[2]}-${n}` : `${shortOrderId(orderId)}-${n}`;
   const code = partCode ? String(partCode).toUpperCase() : "";
   return code ? `${base}-${code}` : base;
 }

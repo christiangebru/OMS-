@@ -123,6 +123,8 @@ model Order {
   partLabelMode                 String    @default("none")
   /// Made in the workshop for ready-made stock (no customer); each piece is its own garment with its sale price in unitPrice.
   forStock                      Boolean   @default(false)
+  /// Ready-made batch name shown instead of a customer (typed, or built from the pieces).
+  batchName                     String    @default("")
   barcodeValue                  String    @unique
   barcodeGeneratedAt            DateTime
   /// Set when the order barcode is scanned to pack (all garments complete).

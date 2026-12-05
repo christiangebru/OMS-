@@ -1,16 +1,35 @@
 import { v4 as uuidv4 } from "uuid";
 import bwipjs from "bwip-js";
 
+/**
+ * Order number prefixes. Customer orders are ORD-1001; ready-made batches for
+ * the shop are RMD-1002. Both share one counter, so a number is never used
+ * twice and "1002-1" alone still finds the right garment.
+ */
+export const ORDER_PREFIXES = ["ORD", "RMD"];
+const PREFIX = "(?:ORD|RMD)";
+
+/** "RMD" for a ready-made batch number, otherwise "ORD". */
+export function orderPrefix(orderId) {
+  return /^RMD-/i.test(String(orderId || "").trim()) ? "RMD" : "ORD";
+}
+
+/** Both spellings an order number can have (only one exists). */
+export function orderIdsForNumber(n) {
+  return ORDER_PREFIXES.map((p) => `${p}-${n}`);
+}
+
 export function generateOrderBarcodeValue(orderId) {
-  return `ORD-${String(orderId).replace(/^ORD-/i, "")}`.toUpperCase();
+  const id = String(orderId);
+  return `${orderPrefix(id)}-${id.replace(/^(ORD|RMD)-/i, "")}`.toUpperCase();
 }
 
 export function isSimpleItemBarcode(value) {
-  return /^ORD-\d+-\d+$/i.test(String(value || "").trim());
+  return new RegExp(`^${PREFIX}-\\d+-\\d+$`, "i").test(String(value || "").trim());
 }
 
 export function isPartBarcode(value) {
-  return /^ORD-\d+-\d+-[A-Z]{2,4}$/i.test(String(value || "").trim());
+  return new RegExp(`^${PREFIX}-\\d+-\\d+-[A-Z]{2,4}$`, "i").test(String(value || "").trim());
 }
 
 /**
@@ -21,7 +40,7 @@ export function isPartBarcode(value) {
 export function normalizeBarcodeInput(raw) {
   const v = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
   if (/^\d+(-\d+)?(-[A-Z]{2,4})?$/.test(v)) return `ORD-${v}`;
-  return v.replace(/^ORD_?(?=\d)/, "ORD-");
+  return v.replace(/^(ORD|RMD)_?(?=\d)/, "$1-");
 }
 
 /**
@@ -38,15 +57,15 @@ export function legacyOrderTails(orderId) {
 
 export function parseOperationalBarcode(value) {
   const raw = String(value || "").trim().toUpperCase();
-  const part = raw.match(/^ORD-(\d+)-(\d+)-([A-Z]{2,4})$/);
+  const part = raw.match(/^(?:ORD|RMD)-(\d+)-(\d+)-([A-Z]{2,4})$/);
   if (part) {
     return { kind: "part", orderNumber: part[1], itemIndex: Number(part[2]), partCode: part[3] };
   }
-  const item = raw.match(/^ORD-(\d+)-(\d+)$/);
+  const item = raw.match(/^(?:ORD|RMD)-(\d+)-(\d+)$/);
   if (item) {
     return { kind: "item", orderNumber: item[1], itemIndex: Number(item[2]) };
   }
-  const order = raw.match(/^ORD-(\d+)$/);
+  const order = raw.match(/^(?:ORD|RMD)-(\d+)$/);
   if (order) {
     return { kind: "order", orderNumber: order[1] };
   }
@@ -54,7 +73,7 @@ export function parseOperationalBarcode(value) {
 }
 
 export function sequentialOrderNumber(orderId) {
-  const m = String(orderId || "").trim().match(/^ORD-(\d+)$/i);
+  const m = String(orderId || "").trim().match(/^(?:ORD|RMD)-(\d+)$/i);
   return m ? Number(m[1]) : null;
 }
 
@@ -67,7 +86,7 @@ export function operationalItemBarcode(orderId, index = 1, storedBarcode) {
   const n = Math.max(1, Number(index) || 1);
   if (isSimpleItemBarcode(storedBarcode)) return String(storedBarcode).trim().toUpperCase();
   const seq = sequentialOrderNumber(orderId);
-  if (seq) return `ORD-${seq}-${n}`;
+  if (seq) return `${orderPrefix(orderId)}-${seq}-${n}`;
   const digits = String(orderId || "").replace(/\D/g, "").slice(-4);
   if (digits) return `ORD-${Number(digits)}-${n}`;
   const tail = String(orderId || "")

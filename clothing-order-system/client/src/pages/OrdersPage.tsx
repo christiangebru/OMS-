@@ -124,7 +124,7 @@ export function OrdersPage() {
         id="search-q"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Customer, ORD-1042, group name…"
+        placeholder="Customer, batch, ORD-1042, RMD-1043, group…"
         className="ui-input max-w-md"
         aria-label="Search orders"
       />

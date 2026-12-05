@@ -348,6 +348,8 @@ export function NewOrderPage() {
     params.get("for") === "stock" ? "stock" : "individual"
   );
   const forStock = orderKind === "stock";
+  // Ready-made batch name; left empty, the server names it from the pieces.
+  const [batchName, setBatchName] = useState("");
   const [groupMode, setGroupMode] = useState<"new" | "existing">("existing");
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [groupId, setGroupId] = useState(params.get("groupId") || "");
@@ -661,6 +663,7 @@ export function NewOrderPage() {
         method: "POST",
         body: JSON.stringify({
           forStock: forStock || undefined,
+          batchName: forStock && batchName.trim() ? batchName.trim() : undefined,
           customerId: forStock ? undefined : customerId || undefined,
           customerName: forStock || customerId ? undefined : customerName,
           customerPhone: forStock || customerId ? undefined : customerPhone,
@@ -726,7 +729,7 @@ export function NewOrderPage() {
       }
       push(
         forStock
-          ? `Stock order created · ${garmentCount} piece${garmentCount === 1 ? "" : "s"}, each with its own label`
+          ? `${created.orderId} · ${created.customerName || "Ready-made"} · ${garmentCount} piece${garmentCount === 1 ? "" : "s"}, each with its own label`
           : `Order created · ${garmentCount} garment${garmentCount === 1 ? "" : "s"}`,
         "ok"
       );
@@ -820,10 +823,21 @@ export function NewOrderPage() {
               </div>
             </fieldset>
             {forStock && (
-              <p className="rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
-                Made in the workshop for the shop — no customer. It goes through the normal steps, and every piece
-                gets its own label with its sale price on it.
-              </p>
+              <>
+                <p className="rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
+                  Made in the workshop for the shop — no customer. It gets an RMD number, goes through the normal
+                  steps, and every piece gets its own label with its sale price on it.
+                </p>
+                <Labeled label="Batch name (optional)">
+                  <input
+                    className="ui-input"
+                    maxLength={60}
+                    value={batchName}
+                    placeholder="e.g. Timket collection — or leave empty to name it from the pieces"
+                    onChange={(e) => setBatchName(e.target.value)}
+                  />
+                </Labeled>
+              </>
             )}
             {orderKind === "group" && (
               <div className="space-y-3 rounded-control border border-line p-3">
@@ -1547,7 +1561,10 @@ export function NewOrderPage() {
 
         {phase === "review" && (
           <div className="space-y-4 text-sm">
-            <Row k="Customer" v={forStock ? "Ready-made stock (no customer)" : customerName || customer?.name || "—"} />
+            <Row
+              k={forStock ? "Batch" : "Customer"}
+              v={forStock ? batchName.trim() || "Named from the pieces (RMD number)" : customerName || customer?.name || "—"}
+            />
             <Row k="Due" v={`${due || "—"} · ${priority}`} />
             {money && !forStock && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}
             {drafts.some((d) => d.audience) ? (

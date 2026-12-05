@@ -1,29 +1,30 @@
 import { prisma } from "../db/prisma.js";
 
 /**
- * Short shop-floor order numbers: ORD-1001, ORD-1002, …
+ * Short shop-floor order numbers: ORD-1001, ORD-1002, … for customers and
+ * RMD-1003 for ready-made batches. One counter for both prefixes.
  * Legacy ORD-<time>-<uuid> values remain valid unique keys.
  */
 export async function nextSequentialOrderNumber(client = prisma) {
   const rows = await client.$queryRaw`
     SELECT COALESCE(MAX(CAST(substring("orderId" FROM 5) AS INTEGER)), 1000) AS n
     FROM orders
-    WHERE "orderId" ~ '^ORD-[0-9]+$'
+    WHERE "orderId" ~ '^(ORD|RMD)-[0-9]+$'
   `;
   const n = Number(rows?.[0]?.n ?? 1000) + 1;
   if (!Number.isFinite(n) || n < 1001) return 1001;
   return n;
 }
 
-export async function generateOrderId(client = prisma) {
+export async function generateOrderId(client = prisma, prefix = "ORD") {
   const n = await nextSequentialOrderNumber(client);
-  return `ORD-${n}`;
+  return `${prefix}-${n}`;
 }
 
 /** Numeric-only fallback if a sequential insert collides. Never UUID. */
-export async function generateOrderIdFallback(client = prisma) {
+export async function generateOrderIdFallback(client = prisma, prefix = "ORD") {
   const n = await nextSequentialOrderNumber(client);
-  return `ORD-${n + Math.floor(Math.random() * 7) + 1}`;
+  return `${prefix}-${n + Math.floor(Math.random() * 7) + 1}`;
 }
 
 /**

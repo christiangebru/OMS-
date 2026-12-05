@@ -1,3 +1,5 @@
+import { orderDisplayName } from "./stock.js";
+
 /**
  * Compact operational stats for the staff index (workforce board).
  */
@@ -75,7 +77,7 @@ export async function attachStaffBoard(prisma, staffList) {
         clothingType: open.orderItem.clothingType,
         barcodeValue: open.orderItem.barcodeValue,
         stage: open.stage,
-        customerName: o?.customer?.name || null,
+        customerName: o ? orderDisplayName(o) || null : null,
         orderId: open.orderItem.orderId
       };
     } else if (asg?.orderItem) {
@@ -85,7 +87,7 @@ export async function attachStaffBoard(prisma, staffList) {
         clothingType: asg.orderItem.clothingType,
         barcodeValue: asg.orderItem.barcodeValue,
         stage: asg.stage,
-        customerName: o?.customer?.name || null,
+        customerName: o ? orderDisplayName(o) || null : null,
         orderId: asg.orderItem.orderId
       };
     }

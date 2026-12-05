@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { orderDisplayName } from "./stock.js";
 import { s } from "./serialize.js";
 import { balanceRemaining, hydrateOrder } from "./orderHydrate.js";
 import {
@@ -13,7 +14,8 @@ import {
   operationalPartBarcode,
   parseOperationalBarcode,
   normalizeBarcodeInput,
-  legacyOrderTails
+  legacyOrderTails,
+  orderIdsForNumber
 } from "./barcode.js";
 import { storedImagePath } from "./publicImage.js";
 import {
@@ -388,8 +390,8 @@ export async function buildScanDetails(orderItemIdOrDoc) {
     customer: customer
       ? {
           _id: customer.id,
-          name: customer.name,
-          phone: customer.phone,
+          name: orderDisplayName(order, customer),
+          phone: order.forStock ? "" : customer.phone,
           secondaryPhone: customer.secondaryPhone || "",
           email: customer.email || "",
           trusted: Boolean(customer.trusted)
@@ -579,7 +581,7 @@ async function findLegacyOrderByTail(tail) {
   const t = String(tail || "").toUpperCase();
   if (!t) return null;
   const legacy = await prisma.$queryRaw`
-    SELECT id, "orderId" FROM orders WHERE "orderId" !~ '^ORD-[0-9]+$'`;
+    SELECT id, "orderId" FROM orders WHERE "orderId" !~ '^(ORD|RMD)-[0-9]+$'`;
   const asNumber = /^\d+$/.test(t) ? String(Number(t)) : null;
   const hits = legacy.filter((o) => {
     const tails = legacyOrderTails(o.orderId);
@@ -596,7 +598,7 @@ async function findLegacyOrderByTail(tail) {
 
 function notFound(raw) {
   return Object.assign(
-    new Error(`Barcode not found: no order or garment has the code "${String(raw).trim()}". Check the code printed under the barcode (for example ORD-1001 or ORD-1001-1).`),
+    new Error(`Barcode not found: no order or garment has the code "${String(raw).trim()}". Check the code printed under the barcode (for example ORD-1001, ORD-1001-1 or RMD-1002-1).`),
     { status: 404 }
   );
 }
@@ -615,7 +617,7 @@ export async function resolveScanTarget(barcodeValue) {
         where: {
           OR: [
             { barcodeValue: { equals: value, mode: "insensitive" } },
-            { orderId: { equals: `ORD-${parsed.orderNumber}`, mode: "insensitive" } }
+            { orderId: { in: orderIdsForNumber(parsed.orderNumber) } }
           ]
         }
       })) || (await findLegacyOrderByTail(parsed.orderNumber));
@@ -805,11 +807,11 @@ export async function resolveItemByBarcode(barcodeValue) {
     return item;
   }
 
-  const simple = value.match(/^ORD-(\d+)-(\d+)$/i);
-  const partMatch = value.match(/^ORD-(\d+)-(\d+)-([A-Z]{2,4})$/i);
+  const simple = value.match(/^(?:ORD|RMD)-(\d+)-(\d+)$/i);
+  const partMatch = value.match(/^(?:ORD|RMD)-(\d+)-(\d+)-([A-Z]{2,4})$/i);
   if (partMatch) {
     const order = await prisma.order.findFirst({
-      where: { orderId: { equals: `ORD-${partMatch[1]}`, mode: "insensitive" } }
+      where: { orderId: { in: orderIdsForNumber(partMatch[1]) } }
     });
     if (order) {
       const idx = Math.max(1, Number(partMatch[2]));
@@ -832,7 +834,8 @@ export async function resolveItemByBarcode(barcodeValue) {
     }
   }
   if (simple) {
-    const found = await findGarmentByOperationalIndex(`ORD-${simple[1]}`, Number(simple[2]));
+    const byNumber = await prisma.order.findFirst({ where: { orderId: { in: orderIdsForNumber(simple[1]) } } });
+    const found = byNumber && (await findGarmentByOperationalIndex(byNumber.orderId, Number(simple[2]), byNumber.id));
     if (found) return found;
   }
 

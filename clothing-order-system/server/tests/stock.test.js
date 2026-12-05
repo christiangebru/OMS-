@@ -118,4 +118,45 @@ describe("ready-made stock", () => {
       .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-02-01", items: [shirt] });
     expect((await patch("owner", { unitPrice: 5 }, custom.body.items[0]._id)).status).toBe(400);
   });
+
+  it("ready-made batches get RMD numbers on the shared counter, a name, and scan by any form", async () => {
+    const cust = await request(app)
+      .post("/api/orders")
+      .set(auth(tok.owner))
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-02-01", items: [shirt] });
+    expect(cust.body.orderId).toBe("ORD-1001");
+
+    const auto = await makeStock("owner", [{ ...shirt, audience: "men", quantity: 3, unitPrice: 1800 }]);
+    expect(auto.body.orderId).toBe("RMD-1002");
+    expect(auto.body.barcodeValue).toBe("RMD-1002");
+    expect(auto.body.batchName).toBe("3 × Shirt · Men · White");
+    expect(auto.body.customer.name).toBe("3 × Shirt · Men · White");
+    expect(auto.body.customer.phone).toBe("");
+    const labels = auto.body.items.map((i) => i.labelBarcode || i.barcodeValue);
+    expect(labels).toEqual(["RMD-1002-1", "RMD-1002-2", "RMD-1002-3"]);
+
+    const named = await request(app)
+      .post("/api/orders")
+      .set(auth(tok.owner))
+      .send({ forStock: true, batchName: "  Timket collection ", requiredCompletionDate: "2027-02-01", items: [{ ...trouser, quantity: 1 }] });
+    expect(named.body).toMatchObject({ orderId: "RMD-1003", batchName: "Timket collection" });
+
+    const next = await request(app)
+      .post("/api/orders")
+      .set(auth(tok.owner))
+      .send({ customerName: "Sara", customerPhone: "0911000222", requiredCompletionDate: "2027-02-01", items: [shirt] });
+    expect(next.body.orderId).toBe("ORD-1004");
+
+    const look = (code) => request(app).get(`/api/production/lookup?barcodeValue=${encodeURIComponent(code)}`).set(auth(tok.owner));
+    for (const code of ["RMD-1002-2", "rmd1002-2", "1002-2"]) {
+      const r = await look(code);
+      expect(r.status).toBe(200);
+      expect(r.body.scanDetails.item._id).toBe(auto.body.items[1]._id);
+      expect(r.body.scanDetails.customer.name).toBe("3 × Shirt · Men · White");
+    }
+    const whole = await look("RMD-1002");
+    expect(whole.body.scanDetails.scanKind).toBe("order");
+    expect(whole.body.scanDetails.order.orderId).toBe("RMD-1002");
+    expect((await look("ORD-1001-1")).body.scanDetails.customer.name).toBe("Almaz");
+  });
 });
