@@ -6,11 +6,12 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { PageHeader, ErrorState, EmptyState, Skeleton } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
-import { canWriteOrders } from "@/lib/roles";
+import { canWriteOrders, canSeeMoney } from "@/lib/roles";
 import { RowActions } from "@/components/RowActions";
 
 export function CustomersPage() {
   const { user } = useAuth();
+  const money = canSeeMoney(user?.role);
   const [q, setQ] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function CustomersPage() {
                 <th>Active</th>
                 <th>Last order</th>
                 <th>Status</th>
-                <th>Balance</th>
+                {money && <th>Balance</th>}
                 <th />
               </tr>
             </thead>
@@ -119,7 +120,7 @@ export function CustomersPage() {
                   <td className="text-xs text-ink-muted">
                     {(c.activeGarmentCount || 0) > 0 ? "In production" : "Idle"}
                   </td>
-                  <td className="tabular text-xs">{formatMoney(c.outstandingBalance)}</td>
+                  {money && <td className="tabular text-xs">{formatMoney(c.outstandingBalance)}</td>}
                   <td className="text-right">
                     <RowActions
                       actions={[

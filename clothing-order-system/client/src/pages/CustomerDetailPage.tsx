@@ -13,10 +13,15 @@ import { Tabs } from "@/components/ui/FilterChips";
 import { Button } from "@/components/ui/Button";
 import { methodLabel, type Payment } from "@/lib/payments";
 import { useToast } from "@/context/ToastContext";
+import { useAuth } from "@/context/AuthContext";
+import { canSeeMoney } from "@/lib/roles";
 
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { push } = useToast();
+  const { user } = useAuth();
+  // The manager sees no prices, balances or payments.
+  const money = canSeeMoney(user?.role);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -202,7 +207,7 @@ export function CustomerDetailPage() {
           { id: "orders", label: "Orders" },
           { id: "garments", label: "Garments" },
           { id: "measures", label: "Measurements" },
-          { id: "payments", label: "Payments" }
+          ...(money ? [{ id: "payments" as const, label: "Payments" }] : [])
         ]}
         value={tab}
         onChange={setTab}
@@ -210,6 +215,7 @@ export function CustomerDetailPage() {
 
       {tab === "profile" && (
         <div className="space-y-6">
+          {money && (
           <label className="flex min-h-11 cursor-pointer items-start gap-3 border border-line bg-surface px-4 py-3 text-sm">
             <input
               type="checkbox"
@@ -224,11 +230,14 @@ export function CustomerDetailPage() {
               </span>
             </span>
           </label>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="border border-line bg-surface px-4 py-3">
-              <p className="ui-label">Outstanding</p>
-              <p className="mt-1 text-xl font-semibold tabular">{formatMoney(Math.max(0, agreed - paid))}</p>
-            </div>
+          )}
+          <div className={money ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
+            {money && (
+              <div className="border border-line bg-surface px-4 py-3">
+                <p className="ui-label">Outstanding</p>
+                <p className="mt-1 text-xl font-semibold tabular">{formatMoney(Math.max(0, agreed - paid))}</p>
+              </div>
+            )}
             <div className="border border-line bg-surface px-4 py-3">
               <p className="ui-label">Orders</p>
               <p className="mt-1 text-xl font-semibold tabular">{(customer.orders || []).length}</p>
@@ -273,7 +282,7 @@ export function CustomerDetailPage() {
                   <tr>
                     <th>Order</th>
                     <th>Status</th>
-                    <th>Balance</th>
+                    {money && <th>Balance</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -285,9 +294,11 @@ export function CustomerDetailPage() {
                         </Link>
                       </td>
                       <td className="capitalize text-xs text-ink-muted">{o.productionStatus}</td>
-                      <td className="tabular text-xs text-ink-muted">
-                        {formatMoney(Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0)))}
-                      </td>
+                      {money && (
+                        <td className="tabular text-xs text-ink-muted">
+                          {formatMoney(Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0)))}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -311,7 +322,7 @@ export function CustomerDetailPage() {
                   <th>Garments</th>
                   <th>Date</th>
                   <th>Status</th>
-                  <th>Payment</th>
+                  {money && <th>Payment</th>}
                 </tr>
               </thead>
               <tbody>
@@ -332,9 +343,11 @@ export function CustomerDetailPage() {
                     <td>
                       <Badge tone="neutral">{o.productionStatus}</Badge>
                     </td>
-                    <td className="tabular text-xs text-ink-muted">
-                      {formatMoney(o.depositPaid)} / {formatMoney(o.totalAgreedPrice)}
-                    </td>
+                    {money && (
+                      <td className="tabular text-xs text-ink-muted">
+                        {formatMoney(o.depositPaid)} / {formatMoney(o.totalAgreedPrice)}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -413,7 +426,7 @@ export function CustomerDetailPage() {
         </div>
       )}
 
-      {tab === "payments" && (
+      {tab === "payments" && money && (
         <div className="overflow-hidden border border-line bg-surface">
           <div className="grid grid-cols-3 gap-3 border-b border-line p-4 text-sm">
             <div>

@@ -7,13 +7,13 @@ import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
 
 /**
- * Owner-managed logins. Only owners/admins, managers and reception log in;
+ * Logins. Owners, admins, managers and front-desk staff ("reception") log in;
  * workers are Staff records, not logins (worker roles stay reserved in code).
  */
 const router = Router();
 router.use(requireAuth, requireCapability("users.manage"));
 
-export const LOGIN_ROLES = ["admin", "manager", "reception"];
+export const LOGIN_ROLES = ["owner", "admin", "manager", "reception"];
 const SALT_ROUNDS = 12;
 
 function publicUser(u) {
@@ -27,8 +27,15 @@ function publicUser(u) {
   };
 }
 
-async function activeAdminCount(client = prisma) {
-  return client.user.count({ where: { role: "admin", active: true } });
+async function activeOwnerCount(client = prisma) {
+  return client.user.count({ where: { role: "owner", active: true } });
+}
+
+/** Only an owner can make, change or switch off an owner login. */
+function ownerOnly(req, res) {
+  if (req.user.role === "owner") return false;
+  res.status(403).json({ message: "Only an owner can manage owner logins." });
+  return true;
 }
 
 router.get("/", async (_req, res) => {
@@ -45,6 +52,7 @@ router.post(
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+    if (req.body.role === "owner" && ownerOnly(req, res)) return;
     const email = String(req.body.email).toLowerCase().trim();
     const exists = await prisma.user.findUnique({ where: { email } });
     if (exists) return res.status(409).json({ message: "A login with this email already exists" });
@@ -72,6 +80,7 @@ router.patch(
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
     const user = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!user) return res.status(404).json({ message: "Login not found" });
+    if ((user.role === "owner" || req.body.role === "owner") && ownerOnly(req, res)) return;
 
     const data = {};
     if (req.body.name !== undefined) data.name = req.body.name.trim();
@@ -80,15 +89,15 @@ router.patch(
     if (req.body.password) data.passwordHash = await bcrypt.hash(req.body.password, SALT_ROUNDS);
 
     const self = user.id === req.user.id;
-    const losesAdmin =
-      user.role === "admin" &&
+    const losesOwner =
+      user.role === "owner" &&
       user.active !== false &&
-      ((data.role && data.role !== "admin") || data.active === false);
-    if (self && losesAdmin) {
+      ((data.role && data.role !== "owner") || data.active === false);
+    if (self && losesOwner) {
       return res.status(400).json({ message: "You cannot remove your own owner access." });
     }
-    if (losesAdmin && (await activeAdminCount()) <= 1) {
-      return res.status(400).json({ message: "At least one active owner/admin login must remain." });
+    if (losesOwner && (await activeOwnerCount()) <= 1) {
+      return res.status(400).json({ message: "At least one active owner login must remain." });
     }
 
     const updated = await prisma.user.update({ where: { id: user.id }, data });

@@ -18,7 +18,8 @@ import { decorateQueueRow, splitWorkerQueue } from "../utils/workerQueue.js";
 import { isRecordId } from "../utils/recordId.js";
 
 const router = Router();
-router.use(requireAuth);
+// Workers and their workload: not for the front desk.
+router.use(requireAuth, requireCapability("staff.read"));
 
 async function withSkills(staff) {
   const storedSkills = await prisma.staffSkill.findMany({ where: { staffId: staff.id } });

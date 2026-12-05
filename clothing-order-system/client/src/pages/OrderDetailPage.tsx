@@ -9,12 +9,12 @@ import { effectiveScanSequence, stageSequenceFor } from "@/lib/stages";
 import { PageHeader, ErrorState, Skeleton, Badge } from "@/components/ui/PageHeader";
 import { StageStrip } from "@/components/StageStrip";
 import { SmartImage } from "@/components/SmartImage";
+import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
-import { canWriteOrders, canSee, canDeleteOrders } from "@/lib/roles";
+import { canWriteOrders, canSee, canDeleteOrders, canSeeMoney } from "@/lib/roles";
 import { RowActions } from "@/components/RowActions";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HandOverPanel } from "@/components/HandOverPanel";
-import { isManagerRole } from "@/lib/roles";
 
 export function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -67,6 +67,7 @@ export function OrderDetailPage() {
   const canEdit = canWriteOrders(user?.role);
   const canLabels = canSee(user?.role, "labels");
   const canDelete = canDeleteOrders(user?.role);
+  const money = canSeeMoney(user?.role);
   const customerId = order.customerId || order.customer?._id;
   const paid = (order.balanceRemaining || 0) <= 0;
   const isDelivered = order.productionStatus === "delivered";
@@ -116,7 +117,7 @@ export function OrderDetailPage() {
         }
       />
 
-      <section className="grid gap-px overflow-hidden border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+      <section className={clsx("grid gap-px overflow-hidden border border-line bg-line sm:grid-cols-2", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <Fact
           label="Customer"
           value={
@@ -157,20 +158,24 @@ export function OrderDetailPage() {
               : productionStatusLabel(order.productionStatus)
           }
         />
-        <Fact
-          label="Balance"
-          value={paid ? "Paid in full" : `${formatMoney(order.balanceRemaining)} due`}
-          hint={`Paid ${formatMoney(order.depositPaid)} of ${formatMoney(order.totalAgreedPrice)}`}
-          warn={!paid && order.productionStatus === "delivered"}
-        />
+        {money && (
+          <Fact
+            label="Balance"
+            value={paid ? "Paid in full" : `${formatMoney(order.balanceRemaining)} due`}
+            hint={`Paid ${formatMoney(order.depositPaid)} of ${formatMoney(order.totalAgreedPrice)}`}
+            warn={!paid && order.productionStatus === "delivered"}
+          />
+        )}
       </section>
 
-      <PaymentsPanel
-        orderId={order.orderId}
-        canWrite={canEdit}
-        canDelete={isManagerRole(user?.role)}
-        onChange={(m) => setOrder((o) => (o ? { ...o, depositPaid: m.paid, balanceRemaining: m.balance } : o))}
-      />
+      {money && (
+        <PaymentsPanel
+          orderId={order.orderId}
+          canWrite={canEdit}
+          canDelete={canDelete}
+          onChange={(m) => setOrder((o) => (o ? { ...o, depositPaid: m.paid, balanceRemaining: m.balance } : o))}
+        />
+      )}
 
       <HandOverPanel order={order} onDone={reload} />
 

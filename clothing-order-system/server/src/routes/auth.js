@@ -29,7 +29,7 @@ router.post(
     const { email, password, name } = req.body;
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const user = await prisma.user.create({
-      data: { email: String(email).toLowerCase().trim(), passwordHash, name, role: "admin" }
+      data: { email: String(email).toLowerCase().trim(), passwordHash, name, role: "owner" }
     });
     const token = signToken({ sub: user.id, role: user.role });
     return res.status(201).json({

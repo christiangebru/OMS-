@@ -21,7 +21,7 @@ async function ensureAdmin() {
   if (existing) return existing;
   const passwordHash = await bcrypt.hash("password123", 12);
   return prisma.user.create({
-    data: { email: "admin@example.com", passwordHash, name: "Admin User", role: "admin" }
+    data: { email: "admin@example.com", passwordHash, name: "Admin User", role: "owner" }
   });
 }
 

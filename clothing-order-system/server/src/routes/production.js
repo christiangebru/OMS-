@@ -200,7 +200,7 @@ router.post(
       const userRole = req.user?.role;
       const staffId = req.body.staffId || null;
 
-      if (adminOverride && !["admin", "manager"].includes(userRole)) {
+      if (adminOverride && !["owner", "admin", "manager"].includes(userRole)) {
         return res.status(403).json({ message: "Only admin/manager can override stage sequence" });
       }
 

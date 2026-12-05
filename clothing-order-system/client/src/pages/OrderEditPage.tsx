@@ -15,6 +15,7 @@ import type {
   SizeCategory
 } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
+import { canDeleteOrders, canSeeMoney } from "@/lib/roles";
 import { CustomerPicker } from "@/components/CustomerPicker";
 import { ImageGalleryUploader } from "@/components/ImageGalleryUploader";
 import { ClothingTypePicker } from "@/components/ClothingTypePicker";
@@ -122,6 +123,8 @@ export function OrderEditPage() {
   const isCreate = !orderId;
   const navigate = useNavigate();
   const { user } = useAuth();
+  // The manager sees and sets no prices; the server ignores them from a manager anyway.
+  const money = canSeeMoney(user?.role);
 
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState("");
@@ -324,7 +327,7 @@ export function OrderEditPage() {
   }
 
   async function onDelete() {
-    if (!orderId || !user || user.role !== "admin") return;
+    if (!orderId || !user || !canDeleteOrders(user.role)) return;
     if (!confirm("Permanently delete this order?")) return;
     try {
       await apiJson(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
@@ -426,13 +429,15 @@ export function OrderEditPage() {
             <p className="mt-1 font-semibold text-ink">{formatDate(requiredDate)}</p>
             <p className="text-xs capitalize text-ink-muted">{priority.toLowerCase()} · {productionStatusLabel(productionStatus)}</p>
           </div>
-          <div className="ui-card px-4 py-3">
-            <p className="ui-label">Balance</p>
-            <p className="mt-1 text-xl font-semibold tabular">{formatMoney(balance)}</p>
-            <p className="text-xs text-ink-muted">
-              {formatMoney(depositPaid)} of {formatMoney(totalAgreedPrice)} paid
-            </p>
-          </div>
+          {money && (
+            <div className="ui-card px-4 py-3">
+              <p className="ui-label">Balance</p>
+              <p className="mt-1 text-xl font-semibold tabular">{formatMoney(balance)}</p>
+              <p className="text-xs text-ink-muted">
+                {formatMoney(depositPaid)} of {formatMoney(totalAgreedPrice)} paid
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -497,6 +502,8 @@ export function OrderEditPage() {
               ))}
             </select>
           </div>
+          {money && (
+          <>
           <div>
             <label className="ui-label" htmlFor="agreed">
               Total agreed price
@@ -516,6 +523,8 @@ export function OrderEditPage() {
             <p className="mt-2 text-sm font-semibold tabular text-ink">{formatMoney(depositPaid)}</p>
             <p className="text-xs text-ink-muted">Add payments on the order page (Payments).</p>
           </div>
+          </>
+          )}
           <div>
             <label className="ui-label" htmlFor="order-notes">
               Notes
@@ -633,16 +642,18 @@ export function OrderEditPage() {
                     className="ui-input mt-0"
                   />
                 </Field>
-                <Field label="Unit price" small>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={it.unitPrice}
-                    onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
-                    className="ui-input mt-0"
-                  />
-                </Field>
+                {money && (
+                  <Field label="Unit price" small>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={it.unitPrice}
+                      onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                      className="ui-input mt-0"
+                    />
+                  </Field>
+                )}
                 <Field label="Production days" small>
                   <input
                     type="number"
@@ -769,7 +780,7 @@ export function OrderEditPage() {
           >
             {isCreate ? "Create order" : saving ? "Saving…" : "Save changes"}
           </button>
-          {!isCreate && user?.role === "admin" && (
+          {!isCreate && canDeleteOrders(user?.role) && (
             <button
               type="button"
               onClick={onDelete}

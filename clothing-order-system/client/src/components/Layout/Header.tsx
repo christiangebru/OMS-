@@ -1,6 +1,6 @@
 import { NavLink, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { navForRole } from "@/lib/roles";
+import { navForRole, roleLabel } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
 import clsx from "clsx";
 
@@ -40,7 +40,7 @@ export function Header() {
         <div className="flex items-center gap-3">
           <div className="hidden text-right sm:block">
             <p className="text-xs font-semibold text-ink">{user?.name}</p>
-            <p className="text-[11px] capitalize text-ink-muted">{user?.role}</p>
+            <p className="text-[11px] capitalize text-ink-muted">{roleLabel(user?.role)}</p>
           </div>
           <Button variant="secondary" size="sm" type="button" onClick={logout}>
             Log out

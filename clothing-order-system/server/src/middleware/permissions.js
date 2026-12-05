@@ -1,29 +1,41 @@
 import { UserRole } from "../constants/production.js";
 
 /**
- * Capability matrix. Admin always passes.
+ * Capability matrix. The owner always passes.
  * Staff floor identities (Staff model) are separate from login roles (User.role).
+ *
+ *  owner     – everything, including business money totals
+ *  admin     – logins, settings, orders and the workshop; order balances but no business totals
+ *  manager   – the workshop only: no prices, balances or payments
+ *  reception – "Staff": front desk + showroom; order balances, no staff data, no assignment
+ * Worker roles (cutter, tailor…) are reserved; their rights are unchanged.
  */
+const WORKERS = ["cutter", "tailor", "embroiderer", "finisher", "packer", "delivery"];
+
 export const CAPABILITIES = {
   "orders.read": UserRole,
   "orders.write": ["admin", "manager", "reception"],
   "orders.delete": ["admin"],
   "customers.read": UserRole,
   "customers.write": ["admin", "manager", "reception"],
-  "staff.read": UserRole,
+  "staff.read": ["admin", "manager", ...WORKERS],
   "staff.write": ["admin", "manager"],
   "distribution": ["admin", "manager"],
   "dashboard": ["admin", "manager", "reception"],
   "scan": UserRole,
   "labels": ["admin", "manager", "packer", "reception"],
   "users.manage": ["admin"],
-  "payments.write": ["admin", "manager", "reception"],
-  "payments.delete": ["admin", "manager"]
+  /** Prices, balances and payments of single orders and customers. */
+  "money.view": ["admin", "reception"],
+  /** Business totals: revenue, cash in, everything owed, reports. */
+  "money.totals": [],
+  "payments.write": ["admin", "reception"],
+  "payments.delete": ["admin"]
 };
 
 export function hasCapability(role, capability) {
   if (!role) return false;
-  if (role === "admin") return true;
+  if (role === "owner") return true;
   const allowed = CAPABILITIES[capability];
   return Array.isArray(allowed) && allowed.includes(role);
 }

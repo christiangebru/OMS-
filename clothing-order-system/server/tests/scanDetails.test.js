@@ -30,7 +30,7 @@ describe("GET /api/order-items/:id/scan-details", () => {
     const u = await createUser({
       email: "scan-details@test.local",
       name: "Manager",
-      role: "manager"
+      role: "owner"
     });
     token = u.token;
   });

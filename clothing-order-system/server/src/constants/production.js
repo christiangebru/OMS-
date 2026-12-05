@@ -150,6 +150,7 @@ export const WORKSTATION_STAGES = ["SEWING_CUTTING", "CUTTING", "SEWING", "DESIG
 
 /** Login roles. Workers are optional user accounts; staff records remain the shop-floor identity. */
 export const UserRole = [
+  "owner",
   "admin",
   "manager",
   "reception",

@@ -7,7 +7,7 @@ import { PageHeader, EmptyState, ErrorState } from "@/components/ui/PageHeader";
 import { DuePill, StageChip } from "@/components/StageChip";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
-import { canWriteOrders, canDeleteOrders, canSee } from "@/lib/roles";
+import { canWriteOrders, canDeleteOrders, canSee, canSeeMoney } from "@/lib/roles";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { RowActions } from "@/components/RowActions";
 import clsx from "clsx";
@@ -30,6 +30,7 @@ export function OrdersPage() {
   const canCreate = canWriteOrders(user?.role);
   const canDelete = canDeleteOrders(user?.role);
   const canLabels = canSee(user?.role, "labels");
+  const money = canSeeMoney(user?.role);
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [q, setQ] = useState("");
@@ -285,9 +286,11 @@ export function OrdersPage() {
                   ) : (
                     <DuePill days={days} overdue={overdue} text={daysLabel(days, overdue)} />
                   )}
-                  <span className={clsx("whitespace-nowrap text-xs", balance > 0 ? "text-ink" : "text-emerald-700")}>
-                    {balance > 0 ? `${formatMoney(balance)} due` : "Paid"}
-                  </span>
+                  {money && (
+                    <span className={clsx("whitespace-nowrap text-xs", balance > 0 ? "text-ink" : "text-emerald-700")}>
+                      {balance > 0 ? `${formatMoney(balance)} due` : "Paid"}
+                    </span>
+                  )}
                 </div>
               </Link>
               <div className="flex items-center pr-2">
