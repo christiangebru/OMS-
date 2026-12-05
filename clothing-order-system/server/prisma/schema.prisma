@@ -22,7 +22,7 @@ model User {
   email        String   @unique
   passwordHash String
   name         String
-  role         String   @default("manager") // admin | manager | reception (worker roles reserved)
+  role         String   @default("manager") // owner | admin | manager | reception (worker roles reserved)
   /// false = login switched off by an owner; the record and its history stay.
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())

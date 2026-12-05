@@ -6,7 +6,7 @@ import { PRODUCTION_STAGES } from "@/lib/types";
 import { formatMoney, shortOrderId, stageLabel } from "@/lib/format";
 import { ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { isFloorRole, canWriteOrders } from "@/lib/roles";
+import { isFloorRole, canWriteOrders, isManagerRole } from "@/lib/roles";
 import { useAuth } from "@/context/AuthContext";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import clsx from "clsx";
@@ -21,6 +21,7 @@ type OrderState = "late" | "due" | "ready" | "in_production" | "not_started";
 
 interface Overview {
   orders: { open: number; late: number; due: number; ready: number; inProduction: number; notStarted: number; newToday: number };
+  /** Null unless the login sees business totals (the owner). */
   money: {
     receivedToday: number;
     receivedThisWeek: number;
@@ -33,7 +34,7 @@ interface Overview {
     newOrdersThisWeek: number;
     newOrderValueThisWeek: number;
     weeks: Array<{ weekStart: string; received: number; orderValue: number }>;
-  };
+  } | null;
   attention: Array<{
     orderId: string;
     state: OrderState;
@@ -128,22 +129,26 @@ function OfficeDashboard() {
       ) : (
         <>
           <Pulse data={data} />
-          <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+          {data.money ? (
+            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+              <Attention rows={data.attention} />
+              <Money money={data.money} />
+            </div>
+          ) : (
             <Attention rows={data.attention} />
-            <Money money={data.money} />
-          </div>
-          <Workshop workshop={data.workshop} />
+          )}
+          <Workshop workshop={data.workshop} crew={isManagerRole(user?.role)} />
         </>
       )}
     </div>
   );
 }
 
-/** Four tiles that answer "are we OK?" at a glance. */
+/** Tiles that answer "are we OK?" at a glance (money only for the owner). */
 function Pulse({ data }: { data: Overview }) {
   const { orders, money } = data;
   return (
-    <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label="At a glance" className={clsx("grid gap-3", money ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
       <Tile
         to="/orders"
         tone={orders.late ? "bad" : "good"}
@@ -165,6 +170,7 @@ function Pulse({ data }: { data: Overview }) {
         value={plural(orders.ready, "order")}
         note={orders.ready ? "Finished — call the customer" : "Nothing waiting for pickup"}
       />
+      {money && (
       <Tile
         to="/owed"
         tone={money.owed ? "warn" : "good"}
@@ -176,6 +182,7 @@ function Pulse({ data }: { data: Overview }) {
             : "Everyone has paid"
         }
       />
+      )}
     </section>
   );
 }
@@ -288,7 +295,7 @@ function Attention({ rows }: { rows: Overview["attention"] }) {
   );
 }
 
-function Money({ money }: { money: Overview["money"] }) {
+function Money({ money }: { money: NonNullable<Overview["money"]> }) {
   const max = Math.max(1, ...money.weeks.map((w) => w.received));
   const diff = money.receivedThisWeek - money.receivedLastWeek;
   const pct = money.receivedLastWeek ? Math.round((diff / money.receivedLastWeek) * 100) : null;
@@ -370,7 +377,8 @@ function Money({ money }: { money: Overview["money"] }) {
   );
 }
 
-function Workshop({ workshop }: { workshop: Overview["workshop"] }) {
+/** `crew` = owner, admin or manager: they get the links, chips and worker load. */
+function Workshop({ workshop, crew }: { workshop: Overview["workshop"]; crew: boolean }) {
   const max = Math.max(1, ...workshop.stages.map((s) => s.count));
   const busiest = [...workshop.stages].sort((a, b) => b.count - a.count)[0];
   const order = PRODUCTION_STAGES as readonly string[];
@@ -378,13 +386,15 @@ function Workshop({ workshop }: { workshop: Overview["workshop"] }) {
   const workers = workshop.workers.filter((w) => w.working + w.next > 0);
   const idle = workshop.workers.filter((w) => w.working + w.next === 0);
   return (
-    <section className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+    <section className={clsx("grid gap-4", crew && "lg:grid-cols-[1.35fr_1fr]")}>
       <div className="rounded-control border border-line bg-surface p-4">
         <div className="flex items-baseline justify-between">
           <h2 className="text-sm font-semibold text-ink">Workshop</h2>
-          <Link to="/production" className="text-xs font-semibold text-accent">
-            Open floor
-          </Link>
+          {crew && (
+            <Link to="/production" className="text-xs font-semibold text-accent">
+              Open floor
+            </Link>
+          )}
         </div>
         <p className="mt-0.5 text-xs text-ink-muted">
           Garments at each step{busiest && busiest.count ? ` — most are at ${stageLabel(busiest.stage)}` : ""}.
@@ -408,13 +418,16 @@ function Workshop({ workshop }: { workshop: Overview["workshop"] }) {
             ))}
           </ul>
         )}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-          <Chip to="/off-site" n={workshop.toSend} text="to send to makers" strong={workshop.toSend > 0} />
-          <Chip to="/off-site" n={workshop.away} text="away at makers" />
-          <Chip to="/distribution" n={workshop.needsWorker} text="need a worker" strong={workshop.needsWorker > 0} />
-        </div>
+        {crew && (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+            <Chip to="/off-site" n={workshop.toSend} text="to send to makers" strong={workshop.toSend > 0} />
+            <Chip to="/off-site" n={workshop.away} text="away at makers" />
+            <Chip to="/distribution" n={workshop.needsWorker} text="need a worker" strong={workshop.needsWorker > 0} />
+          </div>
+        )}
       </div>
 
+      {crew && (
       <div className="rounded-control border border-line bg-surface p-4">
         <div className="flex items-baseline justify-between">
           <h2 className="text-sm font-semibold text-ink">Workers</h2>
@@ -444,6 +457,7 @@ function Workshop({ workshop }: { workshop: Overview["workshop"] }) {
           <p className="mt-3 text-xs text-ink-muted">Free: {idle.map((w) => w.name).join(", ")}</p>
         )}
       </div>
+      )}
     </section>
   );
 }

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { s } from "../utils/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
-import { requireCapability } from "../middleware/permissions.js";
+import { hasCapability, requireCapability } from "../middleware/permissions.js";
 import { isOrderDelayed } from "../utils/orderId.js";
 import { buildProductionQueue } from "../utils/productionBoard.js";
 import { buildOverview } from "../utils/overview.js";
@@ -17,7 +17,7 @@ function daysBetween(a, b) {
   return Math.ceil((b.getTime() - a.getTime()) / ms);
 }
 
-router.get("/summary", async (_req, res) => {
+router.get("/summary", requireCapability("money.totals"), async (_req, res) => {
   const snap = await prisma.statisticSnapshot.findUnique({ where: { key: "global" } });
   if (!snap || !snap.lastComputedAt) {
     return res.json({
@@ -93,16 +93,21 @@ router.get("/notifications", async (_req, res) => {
 });
 
 /** The owner's one-screen summary (orders, money, what needs attention, workshop). */
-router.get("/overview", requireCapability("dashboard"), async (_req, res) => {
+router.get("/overview", requireCapability("dashboard"), async (req, res) => {
   try {
-    res.json(await buildOverview());
+    const data = await buildOverview();
+    const role = req.user.role;
+    // Business totals are the owner's; staff and worker data are not the front desk's.
+    if (!hasCapability(role, "money.totals")) data.money = null;
+    if (!hasCapability(role, "staff.read")) data.workshop.workers = [];
+    res.json(data);
   } catch (err) {
     console.error("[dashboard/overview]", err);
     res.status(500).json({ message: err.message || "Overview query failed" });
   }
 });
 
-router.get("/operations", requireCapability("dashboard"), async (_req, res) => {
+router.get("/operations", requireCapability("distribution"), async (_req, res) => {
   let board;
   try {
     board = await buildProductionQueue({ includeRecommendations: false });
@@ -264,7 +269,7 @@ function bucketKey(date, range) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-router.get("/business", requireCapability("dashboard"), async (req, res) => {
+router.get("/business", requireCapability("money.totals"), async (req, res) => {
   try {
     const { from, to, range } = parseRange(req.query);
     const [ordersInRange, allOpen, customersInRange, customerCount, logs, checkpointsToday, paymentsInRange] =

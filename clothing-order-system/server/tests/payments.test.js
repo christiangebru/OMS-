@@ -22,7 +22,7 @@ describe("payments and handing over", () => {
   beforeEach(async () => {
     await clearDb();
     await seedClothingTypes();
-    token = (await createUser({ email: "m@test.local", name: "Manager", role: "manager" })).token;
+    token = (await createUser({ email: "m@test.local", name: "Manager", role: "owner" })).token;
   });
 
   const createOrder = (items, extra = {}) =>

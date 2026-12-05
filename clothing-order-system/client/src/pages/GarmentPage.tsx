@@ -84,8 +84,10 @@ export function GarmentPage() {
   const scanTo = barcode ? `/scan?barcode=${encodeURIComponent(barcode)}` : "/scan";
   const manager = isManagerRole(user?.role);
   const canLabels = canSee(user?.role, "labels");
-  const paid = details.pricing.depositPaid;
-  const remaining = details.pricing.balanceRemaining;
+  // No pricing for logins that don't see money (the manager).
+  const pricing = details.pricing || null;
+  const paid = pricing?.depositPaid || 0;
+  const remaining = pricing?.balanceRemaining || 0;
   const delivered = details.order.productionStatus === "delivered";
 
   return (
@@ -195,15 +197,17 @@ export function GarmentPage() {
             </p>
             <p className="text-xs text-ink-muted">{formatDate(details.timing.requiredCompletionDate, true)}</p>
           </div>
-          <div>
-            <p className="ui-label">Payment</p>
-            <p className={clsx("mt-1 text-lg font-semibold tabular", remaining > 0 && delivered ? "text-red-700" : "text-ink")}>
-              {remaining > 0 ? `${formatMoney(remaining)} due` : "Paid in full"}
-            </p>
-            <p className="text-xs text-ink-muted">
-              Paid {formatMoney(paid)} of {formatMoney(details.pricing.totalAgreedPrice)}
-            </p>
-          </div>
+          {pricing && (
+            <div>
+              <p className="ui-label">Payment</p>
+              <p className={clsx("mt-1 text-lg font-semibold tabular", remaining > 0 && delivered ? "text-red-700" : "text-ink")}>
+                {remaining > 0 ? `${formatMoney(remaining)} due` : "Paid in full"}
+              </p>
+              <p className="text-xs text-ink-muted">
+                Paid {formatMoney(paid)} of {formatMoney(pricing.totalAgreedPrice)}
+              </p>
+            </div>
+          )}
         </div>
 
         {details.production?.stageStates?.length ? (

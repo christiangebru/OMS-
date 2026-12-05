@@ -2,7 +2,7 @@ import { Router } from "express";
 import { body, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
-import { requireCapability } from "../middleware/permissions.js";
+import { hasCapability, requireCapability } from "../middleware/permissions.js";
 import { PAYMENT_METHODS, ensurePaymentHistory, listPayments, recordPayment, serializePayment, syncPaidTotal } from "../utils/payments.js";
 import { handOverItems } from "../utils/orderPack.js";
 import { isTopLevelItem } from "../utils/productionModel.js";
@@ -34,7 +34,7 @@ async function moneyState(order) {
 }
 
 /** Everyone who still owes money (delivered orders included), oldest order first. */
-router.get("/owed", requireCapability("orders.read"), async (_req, res) => {
+router.get("/owed", requireCapability("money.view"), async (req, res) => {
   const orders = await prisma.order.findMany({
     orderBy: { createdAt: "asc" },
     include: {
@@ -62,11 +62,13 @@ router.get("/owed", requireCapability("orders.read"), async (_req, res) => {
       };
     })
     .filter((r) => r.balance > 0);
-  res.json({ rows, total: rows.reduce((s, r) => s + r.balance, 0) });
+  // The grand total is a business figure: the owner's only.
+  const total = hasCapability(req.user.role, "money.totals") ? rows.reduce((s, r) => s + r.balance, 0) : null;
+  res.json({ rows, total });
 });
 
 /** Every payment from one customer, newest first, with its order. */
-router.get("/customer/:customerId", requireCapability("orders.read"), param("customerId").notEmpty(), async (req, res) => {
+router.get("/customer/:customerId", requireCapability("money.view"), param("customerId").notEmpty(), async (req, res) => {
   if (bad(req, res)) return;
   const orders = await prisma.order.findMany({ where: { customerId: req.params.customerId }, select: { id: true, orderId: true } });
   for (const o of orders) await ensurePaymentHistory(o);
@@ -81,7 +83,7 @@ router.get("/customer/:customerId", requireCapability("orders.read"), param("cus
   res.json({ payments: rows.map((r) => ({ ...serializePayment(r, names), orderId: orderIds.get(r.orderId) })) });
 });
 
-router.get("/order/:orderId", requireCapability("orders.read"), param("orderId").notEmpty(), async (req, res) => {
+router.get("/order/:orderId", requireCapability("money.view"), param("orderId").notEmpty(), async (req, res) => {
   if (bad(req, res)) return;
   const order = await findOrder(req.params.orderId);
   if (!order) return res.status(404).json({ message: "Order not found" });

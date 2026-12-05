@@ -1,12 +1,14 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
+import { requireCapability } from "../middleware/permissions.js";
 import { deriveCurrentStage, resolveStageSequence } from "../utils/stageSequence.js";
 import { ProductionStage } from "../constants/production.js";
 import { itemOffSiteStages } from "../utils/offSite.js";
 
 const router = Router();
-router.use(requireAuth);
+// Business reports: the owner only.
+router.use(requireAuth, requireCapability("money.totals"));
 
 /** Revenue by month (from order creation month, using totalRevenue) */
 router.get("/revenue-trend", async (_req, res) => {

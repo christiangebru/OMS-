@@ -1,4 +1,6 @@
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
+import { useAuth } from "@/context/AuthContext";
+import { canSeeMoney } from "@/lib/roles";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining } from "@/lib/api";
@@ -333,6 +335,9 @@ export function NewOrderPage() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [reuseMode, setReuseMode] = useState<"scratch" | "previous">("scratch");
+  const { user } = useAuth();
+  // The manager can take an order but sets no price; the front desk or owner adds it.
+  const money = canSeeMoney(user?.role);
   const [deposit, setDeposit] = useState(0);
   const [depositMethod, setDepositMethod] = useState<PaymentMethod>("cash");
   const [due, setDue] = useState("");
@@ -931,7 +936,7 @@ export function NewOrderPage() {
                         ) : null}
                       </p>
                       <p className="text-xs text-ink-muted">
-                        {[audienceShortLabel(d.audience), d.fabricType || "Fabric TBD", d.color || "Color TBD", formatMoney(d.unitPrice)]
+                        {[audienceShortLabel(d.audience), d.fabricType || "Fabric TBD", d.color || "Color TBD", money ? formatMoney(d.unitPrice) : ""]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -1400,17 +1405,19 @@ export function NewOrderPage() {
 
             {editStep === 4 && (
               <div className="space-y-4">
-                <Labeled label="Agreed price for this garment">
-                  <input
-                    className="ui-input tabular"
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={editing.unitPrice || ""}
-                    placeholder="0"
-                    onChange={(e) => setEditing((d) => (d ? { ...d, unitPrice: Number(e.target.value) } : d))}
-                  />
-                </Labeled>
+                {money && (
+                  <Labeled label="Agreed price for this garment">
+                    <input
+                      className="ui-input tabular"
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={editing.unitPrice || ""}
+                      placeholder="0"
+                      onChange={(e) => setEditing((d) => (d ? { ...d, unitPrice: Number(e.target.value) } : d))}
+                    />
+                  </Labeled>
+                )}
                 <div>
                   <ImageGalleryUploader
                     images={editing.images || []}
@@ -1451,6 +1458,8 @@ export function NewOrderPage() {
                 </label>
               </div>
             )}
+            {money && (
+            <>
             <Labeled label="Deposit (whole order)">
               <input
                 className="ui-input tabular"
@@ -1477,6 +1486,8 @@ export function NewOrderPage() {
                 {formatMoney(agreed)} · {formatMoney(balance)} due
               </p>
             </div>
+            </>
+            )}
           </div>
         )}
 
@@ -1484,7 +1495,7 @@ export function NewOrderPage() {
           <div className="space-y-4 text-sm">
             <Row k="Customer" v={customerName || customer?.name || "—"} />
             <Row k="Due" v={`${due || "—"} · ${priority}`} />
-            <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />
+            {money && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}
             {drafts.some((d) => d.audience) ? (
               <Row
                 k="Categories"
@@ -1496,13 +1507,13 @@ export function NewOrderPage() {
                 <li key={d.key} className="rounded-lg border border-line p-4">
                   <div className="flex justify-between gap-3">
                     <p className="font-semibold text-ink">{d.clothingType}</p>
-                    <span className="tabular font-medium">{formatMoney(d.unitPrice)}</span>
+                    {money && <span className="tabular font-medium">{formatMoney(d.unitPrice)}</span>}
                   </div>
                   <SpecSheet item={toPayloadItem(d) as OrderItem} />
                 </li>
               ))}
             </ul>
-            <p className="text-right text-base font-semibold tabular">Total {formatMoney(agreed)}</p>
+            {money && <p className="text-right text-base font-semibold tabular">Total {formatMoney(agreed)}</p>}
             <div className="rounded-lg border border-line p-4">
               <p className="ui-label">Part labels</p>
               <p className="mt-1 text-xs text-ink-muted">

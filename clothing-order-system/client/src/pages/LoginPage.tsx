@@ -13,7 +13,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [bootName, setBootName] = useState("Admin");
+  const [bootName, setBootName] = useState("Owner");
   const [bootEmail, setBootEmail] = useState("");
   const [bootPassword, setBootPassword] = useState("");
   const [bootMsg, setBootMsg] = useState<string | null>(null);
@@ -106,11 +106,11 @@ export function LoginPage() {
         <div className="mx-auto mt-8 w-full max-w-md rounded-xl border border-dashed border-line bg-surface/60 p-6">
           <h2 className="text-sm font-semibold text-ink">First-time setup</h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Creates the first admin user. Disabled once any user exists.
+            Creates the owner login. Disabled once any login exists.
           </p>
           <form className="mt-4 grid gap-3" onSubmit={onBootstrap}>
             <input
-              placeholder="Admin name"
+              placeholder="Owner name"
               value={bootName}
               onChange={(e) => setBootName(e.target.value)}
               className="ui-input mt-0"
@@ -118,7 +118,7 @@ export function LoginPage() {
             />
             <input
               type="email"
-              placeholder="Admin email"
+              placeholder="Owner email"
               value={bootEmail}
               onChange={(e) => setBootEmail(e.target.value)}
               className="ui-input mt-0"
@@ -139,7 +139,7 @@ export function LoginPage() {
               </p>
             )}
             <Button type="submit" variant="secondary" disabled={busy}>
-              Create admin &amp; sign in
+              Create owner &amp; sign in
             </Button>
           </form>
         </div>

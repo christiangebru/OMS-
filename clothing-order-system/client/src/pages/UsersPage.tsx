@@ -5,7 +5,7 @@ import { PageHeader, ErrorState, Badge, Skeleton } from "@/components/ui/PageHea
 import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/format";
 
-type LoginRole = "admin" | "manager" | "reception";
+type LoginRole = "owner" | "admin" | "manager" | "reception";
 
 interface LoginUser {
   _id: string;
@@ -17,9 +17,10 @@ interface LoginUser {
 }
 
 const ROLE_OPTIONS: Array<{ id: LoginRole; label: string; hint: string }> = [
-  { id: "admin", label: "Owner / admin", hint: "Everything, including logins" },
-  { id: "manager", label: "Manager", hint: "Production, assignments, scanning" },
-  { id: "reception", label: "Reception", hint: "Customers and new orders" }
+  { id: "owner", label: "Owner", hint: "Everything, including revenue and business totals" },
+  { id: "admin", label: "Admin", hint: "Logins, orders and the workshop; no business totals" },
+  { id: "manager", label: "Manager", hint: "The workshop: floor, assign, off-site, scanning; no money" },
+  { id: "reception", label: "Staff", hint: "Front desk and showroom: orders, customers, payments, hand over" }
 ];
 
 function roleLabel(role: string) {
@@ -35,6 +36,9 @@ export function UsersPage() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", role: "manager" as LoginRole, password: "" });
   const [resetFor, setResetFor] = useState<string | null>(null);
+  // Only an owner can make or change an owner login.
+  const isOwner = me?.role === "owner";
+  const options = ROLE_OPTIONS.filter((r) => isOwner || r.id !== "owner");
   const [resetPassword, setResetPassword] = useState("");
 
   const load = useCallback(async () => {
@@ -122,7 +126,7 @@ export function UsersPage() {
             value={form.role}
             onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as LoginRole }))}
           >
-            {ROLE_OPTIONS.map((r) => (
+            {options.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.label} — {r.hint}
               </option>
@@ -154,6 +158,7 @@ export function UsersPage() {
         <ul className="ui-card divide-y divide-line">
           {users.map((u) => {
             const self = u._id === me?.id;
+            const locked = !isOwner && u.role === "owner";
             return (
               <li key={u._id} className="space-y-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -171,11 +176,11 @@ export function UsersPage() {
                       aria-label={`Role for ${u.name}`}
                       className="ui-input mt-0 w-auto"
                       value={u.role}
-                      disabled={busy || self}
+                      disabled={busy || self || locked}
                       onChange={(e) => update(u, { role: e.target.value }, `${u.name} is now ${roleLabel(e.target.value)}`)}
                     >
-                      {!ROLE_OPTIONS.some((r) => r.id === u.role) && <option value={u.role}>{u.role}</option>}
-                      {ROLE_OPTIONS.map((r) => (
+                      {!options.some((r) => r.id === u.role) && <option value={u.role}>{roleLabel(u.role)}</option>}
+                      {options.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.label}
                         </option>
@@ -183,6 +188,9 @@ export function UsersPage() {
                     </select>
                   </div>
                 </div>
+                {locked ? (
+                  <p className="text-xs text-ink-muted">Only an owner can change an owner login.</p>
+                ) : (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -211,6 +219,7 @@ export function UsersPage() {
                     </Button>
                   )}
                 </div>
+                )}
                 {resetFor === u._id && (
                   <form
                     className="flex flex-wrap gap-2"

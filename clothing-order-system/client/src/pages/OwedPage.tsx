@@ -20,11 +20,11 @@ type OwedRow = {
 
 /** Everyone who still owes money, oldest order first — delivered and part-delivered orders included. */
 export function OwedPage() {
-  const [data, setData] = useState<{ rows: OwedRow[]; total: number } | null>(null);
+  const [data, setData] = useState<{ rows: OwedRow[]; total: number | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    apiJson<{ rows: OwedRow[]; total: number }>("/api/payments/owed")
+    apiJson<{ rows: OwedRow[]; total: number | null }>("/api/payments/owed")
       .then(setData)
       .catch((e) => setErr(e instanceof ApiError ? e.message : "Could not load"));
   }, []);
@@ -33,7 +33,11 @@ export function OwedPage() {
     <div className="space-y-6">
       <PageHeader
         title="Owed"
-        description={data ? `${data.rows.length} orders · ${formatMoney(data.total)} still to collect` : "Money still to collect"}
+        description={
+          data
+            ? `${data.rows.length} orders still owe money` + (data.total != null ? ` · ${formatMoney(data.total)} to collect` : "")
+            : "Money still to collect"
+        }
       />
       {err && <ErrorState message={err} />}
       {!data && !err && <Skeleton className="h-40" />}

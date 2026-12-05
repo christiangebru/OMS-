@@ -696,7 +696,7 @@ function ItemDetails({
       <section className="border border-line bg-surface p-4">
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Order" v={shortOrderId(details.order.orderId)} />
-          <Fact k="Balance" v={formatMoney(details.pricing.balanceRemaining)} />
+          {details.pricing && <Fact k="Balance" v={formatMoney(details.pricing.balanceRemaining)} />}
         </dl>
         {details.item && (
           <div className="mt-4">
@@ -828,7 +828,7 @@ function OrderScan({
     <div className={trusted ? "space-y-2 border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
       <p className={trusted ? "text-sm text-ink-muted" : "text-sm text-amber-900"}>
         <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid {formatMoney(paidSoFar)} of{" "}
-        {formatMoney(details.pricing.totalAgreedPrice)}.{" "}
+        {formatMoney(details.pricing?.totalAgreedPrice)}.{" "}
         {trusted ? "Trusted customer — fine to hand over." : "Collect it if you can — you can still hand it over."}
       </p>
       {paying ? (

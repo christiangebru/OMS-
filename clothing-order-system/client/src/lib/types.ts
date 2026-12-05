@@ -1,4 +1,5 @@
 export type UserRole =
+  | "owner"
   | "admin"
   | "manager"
   | "reception"

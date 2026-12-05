@@ -38,7 +38,7 @@ describe("workflow fixes", () => {
     await clearDb();
     await seedClothingTypes();
     token = (await createUser({ email: "m@test.local", name: "Manager", role: "manager" })).token;
-    const a = await createUser({ email: "owner@test.local", name: "Owner", role: "admin" });
+    const a = await createUser({ email: "owner@test.local", name: "Owner", role: "owner" });
     adminToken = a.token;
     admin = a.user;
   });

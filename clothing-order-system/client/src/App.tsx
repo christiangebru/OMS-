@@ -113,6 +113,12 @@ function ProductionOnly({ children }: { children: ReactElement }) {
   return children;
 }
 
+function MoneyOnly({ children }: { children: ReactElement }) {
+  const { user } = useAuth();
+  if (!canSee(user?.role, "owed")) return <Navigate to="/" replace />;
+  return children;
+}
+
 function AdminOnly({ children }: { children: ReactElement }) {
   const { user } = useAuth();
   if (!canSee(user?.role, "users")) return <Navigate to="/" replace />;
@@ -209,9 +215,9 @@ export default function App() {
           <Route
             path="owed"
             element={
-              <WriterOnly>
+              <MoneyOnly>
                 <OwedPage />
-              </WriterOnly>
+              </MoneyOnly>
             }
           />
           <Route

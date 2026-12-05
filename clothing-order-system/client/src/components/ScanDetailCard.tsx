@@ -78,12 +78,16 @@ export function ScanDetailCard({ details }: { details: ScanDetails }) {
                   : "Needs assignment"}
           </Fact>
           <Fact
-            label="Due / balance"
+            label={details.pricing ? "Due / balance" : "Due"}
             value={daysLabel(days, details.timing.overdue)}
             tone={details.timing.overdue ? "urgent" : undefined}
           >
-            {formatMoney(details.pricing.balanceRemaining)} remaining · deposit{" "}
-            {formatMoney(details.pricing.depositPaid)}
+            {/* No pricing for logins that don't see money (the manager). */}
+            {details.pricing ? (
+              <>
+                {formatMoney(details.pricing.balanceRemaining)} remaining · deposit {formatMoney(details.pricing.depositPaid)}
+              </>
+            ) : null}
           </Fact>
         </div>
 

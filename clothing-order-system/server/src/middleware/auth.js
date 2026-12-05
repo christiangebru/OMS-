@@ -1,5 +1,7 @@
 import { verifyToken } from "../utils/jwt.js";
 import { prisma } from "../db/prisma.js";
+import { hasCapability } from "./permissions.js";
+import { applyMoneyRedaction } from "../utils/redactMoney.js";
 
 export async function requireAuth(req, res, next) {
   try {
@@ -18,6 +20,7 @@ export async function requireAuth(req, res, next) {
     }
     const { active: _active, ...rest } = user;
     req.user = rest;
+    if (!hasCapability(rest.role, "money.view")) applyMoneyRedaction(req, res);
     next();
   } catch {
     return res.status(401).json({ message: "Invalid or expired token" });
