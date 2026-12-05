@@ -286,7 +286,9 @@ export function OrdersPage() {
                   ) : (
                     <DuePill days={days} overdue={overdue} text={daysLabel(days, overdue)} />
                   )}
-                  {money && (
+                  {o.forStock ? (
+                    <span className="whitespace-nowrap text-xs font-semibold text-accent">Ready-made</span>
+                  ) : money && (
                     <span className={clsx("whitespace-nowrap text-xs", balance > 0 ? "text-ink" : "text-emerald-700")}>
                       {balance > 0 ? `${formatMoney(balance)} due` : "Paid"}
                     </span>

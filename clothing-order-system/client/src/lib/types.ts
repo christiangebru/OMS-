@@ -151,6 +151,8 @@ export interface CustomerSummary {
 }
 
 export interface Order {
+  /** Made for ready-made stock (no customer). */
+  forStock?: boolean;
   _id: string;
   orderId: string;
   customerId?: string;

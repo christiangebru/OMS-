@@ -54,7 +54,7 @@ export function LabelCard({
   const body = (
     <>
       <div className="label-top">
-        <span className="label-kind">{KIND_TEXT[label.kind]}</span>
+        <span className="label-kind">{label.stock && label.kind !== "order" ? "Ready-made" : KIND_TEXT[label.kind]}</span>
         {urgent && <span className="label-priority">{label.priority}</span>}
       </div>
       <p className="label-title">{label.title}</p>

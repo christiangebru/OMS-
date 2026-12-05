@@ -66,7 +66,7 @@ export function OwedPage() {
                       {r.lastPaymentAt ? ` · last paid ${formatDate(r.lastPaymentAt)}` : " · nothing paid yet"}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <p className="font-semibold tabular text-red-700">{formatMoney(r.balance)}</p>
                     <p className="text-xs text-ink-muted">
                       paid {formatMoney(r.paid)} of {formatMoney(r.totalAgreedPrice)}

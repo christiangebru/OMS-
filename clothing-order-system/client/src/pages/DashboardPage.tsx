@@ -21,6 +21,7 @@ type OrderState = "late" | "due" | "ready" | "in_production" | "not_started";
 
 interface Overview {
   orders: { open: number; late: number; due: number; ready: number; inProduction: number; notStarted: number; newToday: number };
+  stock?: { inProduction: number; inStock: number };
   /** Null unless the login sees business totals (the owner). */
   money: {
     receivedToday: number;
@@ -33,6 +34,8 @@ interface Overview {
     oldestOwed: { orderId: string; customerName: string; balance: number; days: number } | null;
     newOrdersThisWeek: number;
     newOrderValueThisWeek: number;
+    /** Ready-made pieces sold in the showroom (already inside the cash figures). */
+    shopSalesThisWeek?: number;
     weeks: Array<{ weekStart: string; received: number; orderValue: number }>;
   } | null;
   attention: Array<{
@@ -100,7 +103,12 @@ function OfficeDashboard() {
             {today}
             {data &&
               ` · ${plural(data.orders.open, "open order")} · ${data.orders.inProduction} in production · ${data.orders.notStarted} not started` +
-                (data.orders.newToday ? ` · ${data.orders.newToday} new today` : "")}
+                (data.orders.newToday ? ` · ${data.orders.newToday} new today` : "") +
+                (data.stock?.inStock
+                  ? ` · ${data.stock.inStock} ready-made in stock`
+                  : data.stock?.inProduction
+                    ? ` · ${data.stock.inProduction} ready-made being made`
+                    : "")}
           </p>
         </div>
         <div className="flex gap-2">
@@ -358,6 +366,12 @@ function Money({ money }: { money: NonNullable<Overview["money"]> }) {
             {money.newOrdersThisWeek} · {formatMoney(money.newOrderValueThisWeek)}
           </dd>
         </div>
+        {(money.shopSalesThisWeek || 0) > 0 && (
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-muted">Of which showroom sales</dt>
+            <dd className="tabular text-ink">{formatMoney(money.shopSalesThisWeek)}</dd>
+          </div>
+        )}
         <div className="flex justify-between gap-3">
           <dt className="text-ink-muted">Still to collect</dt>
           <dd className="tabular font-medium text-ink">{formatMoney(money.owed)}</dd>

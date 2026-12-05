@@ -341,7 +341,8 @@ export function LabelsWorkspacePage() {
                     <div>
                       <p className="font-mono text-base font-semibold text-ink">{shortOrderId(g.orderId)}</p>
                       <p className="text-xs text-ink-muted">
-                        {g.customer} · due {formatDate(g.order.due)} · {all.length} sticker{all.length === 1 ? "" : "s"}
+                        {g.customer}
+                        {g.order.due ? ` · due ${formatDate(g.order.due)}` : ""} · {all.length} sticker{all.length === 1 ? "" : "s"}
                       </p>
                     </div>
                     {selecting && (

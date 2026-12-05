@@ -281,7 +281,7 @@ export function CameraScanPane({ onDecoded }: { onDecoded: (code: string) => voi
                 : cameraOn
                   ? "Hold the label 10–20 cm away, barcode inside the box"
                   : failed
-                    ? "Camera could not start — type the code on the right"
+                    ? "Camera could not start — type the code instead"
                     : status}
             </p>
           </div>

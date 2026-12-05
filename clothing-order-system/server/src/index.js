@@ -18,6 +18,8 @@ import clothingTypeRoutes from "./routes/clothingTypes.js";
 import productionRoutes from "./routes/production.js";
 import orderGroupRoutes from "./routes/orderGroups.js";
 import paymentRoutes from "./routes/payments.js";
+import stockRoutes from "./routes/stock.js";
+import showroomRoutes from "./routes/showroom.js";
 import userRoutes from "./routes/users.js";
 import offSiteRoutes from "./routes/offSite.js";
 import { refreshStatisticSnapshot } from "./utils/stats.js";
@@ -59,6 +61,8 @@ app.use("/api/clothing-types", clothingTypeRoutes);
 app.use("/api/production", productionRoutes);
 app.use("/api/order-groups", orderGroupRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/stock", stockRoutes);
+app.use("/api/showroom", showroomRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/analytics", analyticsRoutes);
 

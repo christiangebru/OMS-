@@ -44,6 +44,8 @@ model Customer {
   notes          String   @default("")
   /// Close customer who may take garments before paying in full (the delivery warning stays quiet).
   trusted        Boolean  @default(false)
+  /// The built-in "Ready-made stock" record that stock orders belong to (hidden from customer lists).
+  isStock        Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -119,6 +121,8 @@ model Order {
   notes                         String    @default("")
   /// none | all | selected — part labels chosen at the last ordering step
   partLabelMode                 String    @default("none")
+  /// Made in the workshop for ready-made stock (no customer); each piece is its own garment with its sale price in unitPrice.
+  forStock                      Boolean   @default(false)
   barcodeValue                  String    @unique
   barcodeGeneratedAt            DateTime
   /// Set when the order barcode is scanned to pack (all garments complete).
@@ -138,6 +142,7 @@ model Order {
   @@index([groupId])
   @@index([groupCode])
   @@index([productionStatus])
+  @@index([forStock])
   @@map("orders")
 }
 
@@ -204,10 +209,14 @@ model OrderItem {
   printPartLabel     Boolean   @default(false)
   /// Given to the customer (part delivery, or with the whole order).
   handedOverAt       DateTime?
+  /// Ready-made piece sold in the showroom: the sale and the price it went for.
+  saleId             String?
+  soldPrice          Float?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   orderRel    Order             @relation(fields: [order], references: [id], onDelete: Cascade)
+  sale        Sale?             @relation(fields: [saleId], references: [id], onDelete: SetNull)
   parentItem  OrderItem?        @relation("GarmentParts", fields: [parentItemId], references: [id], onDelete: Cascade)
   parts       OrderItem[]       @relation("GarmentParts")
   images      OrderItemImage[]
@@ -220,7 +229,30 @@ model OrderItem {
   @@index([parentItemId])
   @@index([itemKind])
   @@index([audience])
+  @@index([saleId])
   @@map("order_items")
+}
+
+/// One showroom sale of ready-made pieces (a receipt).
+model Sale {
+  id            String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId      String   @default("default")
+  saleNo        String   @unique
+  saleTotal     Float    @default(0)
+  /// cash | telebirr | cbe_birr | bank | other
+  method        String   @default("cash")
+  customerName  String   @default("")
+  customerPhone String   @default("")
+  note          String   @default("")
+  soldBy        String?
+  soldAt        DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  items OrderItem[]
+
+  @@index([tenantId])
+  @@index([soldAt])
+  @@map("sales")
 }
 
 model OrderItemImage {

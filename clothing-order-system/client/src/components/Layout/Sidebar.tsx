@@ -30,12 +30,15 @@ export function Sidebar() {
   );
 }
 
-function NavGroup({
+export function NavGroup({
   label,
-  items
+  items,
+  large = false
 }: {
   label: string;
   items: { to: string; label: string; end?: boolean }[];
+  /** Phone menu: taller rows so they are easy to tap. */
+  large?: boolean;
 }) {
   if (!items.length) return null;
   return (
@@ -53,7 +56,8 @@ function NavGroup({
             end={l.end}
             className={({ isActive }) =>
               clsx(
-                "block rounded-control px-3 py-2 text-sm transition-colors",
+                "block rounded-control px-3 text-sm transition-colors",
+                large ? "py-3 text-base" : "py-2",
                 isActive
                   ? "bg-accent-soft font-medium text-accent"
                   : "text-ink-muted hover:bg-canvas hover:text-ink"
