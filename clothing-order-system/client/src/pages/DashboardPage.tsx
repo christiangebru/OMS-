@@ -67,8 +67,22 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/**
+ * Each login lands on its own home:
+ *  - owner, admin → the whole business (orders, money for the owner, workshop)
+ *  - manager      → the workshop: who needs a worker, what goes to makers, who is busy
+ *  - staff        → the front desk: who to hand over to or call, no workshop internals
+ */
+type HomeKind = "office" | "workshop" | "front";
+function homeKind(role?: string): HomeKind {
+  if (role === "manager") return "workshop";
+  if (role === "reception") return "front";
+  return "office";
+}
+
 function OfficeDashboard() {
   const { user } = useAuth();
+  const kind = homeKind(user?.role);
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const hydrated = useRef(false);
@@ -106,11 +120,11 @@ function OfficeDashboard() {
         <div className="flex gap-2">
           {canWriteOrders(user?.role) && (
             <Link to="/orders/new">
-              <Button>New order</Button>
+              <Button variant={kind === "workshop" ? "secondary" : "primary"}>New order</Button>
             </Link>
           )}
           <Link to="/scan">
-            <Button variant="secondary">Scan</Button>
+            <Button variant={kind === "workshop" ? "primary" : "secondary"}>Scan</Button>
           </Link>
         </div>
       </header>
@@ -128,16 +142,27 @@ function OfficeDashboard() {
         </div>
       ) : (
         <>
-          <Pulse data={data} />
-          {data.money ? (
-            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+          <Pulse data={data} kind={kind} />
+          {kind === "workshop" ? (
+            <>
+              <Workshop workshop={data.workshop} crew />
               <Attention rows={data.attention} />
-              <Money money={data.money} />
-            </div>
+            </>
+          ) : kind === "front" ? (
+            <Attention rows={data.attention} readyFirst />
           ) : (
-            <Attention rows={data.attention} />
+            <>
+              {data.money ? (
+                <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+                  <Attention rows={data.attention} />
+                  <Money money={data.money} />
+                </div>
+              ) : (
+                <Attention rows={data.attention} />
+              )}
+              <Workshop workshop={data.workshop} crew={isManagerRole(user?.role)} />
+            </>
           )}
-          <Workshop workshop={data.workshop} crew={isManagerRole(user?.role)} />
         </>
       )}
     </div>
@@ -145,8 +170,69 @@ function OfficeDashboard() {
 }
 
 /** Tiles that answer "are we OK?" at a glance (money only for the owner). */
-function Pulse({ data }: { data: Overview }) {
-  const { orders, money } = data;
+function Pulse({ data, kind }: { data: Overview; kind: HomeKind }) {
+  const { orders, money, workshop } = data;
+  if (kind === "workshop") {
+    return (
+      <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile
+          to="/production"
+          tone={orders.late ? "bad" : "good"}
+          label="Late"
+          value={orders.late ? plural(orders.late, "order") : "Nothing late"}
+          note={orders.late ? "Past the due date, not finished" : "Every order is on time"}
+        />
+        <Tile
+          to="/distribution"
+          tone={workshop.needsWorker ? "warn" : "good"}
+          label="Need a worker"
+          value={workshop.needsWorker ? String(workshop.needsWorker) : "All covered"}
+          note={workshop.needsWorker ? "garments waiting for a worker" : "Every garment has a worker"}
+        />
+        <Tile
+          to="/off-site"
+          tone={workshop.toSend ? "warn" : "neutral"}
+          label="To send to makers"
+          value={workshop.toSend ? String(workshop.toSend) : "Nothing to send"}
+          note={workshop.toSend ? "garments to send — pick the maker" : "Nothing waiting to go out"}
+        />
+        <Tile
+          to="/off-site"
+          tone="neutral"
+          label="Away at makers"
+          value={workshop.away ? String(workshop.away) : "None away"}
+          note={workshop.away ? "garments waiting to come back" : "Everything is in the workshop"}
+        />
+      </section>
+    );
+  }
+  if (kind === "front") {
+    return (
+      <section aria-label="At a glance" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Tile
+          to="/orders"
+          tone={orders.ready ? "good" : "neutral"}
+          label="Ready to hand over"
+          value={plural(orders.ready, "order")}
+          note={orders.ready ? "Finished — call the customer" : "Nothing waiting for pickup"}
+        />
+        <Tile
+          to="/orders"
+          tone={orders.due ? "warn" : "neutral"}
+          label="Due this week"
+          value={plural(orders.due, "order")}
+          note={orders.due ? "Customers coming soon" : "Nothing else due in the next 7 days"}
+        />
+        <Tile
+          to="/orders"
+          tone={orders.late ? "bad" : "good"}
+          label="Late"
+          value={orders.late ? plural(orders.late, "order") : "Nothing late"}
+          note={orders.late ? "Past the due date — let the customer know" : "Every order is on time"}
+        />
+      </section>
+    );
+  }
   return (
     <section aria-label="At a glance" className={clsx("grid gap-3", money ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
       <Tile
@@ -237,8 +323,10 @@ function stateChip(r: Overview["attention"][number]) {
 }
 
 /** One row per order: late first, then ready to hand over, then due soon. */
-function Attention({ rows }: { rows: Overview["attention"] }) {
+function Attention({ rows: all, readyFirst }: { rows: Overview["attention"]; readyFirst?: boolean }) {
   const LIMIT = 8;
+  // The front desk starts with who can be handed their order.
+  const rows = readyFirst ? [...all].sort((a, b) => Number(b.state === "ready") - Number(a.state === "ready")) : all;
   const shown = rows.slice(0, LIMIT);
   return (
     <section className="rounded-control border border-line bg-surface">

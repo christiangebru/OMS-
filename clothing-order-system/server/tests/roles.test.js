@@ -83,7 +83,8 @@ describe("what each login can see", () => {
   it("staff (front desk) sees no workers and cannot assign", async () => {
     expect((await get("reception", "/api/staff")).status).toBe(403);
     expect((await get("reception", "/api/production/queue")).status).toBe(403);
-    expect((await get("reception", "/api/dashboard/overview")).body.workshop.workers).toEqual([]);
+    const ws = (await get("reception", "/api/dashboard/overview")).body.workshop;
+    expect(ws).toMatchObject({ workers: [], toSend: 0, away: 0, needsWorker: 0 });
     const pay = await request(app).post(`/api/payments/order/${orderId}`).set(auth(tok.reception)).send({ amount: 500 });
     expect(pay.status).toBe(201);
   });
