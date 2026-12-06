@@ -100,7 +100,10 @@ router.get("/overview", requireCapability("dashboard"), async (req, res) => {
     const role = req.user.role;
     // Business totals are the owner's; staff and worker data are not the front desk's.
     if (!hasCapability(role, "money.totals")) data.money = null;
-    if (!hasCapability(role, "staff.read")) data.workshop.workers = [];
+    // The front desk gets no workshop internals: no workers, no what-goes-to-makers counts.
+    if (!hasCapability(role, "staff.read")) {
+      data.workshop = { stages: data.workshop.stages, toSend: 0, away: 0, needsWorker: 0, workers: [] };
+    }
     res.json(data);
   } catch (err) {
     console.error("[dashboard/overview]", err);
