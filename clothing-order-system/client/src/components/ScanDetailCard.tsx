@@ -8,6 +8,7 @@ import { ProductionTimeline } from "@/components/ProductionTimeline";
 import { Badge } from "@/components/ui/PageHeader";
 import { garmentPath } from "@/components/GarmentCard";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 export function ScanDetailCard({ details }: { details: ScanDetails }) {
   const days = details.timing.daysRemaining;
@@ -59,7 +60,7 @@ export function ScanDetailCard({ details }: { details: ScanDetails }) {
         </div>
 
         <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label="Garment" value={details.item.clothingType}>
+          <Fact label="Garment" value={typeName(details.item.clothingType)}>
             {[audienceShortLabel(details.item.audience), details.item.fabricType, details.item.color, details.item.size]
               .filter(Boolean)
               .join(" · ")}
@@ -153,11 +154,11 @@ export function ScanDetailCard({ details }: { details: ScanDetails }) {
                 <li key={s._id} className={clsx(s.isCurrent && "font-semibold text-accent")}>
                   {s.isCurrent ? (
                     <span>
-                      {s.clothingType} — {stageLabel(s.currentStage || "unstarted")}
+                      {typeName(s.clothingType)} — {stageLabel(s.currentStage || "unstarted")}
                     </span>
                   ) : (
                     <Link to={garmentPath(s._id)} className="hover:underline">
-                      {s.clothingType} — {stageLabel(s.currentStage || "unstarted")}
+                      {typeName(s.clothingType)} — {stageLabel(s.currentStage || "unstarted")}
                     </Link>
                   )}
                 </li>

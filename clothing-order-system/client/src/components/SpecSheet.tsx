@@ -1,6 +1,7 @@
 import { Children, isValidElement } from "react";
 import type { OrderItem } from "@/lib/types";
 import { audienceShortLabel } from "@/lib/clothingAudience";
+import { typeName } from "@/lib/format";
 
 type SpecItem = Partial<OrderItem> & {
   clothingType?: string;
@@ -65,7 +66,7 @@ export function SpecSheet({ item }: { item: SpecItem }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Block title="Garment">
-        <Row k="Type" v={item.clothingType} />
+        <Row k="Type" v={typeName(item.clothingType)} />
         <Row k="Code" v={item.clothingCode} />
         <Row k="Category" v={audienceShortLabel(item.audience)} />
         <Row k="Quantity" v={item.quantity ? String(item.quantity) : ""} />

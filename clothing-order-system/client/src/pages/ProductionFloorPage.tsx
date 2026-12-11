@@ -23,6 +23,7 @@ import {
   type BoardGroup
 } from "@/lib/boardGroups";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 /**
  * Where every garment is right now: a picture of the whole floor, nothing to
@@ -244,7 +245,7 @@ function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent"
     const next = row.nextStage;
     const planned = (g.lead.plan || []).find((st) => st.stage === next)?.staff?.name;
     const to = !next ? "next step" : next === "OFF_SITE" ? "send off-site" : stageLabel(next);
-    const done = g.place === "ready" ? `${lastDoneLabel(row.lastDone)} done · ` : "";
+    const done = g.place === "ready" ? (row.lastDone === "OFF_SITE" ? `${lastDoneLabel(row.lastDone)} · ` : `${lastDoneLabel(row.lastDone)} done · `) : "";
     return { icon: g.place === "ready" ? "✓" : "→", text: `${done}next: ${to}${planned ? ` · ${planned}` : ""}`, tone: g.place === "ready" ? "accent" : "plain" };
   }
   const piled = g.rows.find((r) => r.started === false);
@@ -398,7 +399,7 @@ function OrderTree({ rows, compact = false }: { rows: QueueItem[]; compact?: boo
           <li key={r.itemId} className={clsx(!compact && "rounded-control border border-line px-3 py-2")}>
             <div className="flex items-center gap-2 text-sm">
               {!parts.length && <PlaceDot r={r} />}
-              <span className="font-semibold text-ink">{r.clothingType}</span>
+              <span className="font-semibold text-ink">{typeName(r.clothingType)}</span>
               {r.itemKind === "accessory" && (
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">accessory</span>
               )}

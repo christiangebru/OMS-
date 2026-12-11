@@ -3,6 +3,7 @@ import { apiJson, ApiError } from "@/lib/api";
 import type { Order } from "@/lib/types";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
+import { typeName } from "@/lib/format";
 
 /**
  * Part delivery: give the customer the finished garments now, the rest later.
@@ -49,7 +50,7 @@ export function HandOverPanel({ order, onDone }: { order: Order; onDone: () => v
       <div className="space-y-3 border border-line bg-surface p-4">
         {given.length > 0 && (
           <p className="text-xs text-ink-muted">
-            Already given: {given.map((g) => `${g.clothingType} (${formatDate(g.handedOverAt || "")})`).join(" · ")}
+            Already given: {given.map((g) => `${typeName(g.clothingType)} (${formatDate(g.handedOverAt || "")})`).join(" · ")}
           </p>
         )}
         {ready.length === 0 ? (
@@ -66,7 +67,7 @@ export function HandOverPanel({ order, onDone }: { order: Order; onDone: () => v
                       checked={picked.includes(it._id)}
                       onChange={(e) => setPicked((p) => (e.target.checked ? [...p, it._id] : p.filter((x) => x !== it._id)))}
                     />
-                    {it.clothingType}
+                    {typeName(it.clothingType)}
                     <span className="text-xs text-ink-muted">· finished</span>
                   </label>
                 </li>

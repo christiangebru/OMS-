@@ -51,6 +51,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { useToast } from "@/context/ToastContext";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 type Phase = "customer" | "garments" | "edit" | "schedule" | "review";
 type EditStep = 0 | 1 | 2 | 3 | 4;
@@ -587,7 +588,7 @@ export function NewOrderPage() {
       copy[idx] = editing;
       return copy;
     });
-    push(`${editing.clothingType} saved`, "ok");
+    push(`${typeName(editing.clothingType)} saved`, "ok");
     if (collectQueue.length) {
       const [next, ...rest] = collectQueue;
       setCollectQueue(rest);
@@ -818,7 +819,7 @@ export function NewOrderPage() {
                   )}
                   onClick={() => setOrderKind("stock")}
                 >
-                  For stock (ready-made)
+                  Ready-made for the shop
                 </button>
               </div>
             </fieldset>
@@ -969,7 +970,7 @@ export function NewOrderPage() {
                   >
                     <div>
                       <p className="text-sm font-medium text-ink">
-                        {i + 1}. {d.clothingType || "Untitled garment"}
+                        {i + 1}. {typeName(d.clothingType) || "Untitled garment"}
                         {d.itemKind === "accessory" ? (
                           <span className="ml-2 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
                             accessory
@@ -1026,7 +1027,7 @@ export function NewOrderPage() {
                 <ul className="mt-3 space-y-1 text-sm text-ink">
                   {designItems(designSource).map((it) => (
                     <li key={it._id || it.clothingCode}>
-                      <span className="font-medium">{it.clothingType}</span>
+                      <span className="font-medium">{typeName(it.clothingType)}</span>
                       <span className="text-ink-muted">
                         {" "}
                         · {[it.fabricType, it.color, it.length === "full" ? "Full length" : it.length === "short" ? "Short" : ""]
@@ -1061,7 +1062,7 @@ export function NewOrderPage() {
                       )}
                       onClick={() => pickAudience(opt.id)}
                     >
-                      <span className="block text-sm font-semibold">{opt.label}</span>
+                      <span className="block text-sm font-semibold">{typeName(opt.label)}</span>
                       <span
                         className={clsx(
                           "mt-1 block text-xs",
@@ -1094,7 +1095,7 @@ export function NewOrderPage() {
                           )}
                           onClick={() => setPendingMaleSet(opt.id)}
                         >
-                          {opt.label}
+                          {typeName(opt.label)}
                         </button>
                       ))}
                     </div>
@@ -1190,7 +1191,7 @@ export function NewOrderPage() {
                   : drafts.some((d) => d.key === editing.key)
                     ? "Editing: "
                     : "Adding: "}
-                {editing.clothingType || "new garment"}
+                {typeName(editing.clothingType) || "new garment"}
                 {editing.fromGroup ? (
                   <span className="ml-2 text-[11px] font-medium text-accent">
                     {editing.itemKind === "accessory" ? "Group design" : "Group design · only measurements are new"}
@@ -1299,7 +1300,7 @@ export function NewOrderPage() {
                           className="w-full rounded-control border border-line px-3 py-2 text-left text-sm hover:bg-canvas"
                           onClick={() => applyPreviousToEdit(row.item)}
                         >
-                          <span className="font-medium">{row.item.clothingType}</span>
+                          <span className="font-medium">{typeName(row.item.clothingType)}</span>
                           <span className="block text-xs text-ink-muted">
                             {row.orderId} · {row.item.fabricType} · {row.item.color}
                           </span>
@@ -1390,7 +1391,7 @@ export function NewOrderPage() {
                               editing.length === opt.id ? "bg-accent text-white" : "bg-canvas text-ink-muted hover:text-ink"
                             )}
                           >
-                            {opt.label}
+                            {typeName(opt.label)}
                           </button>
                         ))}
                       </div>
@@ -1589,7 +1590,7 @@ export function NewOrderPage() {
                 <li key={d.key} className="rounded-lg border border-line p-4">
                   <div className="flex justify-between gap-3">
                     <p className="font-semibold text-ink">
-                      {d.clothingType}
+                      {typeName(d.clothingType)}
                       {forStock && (d.pieces || 1) > 1 ? ` × ${d.pieces} pieces` : ""}
                     </p>
                     {money && (
@@ -1644,13 +1645,13 @@ export function NewOrderPage() {
                     if (!codes.length || cfg?.itemKind === "accessory") {
                       return (
                         <li key={d.key} className="text-xs text-ink-muted">
-                          {d.clothingType}: no part labels
+                          {typeName(d.clothingType)}: no part labels
                         </li>
                       );
                     }
                     return (
                       <li key={d.key}>
-                        <p className="text-sm font-medium text-ink">{d.clothingType}</p>
+                        <p className="text-sm font-medium text-ink">{typeName(d.clothingType)}</p>
                         <div className="mt-1 flex flex-wrap gap-2">
                           {codes.map((code) => {
                             const on = (d.selectedPartCodes || []).includes(code);

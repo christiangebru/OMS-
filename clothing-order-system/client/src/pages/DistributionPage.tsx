@@ -11,6 +11,7 @@ import { StepDiagram, WorkerPicker, canChange, shortStage } from "@/components/S
 import { DuePill } from "@/components/StageChip";
 import { itemCode } from "@/lib/boardGroups";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 type Filter = "all" | "missing" | "late";
 
@@ -121,7 +122,7 @@ export function DistributionPage() {
           {rows.map((row) => (
             <li key={row.itemId} className="px-4 py-3">
               <p className="mb-1.5 text-sm">
-                <span className="font-medium text-ink">{row.clothingType}</span>
+                <span className="font-medium text-ink">{typeName(row.clothingType)}</span>
                 <span className="ml-2 font-mono text-[11px] text-ink-faint">{itemCode(row)}</span>
               </p>
               <StepDiagram steps={row.plan || []} onPick={(step) => setPicking({ row, step })} />
@@ -218,7 +219,7 @@ export function DistributionPage() {
           {picking && (
             <WorkerPicker
               title={`Who does ${shortStage(picking.step.stage).toLowerCase()}?`}
-              subtitle={`${picking.row.customer?.name || "—"} · ${picking.row.clothingType}`}
+              subtitle={`${picking.row.customer?.name || "—"} · ${typeName(picking.row.clothingType)}`}
               step={picking.step}
               staff={staff}
               busy={Boolean(busy)}
