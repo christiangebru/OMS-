@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 
@@ -24,6 +24,19 @@ export function RowActions({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [flip, setFlip] = useState(false);
+
+  // Keep the menu on screen: if it would run off the left or right edge, open it the other way.
+  useLayoutEffect(() => {
+    if (!open) {
+      setFlip(false);
+      return;
+    }
+    const rect = menuRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    if (rect.left < 8 || rect.right > window.innerWidth - 8) setFlip(true);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -65,10 +78,11 @@ export function RowActions({
       {open && (
         <div
           id={menuId}
+          ref={menuRef}
           role="menu"
           className={clsx(
             "absolute z-20 mt-1 min-w-[11rem] border border-line bg-surface py-1 shadow-lg",
-            align === "right" ? "right-0" : "left-0"
+            (align === "right") !== flip ? "right-0" : "left-0"
           )}
         >
           {visible.map((action) =>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import type { Order, OrderGroup } from "@/lib/types";
 import { daysLabel, formatDate, formatMoney, productionStatusLabel, shortOrderId, stageLabel } from "@/lib/format";
@@ -19,10 +19,27 @@ const LANES = [
   { id: "in_production", label: "In production" },
   { id: "ready", label: "Ready" },
   { id: "delivered", label: "Delivered" },
-  { id: "overdue", label: "Overdue" },
+  { id: "overdue", label: "Late" },
+  { id: "week", label: "Due this week" },
   { id: "priority", label: "Priority" }
 ] as const;
 type Lane = (typeof LANES)[number]["id"];
+
+type OrderGarment = Order["items"][number];
+
+/** Identical pieces at the same step show once ("10 × Shirt · Not started"). */
+function groupGarments(garments: OrderGarment[], delivered: boolean) {
+  const groups: { key: string; count: number; item: OrderGarment; stage?: string; label?: string }[] = [];
+  for (const it of garments) {
+    const stage = delivered ? "DELIVERED" : (it.currentStage ?? undefined);
+    const label = delivered ? "Delivered" : it.stageDone && it.currentStage ? `${stageLabel(it.currentStage)} ✓` : undefined;
+    const key = [it.clothingType, stage, label].join("|");
+    const hit = groups.find((g) => g.key === key);
+    if (hit) hit.count += 1;
+    else groups.push({ key, count: 1, item: it, stage, label });
+  }
+  return groups;
+}
 
 export function OrdersPage() {
   const { user } = useAuth();
@@ -34,7 +51,9 @@ export function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<OrderGroup[]>([]);
   const [q, setQ] = useState("");
-  const [lane, setLane] = useState<Lane>("active");
+  const [params] = useSearchParams();
+  const fromLink = LANES.find((l) => l.id === params.get("lane"))?.id;
+  const [lane, setLane] = useState<Lane>(fromLink ?? "active");
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -93,6 +112,13 @@ export function OrdersPage() {
           new Date(o.requiredCompletionDate).getTime() < Date.now() &&
           !["completed", "delivered"].includes(o.productionStatus)
         );
+      }
+      if (lane === "week") {
+        if (["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus)) return false;
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const days = (new Date(o.requiredCompletionDate).getTime() - startOfToday.getTime()) / 86400000;
+        return days >= 0 && days < 7;
       }
       if (lane === "priority") return o.priority === "RUSH" || o.priority === "VIP";
       return true;
@@ -257,19 +283,13 @@ export function OrdersPage() {
                   </p>
                 </div>
                 <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-                  {garments.map((it) => (
-                    <li key={it._id} className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
-                      <span className="truncate">{it.clothingType}</span>
-                      <StageChip
-                        stage={o.productionStatus === "delivered" ? "DELIVERED" : it.currentStage}
-                        label={
-                          o.productionStatus === "delivered"
-                            ? "Delivered"
-                            : it.stageDone && it.currentStage
-                              ? `${stageLabel(it.currentStage)} ✓`
-                              : undefined
-                        }
-                      />
+                  {groupGarments(garments, o.productionStatus === "delivered").map((g) => (
+                    <li key={g.key} className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
+                      <span className="truncate">
+                        {g.count > 1 ? `${g.count} × ` : ""}
+                        {g.item.clothingType}
+                      </span>
+                      <StageChip stage={g.stage} label={g.label} />
                     </li>
                   ))}
                 </ul>
