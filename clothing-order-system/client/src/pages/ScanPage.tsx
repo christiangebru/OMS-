@@ -1111,7 +1111,7 @@ function EditReadyMade({
 
 /**
  * The first thing the scanner says: a ready-made piece for the shop (with its
- * sale price for logins that see money), or a customer's order that is not for sale.
+ * sale price for logins that see money), and nothing for a customer's order.
  */
 function KindBand({ details }: { details: ScanDetails }) {
   if (details.order.forStock) {
@@ -1128,15 +1128,8 @@ function KindBand({ details }: { details: ScanDetails }) {
       </div>
     );
   }
-  return (
-    <div className="rounded-control bg-ink px-4 py-3 text-white">
-      <p className="font-semibold">Customer order · not for sale</p>
-      <p className="text-xs text-white/80">
-        Made for {details.customer?.name || "a customer"}
-        {details.customer?.phone ? `, ${details.customer.phone}` : ""}
-      </p>
-    </div>
-  );
+  // A customer's garment needs no banner: the customer name is the card right below.
+  return null;
 }
 
 function Fact({ k, v }: { k: string; v?: string }) {

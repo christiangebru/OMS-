@@ -210,21 +210,21 @@ function Pulse({ data, kind }: { data: Overview; kind: HomeKind }) {
     return (
       <section aria-label="At a glance" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Tile
-          to="/orders"
+          to="/orders?lane=ready"
           tone={orders.ready ? "good" : "neutral"}
           label="Ready to hand over"
           value={plural(orders.ready, "order")}
           note={orders.ready ? "Finished — call the customer" : "Nothing waiting for pickup"}
         />
         <Tile
-          to="/orders"
+          to="/orders?lane=week"
           tone={orders.due ? "warn" : "neutral"}
           label="Due this week"
           value={plural(orders.due, "order")}
           note={orders.due ? "Customers coming soon" : "Nothing else due in the next 7 days"}
         />
         <Tile
-          to="/orders"
+          to="/orders?lane=overdue"
           tone={orders.late ? "bad" : "good"}
           label="Late"
           value={orders.late ? plural(orders.late, "order") : "Nothing late"}
@@ -236,21 +236,21 @@ function Pulse({ data, kind }: { data: Overview; kind: HomeKind }) {
   return (
     <section aria-label="At a glance" className={clsx("grid gap-3", money ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
       <Tile
-        to="/orders"
+        to="/orders?lane=overdue"
         tone={orders.late ? "bad" : "good"}
         label="Late"
         value={orders.late ? plural(orders.late, "order") : "Nothing late"}
         note={orders.late ? "Past the due date, not finished" : "Every order is on time"}
       />
       <Tile
-        to="/orders"
+        to="/orders?lane=week"
         tone={orders.due ? "warn" : "neutral"}
         label="Due this week"
         value={plural(orders.due, "order")}
         note={orders.due ? "Not finished yet — keep them moving" : "Nothing else due in the next 7 days"}
       />
       <Tile
-        to="/orders"
+        to="/orders?lane=ready"
         tone={orders.ready ? "good" : "neutral"}
         label="Ready to hand over"
         value={plural(orders.ready, "order")}

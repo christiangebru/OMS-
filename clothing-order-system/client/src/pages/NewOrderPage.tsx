@@ -1262,23 +1262,34 @@ export function NewOrderPage() {
                     Copied from a previous garment. Change anything that is different this time.
                   </p>
                 )}
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant={reuseMode === "scratch" ? "primary" : "secondary"}
-                    onClick={() => setReuseMode("scratch")}
-                  >
-                    Start from scratch
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={reuseMode === "previous" ? "primary" : "secondary"}
-                    onClick={() => setReuseMode("previous")}
-                    disabled={!previousItems.length}
-                  >
-                    Use previous garment
-                  </Button>
-                </div>
+                {previousItems.length ? (
+                  <div role="group" aria-label="Where to start" className="flex flex-wrap gap-2">
+                    {([
+                      ["scratch", "New garment"],
+                      ["previous", "Copy a previous garment"]
+                    ] as const).map(([mode, text]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={reuseMode === mode}
+                        onClick={() => setReuseMode(mode)}
+                        className={clsx(
+                          "min-h-12 rounded-control border px-4 text-sm font-semibold",
+                          reuseMode === mode
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-line bg-surface text-ink hover:bg-canvas"
+                        )}
+                      >
+                        {reuseMode === mode ? "✓ " : ""}
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-muted">
+                    A new garment. This customer has nothing to copy yet — press Continue to take measurements.
+                  </p>
+                )}
                 {reuseMode === "previous" && (
                   <ul className="space-y-2">
                     {previousItems.map((row) => (
