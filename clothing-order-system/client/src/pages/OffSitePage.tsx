@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import type { OffSiteTrip, OrderItem } from "@/lib/types";
-import { formatDate, shortOrderId, stageLabel } from "@/lib/format";
+import { formatDate, shortOrderId, stageLabel, typeName } from "@/lib/format";
 import { PageHeader, EmptyState, ErrorState, Skeleton, Badge } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { LabelCard } from "@/components/LabelCard";
@@ -54,6 +54,43 @@ function telegramLink(text: string) {
   return `https://t.me/share/url?url=${encodeURIComponent(first)}&text=${encodeURIComponent(rest.join("\n"))}`;
 }
 
+/**
+ * Identical pieces of one order that go to the same maker for the same work are
+ * one card ("6 × Shirt"). Pieces that come back needing their own printed label
+ * (made entirely outside) and parts of a garment stay single.
+ */
+function groupRows(rows: Row[]): Row[][] {
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const single = r.outsourced || r.itemKind === "part";
+    const key = single
+      ? `one:${r.itemId}`
+      : [
+          r.orderId,
+          r.clothingType,
+          (r.offSiteFor || []).join("+"),
+          sizes(r.measurements),
+          r.trip?.handlerName || "",
+          r.trip?.expectedReturnAt || ""
+        ].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  }
+  return [...groups.values()];
+}
+
+/** One message for a stack of identical pieces: every code, one set of details. */
+function combinedRow(rows: Row[]): Row {
+  if (rows.length === 1) return rows[0];
+  const first = rows[0];
+  const codes = rows.map((r) => r.code).join(", ");
+  const lines = first.message.split("\n");
+  lines[0] = `${rows.length} × ${typeName(first.clothingType)} · ${first.customer.name || "Customer"} · ${codes}`;
+  const last = lines.length - 1;
+  if (/^Please write /.test(lines[last])) lines[last] = "Please write each code on its garment.";
+  return { ...first, code: codes, message: lines.join("\n") };
+}
+
 const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
 /**
@@ -65,7 +102,7 @@ export function OffSitePage() {
   const [data, setData] = useState<{ away: Row[]; toSend: Row[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [sending, setSending] = useState<Row | null>(null);
+  const [sending, setSending] = useState<Row[] | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", due: "" });
   const [messageFor, setMessageFor] = useState<Row | null>(null);
   const [returned, setReturned] = useState<Label | null>(null);
@@ -105,9 +142,9 @@ export function OffSitePage() {
     opened.current = sendParam;
     const row = data.toSend.find((r) => r.itemId === sendParam);
     if (row) {
-      startSend(row);
+      startSend(groupRows(data.toSend).find((g) => g.some((r) => r.itemId === sendParam)) || [row]);
       requestAnimationFrame(() =>
-        document.getElementById(`send-${row.itemId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
+        document.getElementById(`send-${(groupRows(data.toSend).find((g) => g.some((r) => r.itemId === sendParam)) || [row])[0].itemId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
       );
     } else if (data.away.some((r) => r.itemId === sendParam)) {
       push("It is already away", "ok");
@@ -120,6 +157,7 @@ export function OffSitePage() {
   }, [data, sendParam]);
 
   const toSend = (data?.toSend || []).filter(match);
+  const toSendStacks = groupRows(toSend);
   const awayGroups = useMemo(() => {
     const groups = new Map<string, Row[]>();
     for (const r of (data?.away || []).filter(match)) {
@@ -127,32 +165,36 @@ export function OffSitePage() {
       if (!groups.has(who)) groups.set(who, []);
       groups.get(who)!.push(r);
     }
-    return [...groups.entries()];
+    return [...groups.entries()].map(([who, rows]) => [who, groupRows(rows)] as const);
   }, [data, match]);
   const knownMakers = useMemo(
     () => [...new Set((data?.away || []).map((r) => r.trip?.handlerName?.trim()).filter(Boolean) as string[])],
     [data]
   );
 
-  function startSend(r: Row) {
-    setSending(r);
-    setForm({ name: knownMakers[0] || "", phone: "", due: r.due ? String(r.due).slice(0, 10) : "" });
+  function startSend(rows: Row[]) {
+    setSending(rows);
+    setForm({ name: knownMakers[0] || "", phone: "", due: rows[0].due ? String(rows[0].due).slice(0, 10) : "" });
   }
 
   async function confirmSend() {
     if (!sending) return;
-    setBusy(sending.itemId);
+    setBusy(sending[0].itemId);
     try {
-      const res = await apiJson<{ row: Row }>(`/api/off-site/items/${sending.itemId}/send`, {
-        method: "POST",
-        body: JSON.stringify({
-          offSiteHandlerName: form.name.trim(),
-          offSiteHandlerPhone: form.phone.trim(),
-          expectedReturnAt: form.due || undefined
-        })
-      });
+      const sent: Row[] = [];
+      for (const r of sending) {
+        const res = await apiJson<{ row: Row }>(`/api/off-site/items/${r.itemId}/send`, {
+          method: "POST",
+          body: JSON.stringify({
+            offSiteHandlerName: form.name.trim(),
+            offSiteHandlerPhone: form.phone.trim(),
+            expectedReturnAt: form.due || undefined
+          })
+        });
+        sent.push(res.row);
+      }
       setSending(null);
-      setMessageFor(res.row);
+      setMessageFor(combinedRow(sent));
       await load();
     } catch (e) {
       setErr(describeApiError(e, "Could not mark as sent"));
@@ -178,15 +220,19 @@ export function OffSitePage() {
     }
   }
 
-  async function markBack(r: Row) {
+  async function markBack(rows: Row[]) {
+    const r = rows[0];
     setBusy(r.itemId);
     try {
-      const res = await apiJson<{ completed: boolean; code: string }>(`/api/off-site/items/${r.itemId}/back`, {
-        method: "POST",
-        body: "{}"
-      });
-      push(`${res.code} is back`, "ok");
-      if (r.outsourced) {
+      let res = { completed: false, code: r.code };
+      for (const one of rows) {
+        res = await apiJson<{ completed: boolean; code: string }>(`/api/off-site/items/${one.itemId}/back`, {
+          method: "POST",
+          body: "{}"
+        });
+      }
+      push(rows.length > 1 ? `${rows.length} pieces are back` : `${res.code} is back`, "ok");
+      if (r.outsourced && rows.length === 1) {
         // It never had a label: print it now, to stick on.
         setReturned({
           key: `back-${r.itemId}`,
@@ -233,20 +279,22 @@ export function OffSitePage() {
           <>
             <section className="space-y-3">
               <h2 className="text-sm font-semibold text-ink">
-                To send <span className="text-ink-muted">({toSend.length})</span>
+                To send <span className="text-ink-muted">({toSend.length} {toSend.length === 1 ? "piece" : "pieces"})</span>
               </h2>
               {toSend.length === 0 ? (
                 <p className="text-sm text-ink-muted">Nothing waiting to be sent.</p>
               ) : (
                 <ul className="space-y-2">
-                  {toSend.map((r) => (
+                  {toSendStacks.map((rows) => {
+                    const r = rows[0];
+                    return (
                     <li
                       key={r.itemId}
                       id={`send-${r.itemId}`}
-                      className={clsx("ui-card space-y-3 p-4", sending?.itemId === r.itemId && "ring-2 ring-accent")}
+                      className={clsx("ui-card space-y-3 p-4", sending?.[0].itemId === r.itemId && "ring-2 ring-accent")}
                     >
-                      <RowHead r={r} />
-                      {sending?.itemId === r.itemId ? (
+                      <RowHead rows={rows} />
+                      {sending?.[0].itemId === r.itemId ? (
                         <div className="grid gap-2 rounded-control bg-canvas p-3 sm:grid-cols-3">
                           <label className="text-xs text-ink-muted sm:col-span-1">
                             Maker
@@ -279,7 +327,7 @@ export function OffSitePage() {
                           </label>
                           <div className="flex gap-2 sm:col-span-3">
                             <Button type="button" disabled={busy === r.itemId} onClick={confirmSend}>
-                              {busy === r.itemId ? "Saving…" : "Mark as sent & get message"}
+                              {busy === r.itemId ? "Saving…" : rows.length > 1 ? `Mark ${rows.length} as sent & get message` : "Mark as sent & get message"}
                             </Button>
                             <Button type="button" variant="ghost" onClick={() => setSending(null)}>
                               Cancel
@@ -287,12 +335,13 @@ export function OffSitePage() {
                           </div>
                         </div>
                       ) : (
-                        <Button type="button" onClick={() => startSend(r)}>
-                          Send to maker
+                        <Button type="button" onClick={() => startSend(rows)}>
+                          {rows.length > 1 ? `Send all ${rows.length} to maker` : "Send to maker"}
                         </Button>
                       )}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -307,18 +356,18 @@ export function OffSitePage() {
                 awayGroups.map(([who, rows]) => (
                   <div key={who} className="ui-card space-y-2 p-4">
                     <p className="text-sm font-semibold text-ink">
-                      {who} <span className="font-normal text-ink-muted">· {rows.length} away</span>
+                      {who} <span className="font-normal text-ink-muted">· {rows.reduce((n, g) => n + g.length, 0)} away</span>
                     </p>
                     <ul className="divide-y divide-line">
-                      {rows.map((r) => (
-                        <li key={r.itemId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                          <RowHead r={r} />
+                      {rows.map((g) => (
+                        <li key={g[0].itemId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                          <RowHead rows={g} />
                           <div className="flex gap-2">
-                            <Button type="button" variant="ghost" size="sm" onClick={() => setMessageFor(r)}>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setMessageFor(combinedRow(g))}>
                               Message
                             </Button>
-                            <Button type="button" size="sm" disabled={busy === r.itemId} onClick={() => void markBack(r)}>
-                              {busy === r.itemId ? "…" : "It came back"}
+                            <Button type="button" size="sm" disabled={busy === g[0].itemId} onClick={() => void markBack(g)}>
+                              {busy === g[0].itemId ? "…" : g.length > 1 ? `All ${g.length} came back` : "It came back"}
                             </Button>
                           </div>
                         </li>
@@ -399,16 +448,19 @@ export function OffSitePage() {
   );
 }
 
-function RowHead({ r }: { r: Row }) {
+function RowHead({ rows }: { rows: Row[] }) {
+  const r = rows[0];
   const trip = r.trip;
+  const many = rows.length > 1;
   return (
     <div className="min-w-0">
-      <p className="font-mono text-sm font-semibold text-ink">
-        {r.code}{" "}
+      <p className="font-mono text-sm font-semibold text-ink" title={rows.map((x) => x.code).join(", ")}>
+        {many ? `${rows[0].code} … ${rows[rows.length - 1].code}` : r.code}{" "}
         {r.priority !== "NORMAL" && <Badge tone={r.priority === "VIP" ? "accent" : "warn"}>{r.priority}</Badge>}
       </p>
       <p className="text-sm text-ink">
-        {r.clothingType} · {r.customer.name || "—"} ·{" "}
+        {many ? `${rows.length} × ` : ""}
+        {typeName(r.clothingType)} · {r.customer.name || "—"} ·{" "}
         <Link className="text-accent" to={`/orders/${encodeURIComponent(r.orderId)}`}>
           {shortOrderId(r.orderId)}
         </Link>

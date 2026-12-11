@@ -166,7 +166,7 @@ export function ProductionFloorPage() {
         <div className="-mx-4 overflow-x-auto px-4 pb-2">
           <div className="flex gap-3">
             {places.map((place) => {
-              const cards = groups.filter((g) => g.place === place);
+              const cards = stackGroups(groups.filter((g) => g.place === place));
               const ready = place === "ready";
               return (
                 <section
@@ -187,17 +187,18 @@ export function ProductionFloorPage() {
                         ready && cards.length ? "bg-white/20" : cards.length ? "bg-canvas" : "text-ink-faint"
                       )}
                     >
-                      {cards.length}
+                      {cards.reduce((n, c) => n + c.count, 0)}
                     </span>
                   </div>
                   {PLACE_HINT[place] && cards.length > 0 && (
                     <p className="mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{PLACE_HINT[place]}</p>
                   )}
                   <ul className="space-y-2">
-                    {cards.map((g) => (
+                    {cards.map(({ g, count }) => (
                       <li key={g.key}>
                         <FloorCard
                           g={g}
+                          count={count}
                           family={g.isParts ? family.get(g.rows[0].parentItemId || "") || [] : []}
                           onFloor={cardsPerOrder.get(g.lead.orderId) || 1}
                           linked={linked}
@@ -254,6 +255,23 @@ function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent"
   return { icon: "●", text: who ? `${who} working on it` : "At the station", tone: "accent" };
 }
 
+/**
+ * Identical pieces of one order at the same place and step (a ready-made batch
+ * of 10 shirts) show as one card, "10 × Shirt". Parts of a garment never stack.
+ */
+function stackGroups(groups: BoardGroup[]): { g: BoardGroup; count: number }[] {
+  const stacks = new Map<string, { g: BoardGroup; count: number }>();
+  for (const g of groups) {
+    const key = g.isParts
+      ? g.key
+      : [g.lead.orderId, g.place, g.title, g.lead.overdue ? "late" : "", statusLine(g).text].join("|");
+    const hit = stacks.get(key);
+    if (hit) hit.count += 1;
+    else stacks.set(key, { g, count: 1 });
+  }
+  return [...stacks.values()];
+}
+
 const PART_ORDER = ["UB", "LB", "BD", "WR"];
 function partOrder(code?: string) {
   const i = PART_ORDER.indexOf(String(code || "").toUpperCase());
@@ -264,6 +282,7 @@ type Linked = { id: string; pinned: boolean } | null;
 
 function FloorCard({
   g,
+  count = 1,
   family,
   onFloor,
   linked,
@@ -271,6 +290,8 @@ function FloorCard({
   onOpen
 }: {
   g: BoardGroup;
+  /** Identical pieces stacked on this card. */
+  count?: number;
   family: QueueItem[];
   /** Cards this person's order has on the floor. */
   onFloor: number;
@@ -306,7 +327,8 @@ function FloorCard({
         </div>
         <p className="mt-0.5 truncate text-xs text-ink-muted">
           {rush && <span className="mr-1 font-bold text-amber-800">{lead.priority}</span>}
-          {g.title}
+          {count > 1 ? `${count} × ` : ""}
+          {typeName(g.title)}
           {accessory && <span className="ml-1 text-[10px] uppercase tracking-wide text-ink-faint">· accessory</span>}
         </p>
         {g.isParts && family.length > 0 && (
