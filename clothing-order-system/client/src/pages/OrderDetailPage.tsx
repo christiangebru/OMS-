@@ -15,6 +15,7 @@ import { canWriteOrders, canSee, canDeleteOrders, canSeeMoney } from "@/lib/role
 import { RowActions } from "@/components/RowActions";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HandOverPanel } from "@/components/HandOverPanel";
+import { typeName } from "@/lib/format";
 
 export function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -228,7 +229,7 @@ export function OrderDetailPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-ink">{it.clothingType}</p>
+                        <p className="font-semibold text-ink">{typeName(it.clothingType)}</p>
                         <p className="font-mono text-[11px] text-ink-muted">
                           {it.labelBarcode || labelBarcode(order.orderId, order.items.indexOf(it) + 1, it.barcodeValue)}
                         </p>

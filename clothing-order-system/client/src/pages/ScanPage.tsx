@@ -16,6 +16,7 @@ import { partName } from "@/lib/labels";
 import { CLOTHING_AUDIENCE_OPTIONS } from "@/lib/clothingAudience";
 import { SmartImage } from "@/components/SmartImage";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 /** Locations and order steps: no workstation worker needed. */
 const STAFF_OPTIONAL: string[] = ["RECEIVED", "OFF_SITE", "SHOWROOM", "READY", "PACKAGING", "DELIVERED"];
@@ -312,7 +313,7 @@ export function ScanPage() {
                       {details.customer?.name || (details.order.forStock ? "Ready-made" : "—")}
                     </p>
                     <p className="text-sm text-ink-muted">
-                      {details.item?.clothingType}
+                      {typeName(details.item?.clothingType)}
                       {details.group?.name ? ` · ${details.group.name}` : ""}
                     </p>
                     <p className="mt-0.5 font-mono text-xs text-ink-faint">{code}</p>
@@ -546,7 +547,7 @@ function whereNow(d: ScanDetails) {
   if (d.order.productionStatus === "delivered") return "Delivered";
   if (m?.waitsForWhole?.length) return `Waiting for the whole garment (${m.waitsForWhole.map((s) => stageLabel(s)).join(", ")})`;
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
-  if (m && !m.received && (m.kind === "receive")) return "Not received yet";
+  if (m && !m.received && (m.kind === "receive")) return "Not arrived yet";
   return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
@@ -557,7 +558,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
       <div>
         <p className="ui-label">{move.kind === "back" ? "Came back?" : `Finished at ${stageLabel(move.fromStage || "")}?`}</p>
         <p className="text-lg font-semibold text-ink">Scan it out — back with the manager</p>
-        <p className="text-xs text-ink-muted">Then it waits on the Floor under “Ready for next step”. Next: {to}.</p>
+        <p className="text-xs text-ink-muted">Then it waits on the Floor under “Waiting for the next step”. Next: {to}.</p>
       </div>
     );
   }
@@ -907,10 +908,10 @@ function OrderScan({
                     checked={picked.includes(g._id)}
                     onChange={(e) => setPicked((p) => (e.target.checked ? [...p, g._id] : p.filter((x) => x !== g._id)))}
                   />
-                  {g.clothingType}
+                  {typeName(g.clothingType)}
                 </label>
               ) : (
-                <span className="text-ink">{g.clothingType}</span>
+                <span className="text-ink">{typeName(g.clothingType)}</span>
               )}
               <span className="text-ink-muted">{status(g)}</span>
             </li>
@@ -1033,7 +1034,7 @@ function EditReadyMade({
 
   return (
     <form onSubmit={save} className="space-y-3 border border-line bg-surface p-4">
-      <p className="text-sm font-semibold text-ink">Edit {item.clothingType}</p>
+      <p className="text-sm font-semibold text-ink">Edit {typeName(item.clothingType)}</p>
       <label className="block">
         <span className="ui-label">Sale price (ETB)</span>
         <input className="ui-input text-base tabular" type="number" min={0} inputMode="numeric" value={f.unitPrice} onChange={set("unitPrice")} />

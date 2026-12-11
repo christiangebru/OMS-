@@ -1,5 +1,6 @@
 import type { ClothingTypeConfig } from "@/lib/types";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 export function ClothingTypePicker({
   types,
@@ -30,7 +31,7 @@ export function ClothingTypePicker({
                 : "border-line bg-surface text-ink-muted hover:text-ink"
             )}
           >
-            {t.label}
+            {typeName(t.label)}
             {t.itemKind === "accessory" ? (
               <span className="ml-1 text-[10px] font-normal uppercase tracking-wide opacity-70">acc</span>
             ) : null}

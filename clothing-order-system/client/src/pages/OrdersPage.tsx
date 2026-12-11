@@ -11,6 +11,7 @@ import { canWriteOrders, canDeleteOrders, canSee, canSeeMoney } from "@/lib/role
 import { FilterChips } from "@/components/ui/FilterChips";
 import { RowActions } from "@/components/RowActions";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 const LANES = [
   { id: "all", label: "All" },
@@ -230,7 +231,7 @@ export function OrdersPage() {
                           <span>
                             <span className="font-mono text-xs font-semibold">{shortOrderId(o.orderId)}</span>
                             <span className="ml-2">{o.customerName || o.customer?.name}</span>
-                            <span className="ml-2 text-ink-muted">{o.items.filter((it) => it.itemKind !== "part").map((it) => it.clothingType).join(" · ")}</span>
+                            <span className="ml-2 text-ink-muted">{o.items.filter((it) => it.itemKind !== "part").map((it) => typeName(it.clothingType)).join(" · ")}</span>
                           </span>
                           <span className="flex items-center gap-2 text-xs text-ink-muted">
                             <StageChip
@@ -287,7 +288,7 @@ export function OrdersPage() {
                     <li key={g.key} className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
                       <span className="truncate">
                         {g.count > 1 ? `${g.count} × ` : ""}
-                        {g.item.clothingType}
+                        {typeName(g.item.clothingType)}
                       </span>
                       <StageChip stage={g.stage} label={g.label} />
                     </li>

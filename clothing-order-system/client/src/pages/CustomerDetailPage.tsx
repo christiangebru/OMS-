@@ -15,6 +15,7 @@ import { methodLabel, type Payment } from "@/lib/payments";
 import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
+import { typeName } from "@/lib/format";
 
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -337,7 +338,7 @@ export function CustomerDetailPage() {
                       </Link>
                     </td>
                     <td className="text-xs text-ink-muted">
-                      {(o.items || []).map((it) => it.clothingType).join(" · ") || "—"}
+                      {(o.items || []).map((it) => typeName(it.clothingType)).join(" · ") || "—"}
                     </td>
                     <td className="text-xs text-ink-muted">{formatDate(o.createdAt)}</td>
                     <td>
@@ -372,7 +373,7 @@ export function CustomerDetailPage() {
                   </div>
                 )}
                 <div>
-                  <p className="font-medium text-ink">{g.clothingType}</p>
+                  <p className="font-medium text-ink">{typeName(g.clothingType)}</p>
                   <p className="text-xs text-ink-muted">
                     {shortOrderId(g.orderId)} · {formatDate(g.createdAt)}
                     {g.fabric ? ` · ${g.fabric}` : ""}

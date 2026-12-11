@@ -3,6 +3,7 @@ import { imageUrlFromPath } from "@/lib/api";
 import { boardStatusLabel, formatMoney, stageLabel } from "@/lib/format";
 import { Badge } from "@/components/ui/PageHeader";
 import clsx from "clsx";
+import { typeName } from "@/lib/format";
 
 export type GarmentCardModel = {
   itemId: string;
@@ -51,7 +52,7 @@ export function GarmentCard({ garment, compact = false }: { garment: GarmentCard
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-ink">{garment.clothingType}</p>
+          <p className="truncate font-medium text-ink">{typeName(garment.clothingType)}</p>
           {garment.barcodeValue && (
             <p className="mt-0.5 font-mono text-[11px] tracking-wide text-ink-muted">{garment.barcodeValue}</p>
           )}

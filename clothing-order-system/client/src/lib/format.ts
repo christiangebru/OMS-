@@ -134,3 +134,19 @@ export function handoverLabel(status?: string | null) {
       return null;
   }
 }
+
+/**
+ * Plain names for garment types the workshop shortened ("Dress · Emb").
+ * Display only: the stored name stays as it is, so routes and old orders keep working.
+ */
+const TYPE_NAMES: Record<string, string> = {
+  "dress · emb": "Embroidered dress",
+  "dress · plain": "Plain dress",
+  "netela · emb": "Netela, embroidered",
+  "netela · tilet": "Netela with tilet",
+  "netela · tilet emb": "Netela with tilet, embroidered"
+};
+export function typeName(name?: string | null) {
+  if (!name) return "";
+  return TYPE_NAMES[name.trim().toLowerCase()] || name;
+}

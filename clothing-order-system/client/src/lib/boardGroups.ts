@@ -35,9 +35,9 @@ export const STATIONS = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING
 export const PLACES = ["new", "storage", "ready", ...STATIONS, "OFF_SITE"];
 
 export function placeLabel(place: string) {
-  if (place === "new") return "Not received";
-  if (place === "storage") return "Received";
-  if (place === "ready") return "Ready for next step";
+  if (place === "new") return "Not arrived";
+  if (place === "storage") return "In storage";
+  if (place === "ready") return "Waiting for the next step";
   if (place === "done") return "Finished";
   return stageLabel(place);
 }
@@ -100,7 +100,7 @@ export function partNames(rows: QueueItem[]) {
 export function lastDoneLabel(stage?: string | null) {
   if (!stage) return "";
   if (stage === "PARTS") return "All parts";
-  if (stage === "OFF_SITE") return "Off-site trip";
+  if (stage === "OFF_SITE") return "Back from the maker";
   return stageLabel(stage);
 }
 
