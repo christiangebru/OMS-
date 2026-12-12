@@ -11,6 +11,7 @@ import {
   MM_TO_PT
 } from "../config/labels.js";
 import { renderBarcodePng } from "./barcode.js";
+import { shortTypeNames } from "./typeNames.js";
 
 function mm(n) {
   return n * MM_TO_PT;
@@ -36,9 +37,9 @@ export async function buildSingleLabelPdf(label) {
   const png = await renderBarcodePng(label.barcodeValue);
 
   const imgH = label.size === "compact" ? mm(8) : mm(12);
-  doc.fontSize(label.size === "compact" ? 6 : 7).text(label.title || "", { width: w - mm(4), align: "center" });
+  doc.fontSize(label.size === "compact" ? 6 : 7).text(shortTypeNames(label.title), { width: w - mm(4), align: "center" });
   if (label.subtitle) {
-    doc.fontSize(6).fillColor("#444").text(label.subtitle, { width: w - mm(4), align: "center" });
+    doc.fontSize(6).fillColor("#444").text(shortTypeNames(label.subtitle), { width: w - mm(4), align: "center" });
     doc.fillColor("#000");
   }
   const imgW = w - mm(6);
@@ -75,13 +76,13 @@ export async function buildBatchLabelPdf(labels) {
     const png = await renderBarcodePng(label.barcodeValue);
 
     doc.rect(x, y, cellW, cellH).stroke("#ccc");
-    doc.fontSize(label.size === "compact" ? 6 : 8).fillColor("#000").text(label.title || "", x + 4, y + 4, {
+    doc.fontSize(label.size === "compact" ? 6 : 8).fillColor("#000").text(shortTypeNames(label.title), x + 4, y + 4, {
       width: cellW - 8,
       align: "center",
       lineBreak: false
     });
     if (label.subtitle) {
-      doc.fontSize(6).fillColor("#555").text(label.subtitle, x + 4, y + 16, {
+      doc.fontSize(6).fillColor("#555").text(shortTypeNames(label.subtitle), x + 4, y + 16, {
         width: cellW - 8,
         align: "center",
         lineBreak: false
