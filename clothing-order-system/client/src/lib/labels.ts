@@ -1,5 +1,6 @@
 import type { Order, OrderItem } from "./types";
 import { formatMoney, labelBarcode } from "./format";
+import { typeName } from "@/lib/format";
 
 export type LabelKind = "order" | "garment" | "part" | "accessory";
 
@@ -80,7 +81,7 @@ export function labelsForOrder(order: Order): OrderLabels {
       kind: it.itemKind === "accessory" ? "accessory" : "garment",
       code,
       // A netela's length tells full and short apart at a glance.
-      title: it.length === "full" ? `${it.clothingType} · Full` : it.length === "short" ? `${it.clothingType} · Short` : it.clothingType,
+      title: it.length === "full" ? `${typeName(it.clothingType)} · Full` : it.length === "short" ? `${typeName(it.clothingType)} · Short` : typeName(it.clothingType),
       subtitle: stock ? stockLine(it) : customer,
       stock
     };

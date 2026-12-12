@@ -136,15 +136,16 @@ export function handoverLabel(status?: string | null) {
 }
 
 /**
- * Plain names for garment types the workshop shortened ("Dress · Emb").
+ * Short, readable names for garment types, used on screens and printed labels.
  * Display only: the stored name stays as it is, so routes and old orders keep working.
+ * Keep in step with server/src/utils/typeNames.js.
  */
 const TYPE_NAMES: Record<string, string> = {
-  "dress · emb": "Embroidered dress",
+  "dress · emb": "Emb. dress",
   "dress · plain": "Plain dress",
-  "netela · emb": "Netela, embroidered",
-  "netela · tilet": "Netela with tilet",
-  "netela · tilet emb": "Netela with tilet, embroidered"
+  "netela · emb": "Emb. netela",
+  "netela · tilet": "Tilet netela",
+  "netela · tilet emb": "Emb. tilet netela"
 };
 export function typeName(name?: string | null) {
   if (!name) return "";
