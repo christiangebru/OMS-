@@ -70,8 +70,16 @@ export type ClothingAudience = "men" | "women" | "kids_boy" | "kids_girl";
 export type ItemSetChoice = "shirt" | "trouser" | "both" | "belt" | "netela" | "garment";
 export type PartLabelMode = "none" | "all" | "selected";
 
+export type EmbroideryType = "neck_wrists" | "neck_wrists_bottom" | "full" | "netela_border" | "custom";
+export type EmbroideryDensity = "light" | "normal" | "heavy";
+
 export interface OrderItem {
   _id?: string;
+  /** Pay specs: what the embroidery is (sets the embroiderer's and designer's pay). */
+  embroideryType?: EmbroideryType | "";
+  embroideryWidthCm?: number | null;
+  embroideryLengthCm?: number | null;
+  embroideryDensity?: EmbroideryDensity | "";
   clothingCode: string;
   clothingType: string;
   fabricType: string;
@@ -348,6 +356,10 @@ export interface ScanDetails {
     audience?: string;
     length?: string;
     setChoice?: string;
+    embroideryType?: EmbroideryType | "";
+    embroideryWidthCm?: number | null;
+    embroideryLengthCm?: number | null;
+    embroideryDensity?: EmbroideryDensity | "";
     neckType: string;
     handType: string;
     notes: string;

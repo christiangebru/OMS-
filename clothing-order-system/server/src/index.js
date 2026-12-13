@@ -20,6 +20,7 @@ import orderGroupRoutes from "./routes/orderGroups.js";
 import paymentRoutes from "./routes/payments.js";
 import userRoutes from "./routes/users.js";
 import offSiteRoutes from "./routes/offSite.js";
+import payrollRoutes from "./routes/payroll.js";
 import { refreshStatisticSnapshot } from "./utils/stats.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,7 @@ app.use("/api/clothing-types", clothingTypeRoutes);
 app.use("/api/production", productionRoutes);
 app.use("/api/order-groups", orderGroupRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/payroll", payrollRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/analytics", analyticsRoutes);
 

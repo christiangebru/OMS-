@@ -1,4 +1,5 @@
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
+import { EmbroiderySpecsFields, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
 import { useEffect, useMemo, useState } from "react";
@@ -86,7 +87,7 @@ type Draft = {
   setChoice?: ItemSetChoice;
   measureScope?: MeasureScope;
   itemKind?: ItemKind;
-};
+} & EmbroiderySpecs;
 
 const EDIT_LABELS = ["Type", "Reuse", "Fit", "Specs", "Photos & price"];
 const LAST_EDIT_STEP: EditStep = 4;
@@ -216,7 +217,11 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
     audience,
     setChoice,
     measureScope: src.itemKind === "accessory" ? "none" : measureScopeForSet(setChoice),
-    itemKind: src.itemKind === "accessory" ? "accessory" : "garment"
+    itemKind: src.itemKind === "accessory" ? "accessory" : "garment",
+    embroideryType: src.embroideryType || "",
+    embroideryWidthCm: src.embroideryWidthCm ?? null,
+    embroideryLengthCm: src.embroideryLengthCm ?? null,
+    embroideryDensity: src.embroideryDensity || ""
   };
 }
 
@@ -285,6 +290,10 @@ function toPayloadItem(d: Draft) {
     audience: d.audience || undefined,
     setChoice: d.setChoice || undefined,
     itemKind: d.itemKind || "garment",
+    embroideryType: d.embroideryType || "",
+    embroideryWidthCm: d.embroideryWidthCm ?? null,
+    embroideryLengthCm: d.embroideryLengthCm ?? null,
+    embroideryDensity: d.embroideryType ? d.embroideryDensity || "normal" : "",
     images: (d.images || []).map((img) => ({
       imageUrl: img.imageUrl,
       caption: img.caption || "",
@@ -1446,6 +1455,14 @@ export function NewOrderPage() {
                   </select>
                 </Labeled>
                   </>
+                )}
+                {typeHasEmbroidery(types, editing) && (
+                  <div className="sm:col-span-2">
+                    <EmbroiderySpecsFields
+                      value={editing}
+                      onChange={(patch) => setEditing((d) => (d ? { ...d, ...patch } : d))}
+                    />
+                  </div>
                 )}
                 <div className="sm:col-span-2">
                   <Labeled label="Special instructions">

@@ -104,6 +104,23 @@ export function OffSitePage() {
   const [q, setQ] = useState("");
   const [sending, setSending] = useState<Row[] | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", due: "" });
+  /** Registered outside makers: paid from their own pay log. */
+  const [makers, setMakers] = useState<Array<{ _id: string; name: string; phone: string }>>([]);
+  useEffect(() => {
+    apiJson<Array<{ _id: string; name: string; phone: string }>>("/api/off-site/makers").then(setMakers).catch(() => {});
+  }, []);
+  const matchedMaker = makers.find((m) => m.name.trim().toLowerCase() === form.name.trim().toLowerCase()) || null;
+  async function registerMaker() {
+    try {
+      const m = await apiJson<{ _id: string; name: string; phone: string }>("/api/off-site/makers", {
+        method: "POST",
+        body: JSON.stringify({ name: form.name.trim(), phone: form.phone.trim() })
+      });
+      setMakers((list) => [...list, m]);
+    } catch (e) {
+      setErr(describeApiError(e, "Could not register the maker"));
+    }
+  }
   const [messageFor, setMessageFor] = useState<Row | null>(null);
   const [returned, setReturned] = useState<Label | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -188,6 +205,7 @@ export function OffSitePage() {
           body: JSON.stringify({
             offSiteHandlerName: form.name.trim(),
             offSiteHandlerPhone: form.phone.trim(),
+            offSiteMakerId: matchedMaker?._id || undefined,
             expectedReturnAt: form.due || undefined
           })
         });
@@ -306,6 +324,17 @@ export function OffSitePage() {
                               placeholder="Name"
                               autoFocus
                             />
+                            {form.name.trim() &&
+                              (matchedMaker ? (
+                                <span className="mt-1 block text-accent">Registered maker · goes in their pay log</span>
+                              ) : (
+                                <span className="mt-1 block">
+                                  Not registered, so not in the pay log.{" "}
+                                  <button type="button" className="font-medium text-accent underline" onClick={() => void registerMaker()}>
+                                    Register {form.name.trim()}
+                                  </button>
+                                </span>
+                              ))}
                           </label>
                           <label className="text-xs text-ink-muted">
                             Phone (optional)
@@ -382,7 +411,7 @@ export function OffSitePage() {
       </div>
 
       <datalist id="known-makers">
-        {knownMakers.map((n) => (
+        {[...new Set([...makers.map((m) => m.name), ...knownMakers])].map((n) => (
           <option key={n} value={n} />
         ))}
       </datalist>

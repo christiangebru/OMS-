@@ -51,6 +51,11 @@ export function ScanPage() {
   const [tripName, setTripName] = useState("");
   const [tripPhone, setTripPhone] = useState("");
   const [tripDue, setTripDue] = useState("");
+  /** Registered outside makers (a typed name that matches one goes in their pay log). */
+  const [makers, setMakers] = useState<Array<{ _id: string; name: string }>>([]);
+  useEffect(() => {
+    apiJson<Array<{ _id: string; name: string }>>("/api/off-site/makers").then(setMakers).catch(() => {});
+  }, []);
 
   const manager = isManagerRole(user?.role);
   const canCheck = manager || isFloorRole(user?.role);
@@ -149,7 +154,9 @@ export function ScanPage() {
   const trip = () => ({
     offSiteHandlerName: tripName.trim(),
     offSiteHandlerPhone: tripPhone.trim(),
-    expectedReturnAt: tripDue || undefined
+    expectedReturnAt: tripDue || undefined,
+    offSiteMakerId:
+      makers.find((mk) => mk.name.trim().toLowerCase() === tripName.trim().toLowerCase())?._id || undefined
   });
 
   /**
@@ -426,7 +433,12 @@ export function ScanPage() {
                   {goingOffSite && move.kind !== "receive" && !scanOutMode && !offSitePage && (
                     <div className="space-y-2 bg-amber-50 p-3">
                       <p className="text-xs font-semibold text-amber-900">Who is taking it? (optional)</p>
-                      <input value={tripName} onChange={(e) => setTripName(e.target.value)} className="ui-input mt-0" placeholder="Name" maxLength={120} />
+                      <input value={tripName} onChange={(e) => setTripName(e.target.value)} className="ui-input mt-0" placeholder="Name" maxLength={120} list="scan-makers" />
+                      <datalist id="scan-makers">
+                        {makers.map((mk) => (
+                          <option key={mk._id} value={mk.name} />
+                        ))}
+                      </datalist>
                       <div className="grid grid-cols-2 gap-2">
                         <input value={tripPhone} onChange={(e) => setTripPhone(e.target.value)} className="ui-input mt-0" placeholder="Phone" inputMode="tel" maxLength={40} />
                         <input type="date" value={tripDue} onChange={(e) => setTripDue(e.target.value)} className="ui-input mt-0" aria-label="Expected back" />

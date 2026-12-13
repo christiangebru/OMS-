@@ -21,6 +21,8 @@ import { publicImageUrl } from "../utils/publicImage.js";
 import { operationalItemBarcode, operationalPartBarcode } from "../utils/barcode.js";
 import { syncOrderStatusFromItems } from "../utils/syncOrderFromStages.js";
 import { buildScanDetails } from "../utils/scanDetails.js";
+import { recordPayForCheckpoint } from "../utils/payroll.js";
+import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 
 /**
  * Off-site work without a scan: garments made by outside makers (the trouser)
@@ -115,6 +117,56 @@ function hasNeckAndSleeve(item) {
   return item.itemKind !== "accessory" && !/trouser|pant/i.test(String(item.clothingType || ""));
 }
 
+/** Registered outside makers (picked when sending; paid from their own pay log). */
+router.get("/makers", async (req, res) => {
+  const where = { tenantId: DEFAULT_TENANT_ID };
+  if (req.query.includeInactive !== "true") where.active = true;
+  const makers = await prisma.offSiteMaker.findMany({ where, orderBy: { name: "asc" } });
+  res.json(makers.map((m) => ({ _id: m.id, name: m.name, phone: m.phone, notes: m.notes, active: m.active })));
+});
+
+router.post(
+  "/makers",
+  body("name").trim().notEmpty().withMessage("Enter the maker's name").isLength({ max: 120 }),
+  body("phone").optional().isString().isLength({ max: 40 }),
+  body("notes").optional().isString().isLength({ max: 300 }),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array(), message: errors.array()[0]?.msg });
+    const m = await prisma.offSiteMaker.create({
+      data: {
+        tenantId: DEFAULT_TENANT_ID,
+        name: clip(req.body.name, 120),
+        phone: clip(req.body.phone, 40),
+        notes: clip(req.body.notes, 300)
+      }
+    });
+    res.status(201).json({ _id: m.id, name: m.name, phone: m.phone, notes: m.notes, active: m.active });
+  }
+);
+
+router.patch(
+  "/makers/:id",
+  param("id").custom(isRecordId),
+  body("name").optional().trim().notEmpty().isLength({ max: 120 }),
+  body("phone").optional().isString().isLength({ max: 40 }),
+  body("notes").optional().isString().isLength({ max: 300 }),
+  body("active").optional().isBoolean(),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array(), message: errors.array()[0]?.msg });
+    const found = await prisma.offSiteMaker.findFirst({ where: { id: req.params.id, tenantId: DEFAULT_TENANT_ID } });
+    if (!found) return res.status(404).json({ message: "Maker not found" });
+    const data = {};
+    if (req.body.name !== undefined) data.name = clip(req.body.name, 120);
+    if (req.body.phone !== undefined) data.phone = clip(req.body.phone, 40);
+    if (req.body.notes !== undefined) data.notes = clip(req.body.notes, 300);
+    if (req.body.active !== undefined) data.active = Boolean(req.body.active);
+    const m = await prisma.offSiteMaker.update({ where: { id: found.id }, data });
+    res.json({ _id: m.id, name: m.name, phone: m.phone, notes: m.notes, active: m.active });
+  }
+);
+
 router.get("/", async (_req, res) => {
   // Every garment in an open order that is away now, or whose next step is an
   // off-site trip (outsourced garments, the shirt's cutting, netela fringes…).
@@ -161,6 +213,7 @@ router.post(
   body("offSiteHandlerName").optional({ nullable: true }).isString().isLength({ max: 120 }),
   body("offSiteHandlerPhone").optional({ nullable: true }).isString().isLength({ max: 40 }),
   body("expectedReturnAt").optional({ nullable: true, checkFalsy: true }).isISO8601(),
+  body("offSiteMakerId").optional({ nullable: true, checkFalsy: true }).custom(isRecordId),
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -190,7 +243,16 @@ router.post(
         message: `This ${partLabel(item.partCode).toLowerCase()} goes with the whole garment. Send the garment's own label.`
       });
     }
-    const handler = clip(req.body.offSiteHandlerName, 120);
+    let handler = clip(req.body.offSiteHandlerName, 120);
+    let handlerPhone = clip(req.body.offSiteHandlerPhone, 40);
+    const maker = req.body.offSiteMakerId
+      ? await prisma.offSiteMaker.findUnique({ where: { id: req.body.offSiteMakerId } })
+      : null;
+    if (req.body.offSiteMakerId && !maker) return res.status(400).json({ message: "Maker not found" });
+    if (maker) {
+      handler = handler || maker.name;
+      handlerPhone = handlerPhone || maker.phone;
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.stageCheckpoint.create({
@@ -200,7 +262,8 @@ router.post(
           checkedInAt: new Date(),
           checkedInByStaffId: null,
           offSiteHandlerName: handler,
-          offSiteHandlerPhone: clip(req.body.offSiteHandlerPhone, 40),
+          offSiteHandlerPhone: handlerPhone,
+          offSiteMakerId: maker?.id || null,
           expectedReturnAt: due && !Number.isNaN(due.getTime()) ? due : null,
           coveredStages: covered,
           notes: "Sent by message (no scan)"
@@ -255,6 +318,7 @@ router.post("/items/:id/back", param("id").custom(isRecordId), async (req, res) 
         notes: [trip.notes, "Back from off-site"].filter(Boolean).join(" | ")
       }
     });
+    await recordPayForCheckpoint(tx, trip.id);
     const after = await tx.stageCheckpoint.findMany({ where: { orderItemId: item.id } });
     const next = nextExpectedStage(after, route.stageSequence, route.offSiteStages);
     // Outsourced: it comes back finished, so it goes straight to the showroom.

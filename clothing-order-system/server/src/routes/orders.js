@@ -30,6 +30,7 @@ import {
 } from "../utils/orderItemsWrite.js";
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
 import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
+import { DENSITIES, EMBROIDERY_TYPE_KEYS } from "../utils/payroll.js";
 import { batchTitle, expandStockItems, orderDisplayName, stockCustomerId } from "../utils/stock.js";
 
 const router = Router();
@@ -83,6 +84,18 @@ function validateItems(items) {
     if (!SizeCategory.includes(size)) {
       return { ok: false, message: `${label}.size must be one of: ${SizeCategory.join(", ")}` };
     }
+    if (it.embroideryType && !EMBROIDERY_TYPE_KEYS.includes(it.embroideryType)) {
+      return { ok: false, message: `${label}.embroideryType must be one of: ${EMBROIDERY_TYPE_KEYS.join(", ")}` };
+    }
+    if (it.embroideryDensity && !DENSITIES.includes(it.embroideryDensity)) {
+      return { ok: false, message: `${label}.embroideryDensity must be one of: ${DENSITIES.join(", ")}` };
+    }
+    for (const f of ["embroideryWidthCm", "embroideryLengthCm"]) {
+      const v = it[f];
+      if (v !== undefined && v !== null && v !== "" && (!Number.isFinite(Number(v)) || Number(v) < 0 || Number(v) > 1000)) {
+        return { ok: false, message: `${label}.${f} must be a number of centimetres` };
+      }
+    }
     if (it.measurements && !GENDERS.includes(it.measurements.gender)) {
       return {
         ok: false,
@@ -119,6 +132,13 @@ function validateMensGarmentSet(set, items) {
     }
   }
   return { ok: true };
+}
+
+/** Centimetres from the form: undefined = not sent, "" / null = cleared. */
+function cmOrNull(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === "") return null;
+  return Math.round(Number(v));
 }
 
 function normalizeItemPayload(item) {
@@ -162,6 +182,11 @@ function normalizeItemPayload(item) {
     lineTotal: unitPrice * qty,
     difficultyLevel,
     itemKind: item.itemKind || undefined,
+    // Pay specs (undefined = not sent: an edit keeps what is stored).
+    embroideryType: item.embroideryType !== undefined ? String(item.embroideryType || "") : undefined,
+    embroideryDensity: item.embroideryDensity !== undefined ? String(item.embroideryDensity || "") : undefined,
+    embroideryWidthCm: cmOrNull(item.embroideryWidthCm),
+    embroideryLengthCm: cmOrNull(item.embroideryLengthCm),
     partCode: item.partCode ? String(item.partCode).toUpperCase() : "",
     offSiteStages: Array.isArray(item.offSiteStages) ? item.offSiteStages.map(String) : undefined,
     id: item.id || item._id || undefined,
@@ -678,6 +703,13 @@ router.delete(
   async (req, res) => {
     const order = await prisma.order.findUnique({ where: { orderId: req.params.orderId } });
     if (!order) return res.status(404).json({ message: "Order not found" });
+    // Workers' pay logs keep every line: an order that paid someone stays.
+    const paid = await prisma.payLine.count({ where: { orderDbId: order.id } });
+    if (paid) {
+      return res.status(409).json({
+        message: "This order is in workers' pay logs and cannot be deleted."
+      });
+    }
 
     await prisma.order.delete({ where: { id: order.id } });
     await refreshStatisticSnapshot();

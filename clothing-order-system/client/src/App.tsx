@@ -39,6 +39,8 @@ const DistributionPage = lazy(() =>
 );
 const OwedPage = lazy(() => import("@/pages/OwedPage").then((m) => ({ default: m.OwedPage })));
 const OffSitePage = lazy(() => import("@/pages/OffSitePage").then((m) => ({ default: m.OffSitePage })));
+const PayrollPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayrollPage })));
+const PayLogPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayLogPage })));
 const UsersPage = lazy(() => import("@/pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
 
@@ -116,6 +118,12 @@ function ProductionOnly({ children }: { children: ReactElement }) {
 function MoneyOnly({ children }: { children: ReactElement }) {
   const { user } = useAuth();
   if (!canSee(user?.role, "owed")) return <Navigate to="/" replace />;
+  return children;
+}
+
+function OwnerOnly({ children }: { children: ReactElement }) {
+  const { user } = useAuth();
+  if (!canSee(user?.role, "payroll")) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -226,6 +234,30 @@ export default function App() {
               <ManagerOnly>
                 <OffSitePage />
               </ManagerOnly>
+            }
+          />
+          <Route
+            path="payroll"
+            element={
+              <OwnerOnly>
+                <PayrollPage />
+              </OwnerOnly>
+            }
+          />
+          <Route
+            path="payroll/staff/:id"
+            element={
+              <OwnerOnly>
+                <PayLogPage kind="staff" />
+              </OwnerOnly>
+            }
+          />
+          <Route
+            path="payroll/makers/:id"
+            element={
+              <OwnerOnly>
+                <PayLogPage kind="makers" />
+              </OwnerOnly>
             }
           />
           <Route

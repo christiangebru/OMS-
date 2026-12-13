@@ -214,6 +214,13 @@ model OrderItem {
   /// Ready-made piece sold in the showroom: the sale and the price it went for.
   saleId             String?
   soldPrice          Float?
+  /// Pay specs (entered at order time; price the workers' pay). See utils/payroll.js.
+  /// neck_wrists | neck_wrists_bottom | full | netela_border | custom | "" (none)
+  embroideryType     String    @default("")
+  embroideryWidthCm  Int?
+  embroideryLengthCm Int?
+  /// light | normal | heavy — picks the point in the rate's price range
+  embroideryDensity  String    @default("")
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -316,19 +323,25 @@ model ProductionLog {
 }
 
 model Staff {
-  id         String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
-  tenantId   String   @default("default")
-  name       String
-  phone      String
-  role       String
-  status     String   @default("AVAILABLE")
-  skillLevel Int      @default(3)
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id            String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId      String   @default("default")
+  name          String
+  phone         String
+  role          String
+  status        String   @default("AVAILABLE")
+  skillLevel    Int      @default(3)
+  active        Boolean  @default(true)
+  /// piece (paid per garment from the scans) | salary (monthly, e.g. finishers)
+  payType       String   @default("piece")
+  /// A | B | C — sets the sewing price (separate from the 1–5 skill levels used for assigning)
+  payLevel      String   @default("")
+  monthlySalary Decimal? @db.Decimal(12, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   skills      StaffSkill[]
   assignments StaffAssignment[]
+  payLines    PayLine[]
 
   @@index([tenantId])
   @@index([active])
@@ -392,10 +405,14 @@ model StageCheckpoint {
   expectedReturnAt    DateTime?
   /// OFF_SITE trips: route stages this trip covered (trip boundary for later trips).
   coveredStages       String[]  @default([])
+  /// OFF_SITE trips: the registered outside maker (paid from their pay log). Optional.
+  offSiteMakerId      String?
 
-  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderItem    OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  offSiteMaker OffSiteMaker? @relation(fields: [offSiteMakerId], references: [id], onDelete: SetNull)
 
   @@index([orderItemId])
+  @@index([offSiteMakerId])
   @@map("stage_checkpoints")
 }
 
@@ -413,4 +430,108 @@ model StatisticSnapshot {
   updatedAt       DateTime  @updatedAt
 
   @@map("statistic_snapshots")
+}
+
+/// An outside maker (trouser maker, kuchet, off-site sewing…) who is paid from their own pay log.
+model OffSiteMaker {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId  String   @default("default")
+  name      String
+  phone     String   @default("")
+  notes     String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  checkpoints StageCheckpoint[]
+  payLines    PayLine[]
+
+  @@index([tenantId])
+  @@map("off_site_makers")
+}
+
+/// The rates in force from `startsOn`. An order's pay uses the list in force on the day it was taken.
+model PriceList {
+  id              String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId        String   @default("default")
+  startsOn        DateTime @db.Date
+  note            String   @default("")
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  rates PayRate[]
+
+  @@unique([tenantId, startsOn])
+  @@map("price_lists")
+}
+
+model PayRate {
+  id             String  @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  priceListId    String
+  /// embroidery | design | sewing | offsite
+  kind           String
+  clothingType   String  @default("")
+  /// adult | kids
+  sizeGroup      String  @default("")
+  embroideryType String  @default("")
+  widthBand      String  @default("")
+  payLevel       String  @default("")
+  /// Off-site work: the route steps one trip covers, joined with "+".
+  work           String  @default("")
+  minPrice       Decimal @default(0) @db.Decimal(12, 2)
+  maxPrice       Decimal @default(0) @db.Decimal(12, 2)
+
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+
+  @@unique([priceListId, kind, clothingType, sizeGroup, embroideryType, widthBand, payLevel, work], map: "pay_rates_cell_key")
+  @@map("pay_rates")
+}
+
+/// One line of a worker's (or outside maker's) pay log. Append-only (database trigger).
+model PayLine {
+  id               String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId         String   @default("default")
+  staffId          String?
+  offSiteMakerId   String?
+  /// earning | design_fee_in | design_fee_out | redone | salary | payment | advance | correction
+  type             String
+  amount           Decimal  @db.Decimal(12, 2)
+  /// design | embroidery | sewing | offsite
+  work             String   @default("")
+  checkpointId     String?
+  orderDbId        String?
+  orderItemId      String?
+  orderCode        String   @default("")
+  itemCode         String   @default("")
+  stage            String   @default("")
+  priceListId      String?
+  specs            Json?
+  method           String   @default("")
+  note             String   @default("")
+  needsReview      Boolean  @default(false)
+  uniqueKey        String   @unique
+  recordedByUserId String?
+  at               DateTime @default(now())
+
+  staff        Staff?        @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  offSiteMaker OffSiteMaker? @relation(fields: [offSiteMakerId], references: [id], onDelete: Restrict)
+
+  @@index([staffId, at])
+  @@index([offSiteMakerId, at])
+  @@index([orderDbId])
+  @@index([orderItemId])
+  @@map("pay_lines")
+}
+
+/// A payday. "This week" = everything since the last one.
+model PayRun {
+  id       String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  tenantId String   @default("default")
+  /// staff | offsite
+  scope    String   @default("staff")
+  ranAt    DateTime @default(now())
+  byUserId String?
+
+  @@index([tenantId, scope, ranAt])
+  @@map("pay_runs")
 }
