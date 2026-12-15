@@ -80,7 +80,13 @@ export function EmbroiderySpecsFields({
               type="button"
               aria-pressed={value.embroideryType === t.id}
               className={chip(value.embroideryType === t.id)}
-              onClick={() => onChange({ embroideryType: value.embroideryType === t.id ? "" : t.id })}
+              onClick={() =>
+                onChange(
+                  value.embroideryType === t.id
+                    ? { embroideryType: "" }
+                    : { embroideryType: t.id, embroideryDensity: value.embroideryDensity || "normal" }
+                )
+              }
             >
               {t.label}
             </button>
@@ -111,6 +117,11 @@ export function EmbroiderySpecsFields({
           />
         </label>
       </div>
+      {value.embroideryType && !value.embroideryWidthCm && (
+        <p className="rounded-control bg-amber-50 p-2 text-sm text-amber-900">
+          Add the width: it sets the price the embroiderer is paid. Without it the pay waits.
+        </p>
+      )}
       <div>
         <p className="ui-label">Density</p>
         <div className="mt-1 flex flex-wrap gap-1.5">
@@ -118,8 +129,8 @@ export function EmbroiderySpecsFields({
             <button
               key={d.id}
               type="button"
-              aria-pressed={(value.embroideryDensity || "") === d.id}
-              className={chip((value.embroideryDensity || "") === d.id)}
+              aria-pressed={(value.embroideryDensity || (value.embroideryType ? "normal" : "")) === d.id}
+              className={chip((value.embroideryDensity || (value.embroideryType ? "normal" : "")) === d.id)}
               onClick={() => onChange({ embroideryDensity: d.id })}
             >
               {d.label}

@@ -211,7 +211,7 @@ export async function recordPayForCheckpoint(tx, checkpointId) {
         work: "offsite",
         amount: p.amount,
         priceListId: p.priceListId,
-        specs: p.specs,
+        specs: { ...p.specs, priceMissing: Boolean(p.missing) },
         needsReview: Boolean(p.missing),
         note: p.missing || `Off-site: ${work.replaceAll("+", ", ").toLowerCase() || "work"}`,
         uniqueKey: `earn:offsite:${cp.id}`
@@ -286,7 +286,7 @@ export async function recordPayForCheckpoint(tx, checkpointId) {
     work: paidKind,
     amount: round2(p.amount * share),
     priceListId: p.priceListId,
-    specs: { ...p.specs, share },
+    specs: { ...p.specs, share, priceMissing: Boolean(p.missing) },
     needsReview: review,
     note: notes.join(" · ") || (paidKind === "design" ? "Design fee" : `${paidKind[0].toUpperCase()}${paidKind.slice(1)}`),
     uniqueKey: earnKey
@@ -337,6 +337,73 @@ async function chargeDesignFee(tx, garment, order, typeKey, list) {
     );
   }
   return out;
+}
+
+/**
+ * Lines written as 0 because a price (or a worker's pay level) was missing, that
+ * nobody has fixed yet. Fixing never edits them: it adds a "price_added" line.
+ */
+export async function waitingLines(tx = prisma) {
+  const lines = await tx.payLine.findMany({
+    where: { amount: 0, type: { in: ["earning", "design_fee_in"] }, needsReview: true, orderItemId: { not: null } },
+    orderBy: { at: "asc" }
+  });
+  if (!lines.length) return [];
+  const fixed = await tx.payLine.findMany({
+    where: { uniqueKey: { in: lines.map((l) => `fix:${l.id}`) } },
+    select: { uniqueKey: true }
+  });
+  const done = new Set(fixed.map((f) => f.uniqueKey));
+  return lines.filter((l) => !done.has(`fix:${l.id}`));
+}
+
+/**
+ * Price every waiting line again from the price list in force on its order's day.
+ * Runs by itself whenever prices are saved or a worker's pay level is set, so the
+ * owner never has to hunt for lines that were waiting.
+ */
+export async function repriceWaiting(tx, userId = null) {
+  let fixed = 0;
+  let added = 0;
+  for (const l of await waitingLines(tx)) {
+    const item = await tx.orderItem.findUnique({ where: { id: l.orderItemId } });
+    if (!item) continue;
+    const garment = item.parentItemId ? await tx.orderItem.findUnique({ where: { id: item.parentItemId } }) : item;
+    const order = garment ? await tx.order.findUnique({ where: { id: garment.order } }) : null;
+    if (!order) continue;
+    const staff = l.staffId ? await tx.staff.findUnique({ where: { id: l.staffId } }) : null;
+    const info = await resolveStageSequence(garment.clothingType, garment.clothingCode, garment.skipStages);
+    const list = await priceListOn(order.createdAt, tx);
+    const share = Number(l.specs?.share ?? 1) || 1;
+    const p = priceWork({ kind: l.work, list, garment, typeKey: info.key || "", payLevel: staff?.payLevel || "", work: l.specs?.work || "" });
+    const amount = round2(p.amount * share);
+    if (!amount) continue;
+    await tx.payLine.create({
+      data: {
+        tenantId: DEFAULT_TENANT_ID,
+        staffId: l.staffId,
+        offSiteMakerId: l.offSiteMakerId,
+        type: "price_added",
+        amount,
+        work: l.work,
+        checkpointId: l.checkpointId,
+        orderDbId: l.orderDbId,
+        orderItemId: l.orderItemId,
+        orderCode: l.orderCode,
+        itemCode: l.itemCode,
+        stage: l.stage,
+        priceListId: p.priceListId,
+        specs: { ...p.specs, share, fixes: l.id },
+        note: "Price added",
+        uniqueKey: `fix:${l.id}`,
+        recordedByUserId: userId
+      }
+    });
+    fixed += 1;
+    added += amount;
+    if (l.work === "design") await chargeDesignFee(tx, garment, order, info.key || "", list);
+  }
+  return { fixed, added: round2(added) };
 }
 
 /** Shape of a line for the API (Decimal → number). */
