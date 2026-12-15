@@ -32,7 +32,9 @@ export const CAPABILITIES = {
   "payments.write": ["admin", "reception"],
   "payments.delete": ["admin"],
   /** Change a ready-made piece's sale price and specs from the Scanner (owner + admin). */
-  "readymade.edit": ["admin"]
+  "readymade.edit": ["admin"],
+  /** Workers' pay: price lists, pay logs, payments, payday (owner only). */
+  "payroll": []
 };
 
 export function hasCapability(role, capability) {

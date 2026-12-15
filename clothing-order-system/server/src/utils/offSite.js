@@ -248,6 +248,7 @@ export function offSiteTripSummary(cp) {
     returnedAt: cp.checkedOutAt || null,
     handlerName: cp.offSiteHandlerName || "",
     handlerPhone: cp.offSiteHandlerPhone || "",
+    makerId: cp.offSiteMakerId || null,
     expectedReturnAt: cp.expectedReturnAt || null,
     coveredStages: cp.coveredStages || [],
     overdue: Boolean(

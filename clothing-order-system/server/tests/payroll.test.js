@@ -1,0 +1,279 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "@jest/globals";
+import request from "supertest";
+import { connectTestDb, disconnectTestDb, clearDb, createTestApp, createUser, auth } from "./helpers.js";
+import { seedClothingTypes, seedOrderWithItem, createStaff } from "./fixtures.js";
+import { prisma } from "../src/db/prisma.js";
+import { priceWork, recordPayForCheckpoint, widthBand, priceInRange } from "../src/utils/payroll.js";
+
+async function scan(app, token, barcode, stage, staffId, extra = {}) {
+  const res = await request(app)
+    .post("/api/production/scan")
+    .set(auth(token))
+    .send({ barcodeValue: barcode, stage, staffId, ...extra });
+  if (res.status !== 200) throw new Error(`${stage}: ${res.status} ${res.body.message}`);
+  return res;
+}
+
+/** In then out: the worker did the step. */
+async function doStep(app, token, barcode, stage, staffId, extra) {
+  await scan(app, token, barcode, stage, staffId, extra);
+  return scan(app, token, barcode, stage, staffId);
+}
+
+const RATES = [
+  { kind: "embroidery", embroideryType: "neck_wrists", widthBand: "40-49", minPrice: 800, maxPrice: 1000 },
+  { kind: "design", clothingType: "womens_dress", sizeGroup: "adult", minPrice: 200 },
+  { kind: "sewing", clothingType: "womens_dress", sizeGroup: "adult", payLevel: "B", minPrice: 500 },
+  { kind: "sewing", clothingType: "womens_dress", sizeGroup: "kids", payLevel: "B", minPrice: 300 },
+  { kind: "offsite", clothingType: "shirt", sizeGroup: "adult", work: "SEWING_CUTTING", minPrice: 300 }
+];
+
+const linesOf = (staffId) => prisma.payLine.findMany({ where: { staffId }, orderBy: { at: "asc" } });
+const amounts = (lines) => lines.map((l) => [l.type, l.work, Number(l.amount)]);
+
+describe("payroll from the scans", () => {
+  let app;
+  let manager;
+  let owner;
+
+  beforeAll(async () => {
+    await connectTestDb();
+    app = createTestApp();
+  });
+  afterAll(disconnectTestDb);
+
+  beforeEach(async () => {
+    await clearDb();
+    await seedClothingTypes();
+    manager = await createUser({ email: "m@test.local", name: "Manager", role: "manager" });
+    owner = await createUser({ email: "o@test.local", name: "Owner", role: "owner" });
+    const res = await request(app)
+      .post("/api/payroll/price-lists")
+      .set(auth(owner.token))
+      .send({ startsOn: "2026-01-01", rates: RATES });
+    expect(res.status).toBe(201);
+  });
+
+  async function dressWithWorkers() {
+    const seeded = await seedOrderWithItem({ clothingType: "womens_dress" });
+    await prisma.orderItem.update({
+      where: { id: seeded.item.id },
+      data: { embroideryType: "neck_wrists", embroideryWidthCm: 45, embroideryDensity: "normal" }
+    });
+    const designer = await createStaff({ name: "Designer", stages: ["DESIGN"] });
+    const embroiderer = await createStaff({ name: "Embroiderer", stages: ["EMBROIDERY"] });
+    const sewer = await createStaff({ name: "Sewer", stages: ["SEWING_CUTTING", "FINAL_SEWING"] });
+    await prisma.staff.update({ where: { id: sewer._id }, data: { payLevel: "B" } });
+    return { ...seeded, designer, embroiderer, sewer };
+  }
+
+  it("pays design, embroidery and one sewing price to whoever scanned each step out", async () => {
+    const { item, designer, embroiderer, sewer, staff } = await dressWithWorkers();
+    const bc = item.barcodeValue;
+    await doStep(app, manager.token, bc, "SEWING_CUTTING", sewer._id);
+    expect(await linesOf(sewer._id)).toHaveLength(0); // sewing & cutting alone is never paid
+    await doStep(app, manager.token, bc, "DESIGN", designer._id);
+    await doStep(app, manager.token, bc, "EMBROIDERY", embroiderer._id);
+    await doStep(app, manager.token, bc, "FINAL_SEWING", sewer._id);
+    await doStep(app, manager.token, bc, "FINISHING", staff._id);
+
+    expect(amounts(await linesOf(designer._id))).toEqual([["design_fee_in", "design", 200]]);
+    expect(amounts(await linesOf(embroiderer._id))).toEqual([
+      ["earning", "embroidery", 900],
+      ["design_fee_out", "design", -200]
+    ]);
+    const sewing = await linesOf(sewer._id);
+    expect(amounts(sewing)).toEqual([["earning", "sewing", 500]]);
+    expect(sewing[0].needsReview).toBe(false);
+    expect(await linesOf(staff._id)).toHaveLength(0); // finishing is salaried, not per piece
+  });
+
+  it("flags sewing when someone else did the cutting, and pays the full price to the final sewer", async () => {
+    const { item, sewer, staff } = await dressWithWorkers();
+    await doStep(app, manager.token, item.barcodeValue, "SEWING_CUTTING", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "DESIGN", staff._id, { adminOverride: true });
+    await doStep(app, manager.token, item.barcodeValue, "EMBROIDERY", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "FINAL_SEWING", sewer._id);
+    const [line] = await linesOf(sewer._id);
+    expect(Number(line.amount)).toBe(500);
+    expect(line.needsReview).toBe(true);
+    expect(line.note).toMatch(/another worker/);
+  });
+
+  it("pays a redone step once and marks the redo", async () => {
+    const { item, embroiderer } = await dressWithWorkers();
+    const now = new Date();
+    const first = await prisma.stageCheckpoint.create({
+      data: { orderItemId: item.id, stage: "EMBROIDERY", checkedInAt: now, checkedOutAt: now, checkedInByStaffId: embroiderer._id }
+    });
+    const again = await prisma.stageCheckpoint.create({
+      data: { orderItemId: item.id, stage: "EMBROIDERY", checkedInAt: now, checkedOutAt: now, checkedInByStaffId: embroiderer._id }
+    });
+    await prisma.$transaction((tx) => recordPayForCheckpoint(tx, first.id));
+    await prisma.$transaction((tx) => recordPayForCheckpoint(tx, first.id)); // same scan twice: nothing new
+    await prisma.$transaction((tx) => recordPayForCheckpoint(tx, again.id));
+    expect(amounts(await linesOf(embroiderer._id))).toEqual([
+      ["earning", "embroidery", 900],
+      ["redone", "embroidery", 0]
+    ]);
+  });
+
+  it("parts: the garment's price is split over its parts, each part paid to who did it", async () => {
+    const { item, embroiderer, designer } = await dressWithWorkers();
+    const other = await createStaff({ name: "Rush helper", stages: ["EMBROIDERY"] });
+    const now = new Date();
+    const parts = [];
+    for (const [i, code] of ["WR", "UB", "LB"].entries()) {
+      parts.push(
+        await prisma.orderItem.create({
+          data: {
+            order: item.order, orderId: item.orderId, clothingCode: `C1-${code}`, clothingType: item.clothingType,
+            fabricType: "cotton", color: "white", quantity: 1, neckType: "oval", handType: "normal", size: "adult",
+            barcodeValue: `${item.barcodeValue}-${code}-${i}`, barcodeGeneratedAt: now, itemKind: "part",
+            parentItemId: item.id, partCode: code, itemIndex: 1, skipStages: ["SEWING_CUTTING"]
+          }
+        })
+      );
+    }
+    const done = (orderItemId, stage, staffId) =>
+      prisma.stageCheckpoint.create({ data: { orderItemId, stage, checkedInAt: now, checkedOutAt: now, checkedInByStaffId: staffId } });
+    for (const [i, p] of parts.entries()) {
+      const cp = await done(p.id, "EMBROIDERY", i < 2 ? embroiderer._id : other._id);
+      await prisma.$transaction((tx) => recordPayForCheckpoint(tx, cp.id));
+    }
+    const design = await done(item.id, "DESIGN", designer._id);
+    await prisma.$transaction((tx) => recordPayForCheckpoint(tx, design.id));
+
+    expect(amounts(await linesOf(embroiderer._id))).toEqual([
+      ["earning", "embroidery", 300],
+      ["earning", "embroidery", 300],
+      ["design_fee_out", "design", -66.67],
+      ["design_fee_out", "design", -66.67]
+    ]);
+    expect(amounts(await linesOf(other._id))).toEqual([
+      ["earning", "embroidery", 300],
+      ["design_fee_out", "design", -66.67]
+    ]);
+    expect(amounts(await linesOf(designer._id))).toEqual([["design_fee_in", "design", 200]]);
+  });
+
+  it("pays a registered off-site maker when the trip comes back; a typed name only is not paid", async () => {
+    const maker = await request(app).post("/api/off-site/makers").set(auth(manager.token)).send({ name: "Kebede" });
+    expect(maker.status).toBe(201);
+    const { item, staff } = await seedOrderWithItem({ clothingType: "shirt" });
+    await scan(app, manager.token, item.barcodeValue, "OFF_SITE", staff._id, { offSiteMakerId: maker.body._id });
+    await scan(app, manager.token, item.barcodeValue, "OFF_SITE", staff._id);
+    const lines = await prisma.payLine.findMany({ where: { offSiteMakerId: maker.body._id } });
+    expect(amounts(lines)).toEqual([["earning", "offsite", 300]]);
+
+    const other = await seedOrderWithItem({ clothingType: "shirt" });
+    await scan(app, manager.token, other.item.barcodeValue, "OFF_SITE", other.staff._id, { offSiteHandlerName: "Someone" });
+    await scan(app, manager.token, other.item.barcodeValue, "OFF_SITE", other.staff._id);
+    expect(await prisma.payLine.count()).toBe(1);
+  });
+
+  it("writes a 0 line for the owner when a price is missing", async () => {
+    const { item, embroiderer, staff } = await dressWithWorkers();
+    await prisma.orderItem.update({ where: { id: item.id }, data: { embroideryWidthCm: 75 } });
+    await doStep(app, manager.token, item.barcodeValue, "SEWING_CUTTING", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "EMBROIDERY", embroiderer._id, { adminOverride: true });
+    const [line] = (await linesOf(embroiderer._id)).filter((l) => l.work === "embroidery");
+    expect(Number(line.amount)).toBe(0);
+    expect(line.needsReview).toBe(true);
+    expect(line.note).toMatch(/No embroidery price/);
+  });
+
+  it("owner: pay log, payments, payday; lines can never be changed; used lists are locked", async () => {
+    const { item, order, embroiderer, staff } = await dressWithWorkers();
+    await doStep(app, manager.token, item.barcodeValue, "SEWING_CUTTING", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "EMBROIDERY", embroiderer._id, { adminOverride: true });
+
+    const pay = await request(app)
+      .post(`/api/payroll/staff/${embroiderer._id}/lines`)
+      .set(auth(owner.token))
+      .send({ type: "payment", amount: 600, method: "cash" });
+    expect(pay.status).toBe(201);
+    expect(pay.body.balance).toBe(300);
+    const noReason = await request(app)
+      .post(`/api/payroll/staff/${embroiderer._id}/lines`)
+      .set(auth(owner.token))
+      .send({ type: "correction", amount: -50 });
+    expect(noReason.status).toBe(400);
+
+    const summary = await request(app).get("/api/payroll/summary").set(auth(owner.token));
+    expect(summary.body.rows.find((r) => r._id === embroiderer._id).balance).toBe(300);
+    await request(app).post("/api/payroll/payday").set(auth(owner.token)).send({ scope: "staff" });
+    const after = await request(app).get("/api/payroll/summary").set(auth(owner.token));
+    const row = after.body.rows.find((r) => r._id === embroiderer._id);
+    expect(row).toMatchObject({ balance: 300, carriedOver: 300, earned: 0 });
+
+    // Nobody but the owner.
+    const admin = await createUser({ email: "a@test.local", name: "Admin", role: "admin" });
+    expect((await request(app).get("/api/payroll/summary").set(auth(admin.token))).status).toBe(403);
+    expect((await request(app).get("/api/payroll/summary").set(auth(manager.token))).status).toBe(403);
+
+    // Append-only.
+    await expect(prisma.payLine.updateMany({ data: { amount: 1 } })).rejects.toThrow(/append-only/);
+    await expect(prisma.payLine.deleteMany({})).rejects.toThrow(/append-only/);
+
+    // The list that paid someone cannot be edited; the paid order cannot be deleted.
+    const lists = await request(app).get("/api/payroll/price-lists").set(auth(owner.token));
+    const put = await request(app)
+      .put(`/api/payroll/price-lists/${lists.body.lists[0]._id}`)
+      .set(auth(owner.token))
+      .send({ rates: [] });
+    expect(put.status).toBe(409);
+    const del = await request(app).delete(`/api/orders/${order.orderId}`).set(auth(owner.token));
+    expect(del.status).toBe(409);
+  });
+
+  it("prices: width bands, density point, kids sewing differs", () => {
+    expect(widthBand(29)).toBe("0-29");
+    expect(widthBand(45)).toBe("40-49");
+    expect(widthBand(80)).toBe("70+");
+    expect([priceInRange(800, 1000, "light"), priceInRange(800, 1000, "normal"), priceInRange(800, 1000, "heavy")]).toEqual([800, 900, 1000]);
+    const list = { id: "x", rates: RATES };
+    const adult = priceWork({ kind: "sewing", list, garment: { size: "adult", quantity: 1 }, typeKey: "womens_dress", payLevel: "B" });
+    const kids = priceWork({ kind: "sewing", list, garment: { size: "kids", audience: "kids_girl", quantity: 2 }, typeKey: "womens_dress", payLevel: "B" });
+    expect([adult.amount, kids.amount]).toEqual([500, 600]);
+  });
+
+  it("order API keeps the pay specs per garment", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set(auth(owner.token))
+      .send({
+        requiredCompletionDate: new Date(Date.now() + 7 * 864e5).toISOString(),
+        customerName: "Specs Customer",
+        customerPhone: "0911223344",
+        items: [
+          {
+            clothingCode: "D1",
+            clothingType: "Dress · Emb",
+            fabricType: "cotton",
+            color: "white",
+            neckType: "oval",
+            handType: "normal",
+            size: "adult",
+            embroideryType: "full",
+            embroideryWidthCm: 52,
+            embroideryLengthCm: 120,
+            embroideryDensity: "heavy"
+          }
+        ]
+      });
+    expect(res.status).toBe(201);
+    const stored = await prisma.orderItem.findFirst({ where: { clothingCode: "D1" } });
+    expect(stored).toMatchObject({ embroideryType: "full", embroideryWidthCm: 52, embroideryLengthCm: 120, embroideryDensity: "heavy" });
+    const bad = await request(app)
+      .post("/api/orders")
+      .set(auth(owner.token))
+      .send({
+        requiredCompletionDate: new Date().toISOString(),
+        customerName: "X",
+        customerPhone: "0911000000",
+        items: [{ clothingCode: "D2", clothingType: "Dress · Emb", fabricType: "c", color: "w", neckType: "oval", handType: "normal", size: "adult", embroideryDensity: "thick" }]
+      });
+    expect(bad.status).toBe(400);
+  });
+});

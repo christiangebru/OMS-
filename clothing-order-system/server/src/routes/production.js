@@ -31,6 +31,7 @@ import { OFF_SITE_STAGE, openOffSiteCheckpoint, pendingOffSiteWindow, offSiteWin
 import { packOrder, deliverPackedOrder, packagingMessage } from "../utils/orderPack.js";
 import { itemOffSiteStages } from "../utils/offSite.js";
 import { joinPartsForTrip, partWaitsFor } from "../utils/partPhase.js";
+import { recordPayForCheckpoint } from "../utils/payroll.js";
 
 const router = Router();
 
@@ -172,7 +173,9 @@ function offSiteTripData(body) {
   return {
     offSiteHandlerName: clip(body.offSiteHandlerName, 120),
     offSiteHandlerPhone: clip(body.offSiteHandlerPhone, 40),
-    expectedReturnAt: due && !Number.isNaN(due.getTime()) ? due : null
+    expectedReturnAt: due && !Number.isNaN(due.getTime()) ? due : null,
+    // A registered outside maker is paid from their own pay log.
+    ...(body.offSiteMakerId ? { offSiteMakerId: String(body.offSiteMakerId) } : {})
   };
 }
 
@@ -189,6 +192,7 @@ router.post(
   body("offSiteHandlerName").optional({ nullable: true }).isString().isLength({ max: 120 }),
   body("offSiteHandlerPhone").optional({ nullable: true }).isString().isLength({ max: 40 }),
   body("expectedReturnAt").optional(optionalId).isISO8601(),
+  body("offSiteMakerId").optional(optionalId).custom(isRecordId),
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -294,6 +298,8 @@ router.post(
             where: { orderItemId: item.id, stage: { in: stepNames }, completedAt: null },
             data: { completedAt: new Date() }
           });
+          // Pay: the worker's pay log gets this step (paid steps only).
+          await recordPayForCheckpoint(tx, cp.id);
           if (item.itemKind === "part" && item.parentItemId) {
             await recordWhenPartsReady(tx, item.parentItemId);
           }
@@ -413,6 +419,12 @@ router.post(
         const startNow = !workerId || !busyWith.some((c) => c.orderItemId !== item.id);
 
         const trip = goingOffSite ? offSiteTripData(req.body) : {};
+        if (trip.offSiteMakerId) {
+          const maker = await prisma.offSiteMaker.findUnique({ where: { id: trip.offSiteMakerId } });
+          if (!maker) return res.status(400).json({ message: "Maker not found" });
+          trip.offSiteHandlerName = trip.offSiteHandlerName || maker.name;
+          trip.offSiteHandlerPhone = trip.offSiteHandlerPhone || maker.phone;
+        }
         if (goingOffSite) {
           const cpsNow = await prisma.stageCheckpoint.findMany({ where: { orderItemId: item.id } });
           trip.coveredStages = pendingOffSiteWindow(cpsNow, stageSequence, offSiteStages)?.stages || [];
@@ -437,6 +449,7 @@ router.post(
                   notes: [openOff.notes, notes, "Returned from off-site"].filter(Boolean).join(" | ")
                 }
               });
+              await recordPayForCheckpoint(tx, openOff.id);
             }
           }
           if (assemblingFromParts) {

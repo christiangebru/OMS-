@@ -1,4 +1,5 @@
 import { FormEvent, type ReactNode, useEffect, useState } from "react";
+import { EmbroiderySpecsFields, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining, apiBaseUrl, authToken } from "@/lib/api";
 import type {
@@ -285,6 +286,10 @@ export function OrderEditPage() {
         size: it.size,
         audience: it.audience || undefined,
         setChoice: it.setChoice || undefined,
+        embroideryType: it.embroideryType || "",
+        embroideryWidthCm: it.embroideryWidthCm ?? null,
+        embroideryLengthCm: it.embroideryLengthCm ?? null,
+        embroideryDensity: it.embroideryType ? it.embroideryDensity || "normal" : "",
         measurements: it.measurements,
         productionDays: Number(it.productionDays) || 3,
         unitPrice: Number(it.unitPrice),
@@ -730,6 +735,12 @@ export function OrderEditPage() {
                     onChange={(measurements) => updateItem(index, { measurements })}
                   />
                 </div>
+
+                {typeHasEmbroidery(clothingTypes, it) && (
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <EmbroiderySpecsFields value={it} onChange={(patch) => updateItem(index, patch)} />
+                  </div>
+                )}
 
                 <Field label="Notes" small className="sm:col-span-2 lg:col-span-3">
                   <textarea

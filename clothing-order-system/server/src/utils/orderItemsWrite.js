@@ -121,7 +121,11 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         itemKind,
         itemIndex: index,
         offSiteStages,
-        printPartLabel: false
+        printPartLabel: false,
+        embroideryType: fields.embroideryType || "",
+        embroideryDensity: fields.embroideryDensity || "",
+        embroideryWidthCm: fields.embroideryWidthCm ?? null,
+        embroideryLengthCm: fields.embroideryLengthCm ?? null
       }
     });
     if (_imageUrls?.length) {
@@ -226,6 +230,9 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       if (fields.length !== undefined) data.length = fields.length;
       if (fields.setChoice !== undefined) data.setChoice = fields.setChoice;
       if (fields.offSiteStages) data.offSiteStages = fields.offSiteStages;
+      for (const f of ["embroideryType", "embroideryDensity", "embroideryWidthCm", "embroideryLengthCm"]) {
+        if (fields[f] !== undefined) data[f] = fields[f];
+      }
       await client.orderItem.update({ where: { id }, data });
       continue;
     }
