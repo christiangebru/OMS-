@@ -19,9 +19,11 @@ import {
   SIZE_GROUPS,
   WIDTH_BANDS,
   num,
+  repriceWaiting,
   round2,
   serializeLine,
-  shopDate
+  shopDate,
+  waitingLines
 } from "../utils/payroll.js";
 
 /**
@@ -39,7 +41,7 @@ function bad(req, res) {
   return true;
 }
 
-const EARN_TYPES = ["earning", "design_fee_in", "salary"];
+const EARN_TYPES = ["earning", "design_fee_in", "salary", "price_added"];
 const PAID_TYPES = ["payment", "advance"];
 
 /** Everything the price-list screen needs to draw its tables. */
@@ -97,10 +99,20 @@ function serializeList(l, used = false) {
   };
 }
 
+/**
+ * A list is locked once it has really paid someone. Lines that were only waiting
+ * for a price (0 ETB) do not lock it: that is the list the owner has to fill in.
+ */
 async function usedListIds() {
-  const rows = await prisma.payLine.groupBy({ by: ["priceListId"], where: { priceListId: { not: null } } });
+  const rows = await prisma.payLine.groupBy({
+    by: ["priceListId"],
+    where: { priceListId: { not: null }, amount: { not: 0 } }
+  });
   return new Set(rows.map((r) => r.priceListId));
 }
+
+/** Lines that were waiting for a price and got one when prices were saved. */
+const catchUp = (userId) => prisma.$transaction((tx) => repriceWaiting(tx, userId), { timeout: 60000 });
 
 router.get("/price-lists", async (_req, res) => {
   const lists = await prisma.priceList.findMany({
@@ -166,7 +178,8 @@ router.post(
       },
       include: { rates: true }
     });
-    res.status(201).json(serializeList(list));
+    const caught = await catchUp(req.user.id);
+    res.status(201).json({ ...serializeList(list), caughtUp: caught });
   }
 );
 
@@ -180,13 +193,23 @@ router.put(
     if (bad(req, res)) return;
     const list = await prisma.priceList.findUnique({ where: { id: req.params.id } });
     if (!list) return res.status(404).json({ message: "Price list not found" });
-    const used = await prisma.payLine.count({ where: { priceListId: list.id } });
-    if (used) {
-      return res.status(409).json({
-        message: "Workers have already been paid from this price list. Save the new prices as a new list with a start date."
-      });
-    }
+    const used = await prisma.payLine.count({ where: { priceListId: list.id, amount: { not: 0 } } });
     const rates = cleanRates(req.body.rates);
+    if (used) {
+      // Prices that already paid someone stay as they are; only blanks can still be filled in.
+      const cell = (r) => [r.kind, r.clothingType || "", r.sizeGroup || "", r.embroideryType || "", r.widthBand || "", r.payLevel || "", r.work || ""].join("|");
+      const incoming = new Map(rates.map((r) => [cell(r), r]));
+      const before = await prisma.payRate.findMany({ where: { priceListId: list.id } });
+      const changed = before.some((b) => {
+        const n = incoming.get(cell(b));
+        return !n || n.minPrice !== num(b.minPrice) || n.maxPrice !== num(b.maxPrice);
+      });
+      if (changed) {
+        return res.status(409).json({
+          message: "Workers have already been paid at some of these prices. You can fill in blanks, but a changed price has to start on a new date."
+        });
+      }
+    }
     const fresh = await prisma.$transaction(async (tx) => {
       await tx.payRate.deleteMany({ where: { priceListId: list.id } });
       if (rates.length) await tx.payRate.createMany({ data: rates.map((r) => ({ ...r, priceListId: list.id })) });
@@ -196,7 +219,8 @@ router.put(
         include: { rates: true }
       });
     });
-    res.json(serializeList(fresh));
+    const caught = await catchUp(req.user.id);
+    res.json({ ...serializeList(fresh), caughtUp: caught });
   }
 );
 
@@ -209,7 +233,7 @@ async function lastPayday(scope) {
 }
 
 /** One summary row per payee: balance (everything) and what happened since the last payday. */
-function summarize(lines, since) {
+function summarize(lines, since, waitingIds = new Set()) {
   const sum = (rows) => round2(rows.reduce((s, l) => s + num(l.amount), 0));
   const recent = since ? lines.filter((l) => l.at > since) : lines;
   return {
@@ -220,9 +244,14 @@ function summarize(lines, since) {
     paid: sum(recent.filter((l) => PAID_TYPES.includes(l.type))),
     corrections: sum(recent.filter((l) => l.type === "correction")),
     pieces: recent.filter((l) => l.type === "earning" || l.type === "design_fee_in").length,
-    needsReview: recent.filter((l) => l.needsReview).length
+    /** Pieces that wait for a price or a pay level; they fill in by themselves once it is set. */
+    waiting: lines.filter((l) => waitingIds.has(l.id)).length,
+    /** Other things worth a look (redone steps, sewing cut by someone else). */
+    needsReview: recent.filter((l) => l.needsReview && !waitingIds.has(l.id) && (num(l.amount) !== 0 || l.type === "redone")).length
   };
 }
+
+const thisMonth = () => shopDate().toISOString().slice(0, 7);
 
 router.get("/summary", query("scope").optional().isIn(["staff", "offsite"]), async (req, res) => {
   if (bad(req, res)) return;
@@ -235,8 +264,11 @@ router.get("/summary", query("scope").optional().isIn(["staff", "offsite"]), asy
   const key = scope === "staff" ? "staffId" : "offSiteMakerId";
   const lines = await prisma.payLine.findMany({
     where: { tenantId: DEFAULT_TENANT_ID, [key]: { in: payees.map((p) => p.id) } },
-    select: { staffId: true, offSiteMakerId: true, type: true, amount: true, at: true, needsReview: true }
+    select: { id: true, staffId: true, offSiteMakerId: true, type: true, amount: true, at: true, needsReview: true, uniqueKey: true }
   });
+  const waiting = (await waitingLines()).filter((l) => (l[key] ? true : false));
+  const waitingIds = new Set(waiting.map((l) => l.id));
+  const month = thisMonth();
   const byPayee = new Map();
   for (const l of lines) {
     const id = l[key];
@@ -252,12 +284,25 @@ router.get("/summary", query("scope").optional().isIn(["staff", "offsite"]), asy
       ...(scope === "staff"
         ? { role: p.role, payType: p.payType, payLevel: p.payLevel, monthlySalary: p.monthlySalary == null ? null : num(p.monthlySalary) }
         : {}),
-      ...summarize(byPayee.get(p.id) || [], since)
+      ...(scope === "staff"
+        ? { salaryAdded: (byPayee.get(p.id) || []).some((l) => l.uniqueKey === `salary:${p.id}:${month}`) }
+        : {}),
+      ...summarize(byPayee.get(p.id) || [], since, waitingIds)
     }))
     // Inactive people only while something is still owed either way.
     .filter((r) => r.active || r.balance !== 0);
   const total = round2(rows.reduce((s, r) => s + Math.max(0, r.balance), 0));
-  res.json({ scope, lastPayday: since, rows, totalOwed: total });
+  // What is missing, in words, for the "waiting for a price" banner.
+  const reasons = new Map();
+  for (const l of waiting) reasons.set(l.note, (reasons.get(l.note) || 0) + 1);
+  res.json({
+    scope,
+    lastPayday: since,
+    rows,
+    totalOwed: total,
+    salaryMonth: month,
+    waiting: { count: waiting.length, reasons: [...reasons.entries()].map(([note, count]) => ({ note, count })) }
+  });
 });
 
 async function payeeFor(kind, id) {
@@ -270,6 +315,7 @@ async function payLog(kind, payee) {
   const key = kind === "staff" ? "staffId" : "offSiteMakerId";
   const since = await lastPayday(kind === "staff" ? "staff" : "offsite");
   const lines = await prisma.payLine.findMany({ where: { [key]: payee.id }, orderBy: { at: "desc" } });
+  const waitingIds = new Set((await waitingLines()).filter((l) => l[key] === payee.id).map((l) => l.id));
   const ids = [...new Set(lines.map((l) => l.recordedByUserId).filter(Boolean))];
   const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
   const names = new Map(users.map((u) => [u.id, u.name]));
@@ -289,8 +335,12 @@ async function payLog(kind, payee) {
         : { notes: payee.notes || "" })
     },
     lastPayday: since,
-    ...summarize(lines, since),
-    lines: lines.map((l) => ({ ...serializeLine(l, names), sinceLastPayday: !since || l.at > since }))
+    ...summarize(lines, since, waitingIds),
+    lines: lines.map((l) => ({
+      ...serializeLine(l, names),
+      waiting: waitingIds.has(l.id),
+      sinceLastPayday: !since || l.at > since
+    }))
   };
 }
 
@@ -368,17 +418,81 @@ router.patch(
       data.monthlySalary = req.body.monthlySalary === null ? null : round2(req.body.monthlySalary);
     }
     const fresh = await prisma.staff.update({ where: { id: payee.id }, data });
-    res.json(await payLog("staff", fresh));
+    // A pay level may be what a sewing line was waiting for.
+    const caught = await catchUp(req.user.id);
+    res.json({ ...(await payLog("staff", fresh)), caughtUp: caught });
   }
 );
 
-/** Payday: closes the week. What is still owed carries over. */
-router.post("/payday", body("scope").isIn(["staff", "offsite"]), async (req, res) => {
-  if (bad(req, res)) return;
-  const run = await prisma.payRun.create({
-    data: { tenantId: DEFAULT_TENANT_ID, scope: req.body.scope, byUserId: req.user.id }
-  });
-  res.status(201).json({ ok: true, ranAt: run.ranAt });
-});
+/**
+ * Pay run: pay everyone in one go and close the week. Each item is one person with
+ * the amount to hand over (and, for a salaried worker, the month's salary to add
+ * first). One transaction; the same run can never be recorded twice.
+ */
+router.post(
+  "/payday",
+  body("scope").isIn(["staff", "offsite"]),
+  body("method").optional({ checkFalsy: true }).isIn(PAY_METHODS),
+  body("runKey").optional({ checkFalsy: true }).isString().isLength({ min: 8, max: 80 }),
+  body("items").optional().isArray({ max: 300 }),
+  body("items.*.id").optional().custom(isRecordId),
+  body("items.*.amount").optional().isFloat({ min: 0, max: 100000000 }),
+  body("items.*.salaryMonth").optional({ checkFalsy: true }).matches(/^\d{4}-\d{2}$/),
+  async (req, res) => {
+    if (bad(req, res)) return;
+    const scope = req.body.scope;
+    const kind = scope === "staff" ? "staff" : "maker";
+    const method = req.body.method || "cash";
+    const runKey = req.body.runKey || newId();
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (items.length && (await prisma.payLine.findFirst({ where: { uniqueKey: { startsWith: `run:${runKey}:` } } }))) {
+      return res.status(409).json({ message: "This pay run was already recorded." });
+    }
+    let paid = 0;
+    let total = 0;
+    const run = await prisma.$transaction(async (tx) => {
+      for (const it of items) {
+        const payee = await payeeFor(kind, it.id);
+        if (!payee) throw Object.assign(new Error("Someone in this pay run no longer exists."), { status: 404 });
+        const who = kind === "staff" ? { staffId: payee.id } : { offSiteMakerId: payee.id };
+        if (it.salaryMonth && kind === "staff" && payee.payType === "salary" && payee.monthlySalary != null) {
+          const key = `salary:${payee.id}:${it.salaryMonth}`;
+          if (!(await tx.payLine.findUnique({ where: { uniqueKey: key } }))) {
+            await tx.payLine.create({
+              data: {
+                tenantId: DEFAULT_TENANT_ID,
+                ...who,
+                type: "salary",
+                amount: round2(payee.monthlySalary),
+                note: `Salary ${it.salaryMonth}`,
+                uniqueKey: key,
+                recordedByUserId: req.user.id
+              }
+            });
+          }
+        }
+        const amount = round2(it.amount);
+        if (amount > 0) {
+          await tx.payLine.create({
+            data: {
+              tenantId: DEFAULT_TENANT_ID,
+              ...who,
+              type: "payment",
+              amount: -amount,
+              method,
+              note: "Pay run",
+              uniqueKey: `run:${runKey}:${payee.id}`,
+              recordedByUserId: req.user.id
+            }
+          });
+          paid += 1;
+          total = round2(total + amount);
+        }
+      }
+      return tx.payRun.create({ data: { tenantId: DEFAULT_TENANT_ID, scope, byUserId: req.user.id } });
+    });
+    res.status(201).json({ ok: true, ranAt: run.ranAt, paid, total });
+  }
+);
 
 export default router;

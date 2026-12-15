@@ -227,6 +227,78 @@ describe("payroll from the scans", () => {
     expect(del.status).toBe(409);
   });
 
+  it("a missing price or pay level never locks the list, and fills in by itself once it is set", async () => {
+    const { item, designer, embroiderer, sewer, staff } = await dressWithWorkers();
+    await prisma.staff.update({ where: { id: sewer._id }, data: { payLevel: "" } });
+    const lists = await request(app).get("/api/payroll/price-lists").set(auth(owner.token));
+    const listId = lists.body.lists[0]._id;
+    // Take the design fee out of the list so that line waits too.
+    const noFee = RATES.filter((r) => r.kind !== "design");
+    expect((await request(app).put(`/api/payroll/price-lists/${listId}`).set(auth(owner.token)).send({ rates: noFee })).status).toBe(200);
+
+    const bc = item.barcodeValue;
+    await doStep(app, manager.token, bc, "SEWING_CUTTING", sewer._id);
+    await doStep(app, manager.token, bc, "DESIGN", designer._id);
+    await doStep(app, manager.token, bc, "EMBROIDERY", embroiderer._id);
+    await doStep(app, manager.token, bc, "FINAL_SEWING", sewer._id);
+    expect(await linesOf(sewer._id)).toHaveLength(1);
+    expect(Number((await linesOf(sewer._id))[0].amount)).toBe(0);
+
+    const summary = await request(app).get("/api/payroll/summary").set(auth(owner.token));
+    expect(summary.body.waiting.count).toBe(2);
+    expect(summary.body.rows.find((r) => r._id === sewer._id).waiting).toBe(1);
+
+    // The embroidery line already paid at this list's prices, so those stay put; blanks can still be filled.
+    const changedPrice = RATES.map((r) => (r.kind === "embroidery" ? { ...r, minPrice: 1 } : r));
+    expect((await request(app).put(`/api/payroll/price-lists/${listId}`).set(auth(owner.token)).send({ rates: changedPrice })).status).toBe(409);
+    const withFee = await request(app).put(`/api/payroll/price-lists/${listId}`).set(auth(owner.token)).send({ rates: RATES });
+    expect(withFee.status).toBe(200);
+    expect(withFee.body.caughtUp.fixed).toBe(1);
+    expect(amounts(await linesOf(designer._id))).toEqual([["design_fee_in", "design", 0], ["price_added", "design", 200]]);
+    expect((await linesOf(embroiderer._id)).map((l) => Number(l.amount))).toEqual([900, -200]);
+
+    // The pay level was what the sewing line was waiting for.
+    const lvl = await request(app).patch(`/api/payroll/staff/${sewer._id}/settings`).set(auth(owner.token)).send({ payLevel: "B" });
+    expect(lvl.body.caughtUp.fixed).toBe(1);
+    expect(lvl.body.balance).toBe(500);
+    expect(lvl.body.waiting).toBe(0);
+    // Setting it again changes nothing: a line is fixed once.
+    const again = await request(app).patch(`/api/payroll/staff/${sewer._id}/settings`).set(auth(owner.token)).send({ payLevel: "B" });
+    expect(again.body.caughtUp.fixed).toBe(0);
+    expect(await linesOf(staff._id)).toHaveLength(0);
+  });
+
+  it("pay run: pays several people at once, adds a salary, closes the week, and cannot be recorded twice", async () => {
+    const { item, embroiderer, staff } = await dressWithWorkers();
+    await doStep(app, manager.token, item.barcodeValue, "SEWING_CUTTING", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "DESIGN", staff._id);
+    await doStep(app, manager.token, item.barcodeValue, "EMBROIDERY", embroiderer._id);
+    const finisher = await createStaff({ name: "Finisher", stages: ["FINISHING"] });
+    await prisma.staff.update({ where: { id: finisher._id }, data: { payType: "salary", monthlySalary: 6000 } });
+    const month = new Date().toISOString().slice(0, 7);
+    const body = {
+      scope: "staff",
+      method: "bank",
+      runKey: "run-key-0001",
+      items: [
+        { id: embroiderer._id, amount: 900 },
+        { id: finisher._id, amount: 6000, salaryMonth: month }
+      ]
+    };
+    const res = await request(app).post("/api/payroll/payday").set(auth(owner.token)).send(body);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ paid: 2, total: 6900 });
+    expect(amounts(await linesOf(finisher._id))).toEqual([["salary", "", 6000], ["payment", "", -6000]]);
+    expect((await prisma.payLine.findFirst({ where: { staffId: embroiderer._id, type: "payment" } })).method).toBe("bank");
+    const twice = await request(app).post("/api/payroll/payday").set(auth(owner.token)).send(body);
+    expect(twice.status).toBe(409);
+    expect(await prisma.payLine.count({ where: { type: "payment" } })).toBe(2);
+    const after = await request(app).get("/api/payroll/summary").set(auth(owner.token));
+    const row = after.body.rows.find((r) => r._id === finisher._id);
+    expect(row).toMatchObject({ balance: 0, salaryAdded: true });
+    expect(after.body.lastPayday).toBeTruthy();
+  });
+
   it("prices: width bands, density point, kids sewing differs", () => {
     expect(widthBand(29)).toBe("0-29");
     expect(widthBand(45)).toBe("40-49");
