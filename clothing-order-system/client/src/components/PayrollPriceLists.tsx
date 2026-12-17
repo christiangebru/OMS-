@@ -402,7 +402,7 @@ export function PriceListsPanel() {
 
       <Section
         title="Embroidery"
-        hint="Labour and thread together, for one garment. Light density pays the lower price, heavy the higher, normal the middle."
+        hint="Labour and thread together, for one garment, including any netela or belt ordered with it. Light density pays the lower price, heavy the higher, normal the middle."
         set={emb.set}
         total={emb.total}
       >
@@ -456,7 +456,7 @@ export function PriceListsPanel() {
 
       <Section
         title="Sewing"
-        hint="One price per piece for sewing & cutting and final sewing together, by the worker's level (A, B or C). Paid when the sewing is finished."
+        hint="One price per piece for sewing & cutting and final sewing together, by the worker's level (A, B or C). Paid when the sewing is finished. A belt ordered with a garment is included in the garment's price."
         set={sew.set}
         total={sew.total}
       >

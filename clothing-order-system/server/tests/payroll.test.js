@@ -214,6 +214,34 @@ describe("payroll from the scans", () => {
     expect(await prisma.payLine.count({ where: { offSiteMakerId: maker.body._id } })).toBe(1);
   });
 
+  it("a netela ordered with a dress is included in its price; ordered alone it is paid", async () => {
+    const { item, embroiderer } = await dressWithWorkers();
+    const now = new Date();
+    const specs = { embroideryType: "neck_wrists", embroideryWidthCm: 45, embroideryDensity: "normal" };
+    const netela = await prisma.orderItem.create({
+      data: {
+        order: item.order, orderId: item.orderId, clothingCode: "N1", clothingType: "netela", fabricType: "cotton",
+        color: "white", quantity: 1, neckType: "oval", handType: "normal", size: "adult", itemKind: "accessory",
+        barcodeValue: `${item.barcodeValue}-N`, barcodeGeneratedAt: now, itemIndex: 2, ...specs
+      }
+    });
+    const scanned = async (orderItemId) => {
+      const cp = await prisma.stageCheckpoint.create({
+        data: { orderItemId, stage: "EMBROIDERY", checkedInAt: now, checkedOutAt: now, checkedInByStaffId: embroiderer._id }
+      });
+      await prisma.$transaction((tx) => recordPayForCheckpoint(tx, cp.id));
+    };
+    await scanned(netela.id);
+    expect(await linesOf(embroiderer._id)).toHaveLength(0);
+    await scanned(item.id);
+    expect((await linesOf(embroiderer._id)).map((l) => Number(l.amount))).toEqual([900]);
+
+    const alone = await seedOrderWithItem({ clothingType: "netela" });
+    await prisma.orderItem.update({ where: { id: alone.item.id }, data: { itemKind: "accessory", ...specs } });
+    await scanned(alone.item.id);
+    expect((await linesOf(embroiderer._id)).map((l) => Number(l.amount))).toEqual([900, 900]);
+  });
+
   it("writes a 0 line for the owner when a price is missing", async () => {
     const { item, embroiderer, staff } = await dressWithWorkers();
     await prisma.orderItem.update({ where: { id: item.id }, data: { embroideryWidthCm: 75 } });
