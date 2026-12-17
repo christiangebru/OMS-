@@ -23,7 +23,7 @@ npm run seed:demo            # optional: demo customers, staff, orders
 npm run dev
 ```
 
-Bootstrap the first **admin** user via `POST /api/auth/bootstrap` or the form on the login screen (only when the user collection is empty).
+Bootstrap the first **admin** user via `POST /api/auth/bootstrap` (works only when the user collection is empty).
 
 ## 2. Frontend (local)
 

@@ -30,9 +30,9 @@ export function Header() {
       <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
           <Link to="/" className="rounded-control bg-accent px-2 py-1 text-[11px] font-semibold text-white" aria-label="Overview">
-            AT
+            H
           </Link>
-          <span className="truncate text-sm font-semibold text-ink">{current?.label || "Atelier"}</span>
+          <span className="truncate text-sm font-semibold text-ink">{current?.label || "HIRCO LOOM"}</span>
         </div>
         <div className="hidden lg:block" />
         <div className="flex items-center gap-3">

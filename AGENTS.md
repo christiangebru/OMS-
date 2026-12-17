@@ -57,7 +57,7 @@ Three processes are needed for full end-to-end use:
 
 ### First user
 
-- There is no signup. Create the first admin via the login screen's "First-time setup" form, or
+- There is no signup and no setup form. Create the first owner with
   `POST /api/auth/bootstrap` with `{email, password (min 8), name}`. Bootstrap only works while the
   users table is empty; after that use `POST /api/auth/login`. The demo seed also creates
   `admin@example.com` / `password123`.

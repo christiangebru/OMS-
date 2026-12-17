@@ -381,7 +381,7 @@ router.get("/business", requireCapability("money.totals"), async (req, res) => {
       range,
       from,
       to,
-      organization: "Atelier OMS",
+      organization: "HIRCO LOOM",
       kpis: {
         revenue,
         received,
