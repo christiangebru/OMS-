@@ -14,6 +14,10 @@
  *   OFF_SITE   trip back, with a registered maker → off-site price for the work the trip covered
  *   FINISHING  not per piece: finishers are on a monthly salary
  *
+ * Pay is always for the finished garment, never for a part of it: when a garment is
+ * made as parts (wrists, body), its one price is paid when the last part is done, to
+ * the worker who finished it.
+ *
  * A step done again (rework) is not paid twice: it gets a 0 "redone" line for the owners.
  */
 import { prisma } from "../db/prisma.js";
@@ -21,6 +25,7 @@ import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { canonicalStage, expandSkipStages } from "./productionModel.js";
 import { resolveStageSequence } from "./stageSequence.js";
 import { operationalItemBarcode, operationalPartBarcode } from "./barcode.js";
+import { stepDone } from "./partPhase.js";
 
 export const EMBROIDERY_TYPES = [
   { key: "neck_wrists", label: "Neck + wrists" },
@@ -101,8 +106,7 @@ function findRate(list, kind, match) {
 }
 
 /**
- * Price of one kind of work on one garment (whole garment, before splitting over
- * parts), from the order's price list. Missing data gives 0 and a reason.
+ * Price of one kind of work on one garment, from the order's price list. Missing data gives 0 and a reason.
  */
 export function priceWork({ kind, list, garment, typeKey, payLevel = "", work = "" }) {
   const qty = Math.max(1, Number(garment.quantity) || 1);
@@ -148,7 +152,7 @@ export function priceWork({ kind, list, garment, typeKey, payLevel = "", work = 
   return { amount: round2(each * qty), missing, specs, priceListId: list?.id || null };
 }
 
-/** Parts of the garment that go through `stage` (their price share is split equally). */
+/** Parts of the garment that go through `stage`. */
 function partsThrough(parts, stage) {
   return parts.filter((p) => !expandSkipStages(p.skipStages || []).includes(stage));
 }
@@ -172,6 +176,22 @@ export function sewingPayStage(route = []) {
   return null;
 }
 
+/** A garment's parts and everything scanned on them. */
+async function partsOf(tx, garmentId) {
+  const parts = await tx.orderItem.findMany({ where: { parentItemId: garmentId } });
+  const cps = parts.length
+    ? await tx.stageCheckpoint.findMany({ where: { orderItemId: { in: parts.map((p) => p.id) } } })
+    : [];
+  return { parts, cps };
+}
+
+/** Every part that goes through the step has finished it, in the shop or on a trip. */
+function allPartsDone(family, stage, route) {
+  return partsThrough(family.parts, stage).every((p) =>
+    stepDone(family.cps.filter((c) => c.orderItemId === p.id), stage, route)
+  );
+}
+
 /**
  * Write the pay line(s) for a checkpoint that was just closed (scan-out, or an
  * off-site trip back). Runs inside the scan's transaction. Never throws for
@@ -187,25 +207,62 @@ export async function recordPayForCheckpoint(tx, checkpointId) {
   if (!garment) return [];
   const order = await tx.order.findUnique({ where: { id: garment.order } });
   if (!order) return [];
+  const info = await resolveStageSequence(garment.clothingType, garment.clothingCode, garment.skipStages);
+  const ctx = { garment, order, cp, typeKey: info.key || "", route: info.stageSequence };
 
-  const base = {
+  if (stage === "OFF_SITE") return payTrip(tx, item, ctx);
+  if (stage === "DESIGN" || stage === "EMBROIDERY") return payGarmentStep(tx, item, stage, ctx);
+  if (stage === "SEWING_CUTTING" || stage === "FINAL_SEWING") {
+    // Sewing is paid for the whole garment only, with its last sewing step:
+    // sewing & cutting alone is never paid, and neither is sewing a part.
+    if (item.id !== garment.id || stage !== sewingPayStage(info.stageSequence)) return [];
+    return paySewing(tx, stage, ctx);
+  }
+  return [];
+}
+
+function lineBase({ garment, order, cp }) {
+  return {
     checkpointId: cp.id,
     orderDbId: order.id,
-    orderItemId: item.id,
+    orderItemId: garment.id,
     orderCode: order.orderId,
-    itemCode: codeOf(item, order.orderId),
-    stage: cp.stage
+    itemCode: codeOf(garment, order.orderId)
   };
+}
 
-  if (stage === "OFF_SITE") {
-    if (!cp.offSiteMakerId) return []; // a name only: paid outside the system
-    const info = await resolveStageSequence(garment.clothingType, garment.clothingCode);
-    const work = (cp.coveredStages || []).map((s) => canonicalStage(s) || s).join("+");
+/** The same step scanned out again after it was paid: noted, not paid. */
+async function redoneLine(tx, earnKey, staffId, kind, stage, ctx) {
+  return writeLine(tx, {
+    ...lineBase(ctx),
+    stage: ctx.cp.stage,
+    staffId,
+    type: "redone",
+    work: kind,
+    amount: 0,
+    needsReview: true,
+    note: `${stage.toLowerCase().replace("_", " ")} done again — paid once`,
+    uniqueKey: `redo:${ctx.cp.id}`
+  });
+}
+
+/** A registered outside maker, when a trip comes back. A typed name only is paid outside the system. */
+async function payTrip(tx, item, ctx) {
+  const { garment, order, cp, typeKey, route } = ctx;
+  const covered = (cp.coveredStages || []).map((s) => canonicalStage(s) || s);
+  const isPart = item.id !== garment.id;
+  const family = isPart ? await partsOf(tx, garment.id) : null;
+  const out = [];
+
+  // Parts that travel one by one are paid once, when the last of them is done.
+  if (cp.offSiteMakerId && (!isPart || covered.every((st) => allPartsDone(family, st, route)))) {
+    const work = covered.join("+");
     const list = await priceListOn(order.createdAt, tx);
-    const p = priceWork({ kind: "offsite", list, garment, typeKey: info.key || "", work });
-    return [
+    const p = priceWork({ kind: "offsite", list, garment, typeKey, work });
+    out.push(
       await writeLine(tx, {
-        ...base,
+        ...lineBase(ctx),
+        stage: cp.stage,
         offSiteMakerId: cp.offSiteMakerId,
         type: "earning",
         work: "offsite",
@@ -214,88 +271,140 @@ export async function recordPayForCheckpoint(tx, checkpointId) {
         specs: { ...p.specs, priceMissing: Boolean(p.missing) },
         needsReview: Boolean(p.missing),
         note: p.missing || `Off-site: ${work.replaceAll("+", ", ").toLowerCase() || "work"}`,
-        uniqueKey: `earn:offsite:${cp.id}`
+        uniqueKey: isPart ? `earn:offsite:${garment.id}:${work}` : `earn:offsite:${cp.id}`
       })
-    ];
+    );
   }
 
-  const paidKind = stage === "DESIGN" ? "design" : stage === "EMBROIDERY" ? "embroidery" : ["SEWING_CUTTING", "FINAL_SEWING"].includes(stage) ? "sewing" : null;
-  if (!paidKind) return [];
-  // Steps closed for the garment because its parts did them ("Done on parts") have no worker.
+  // A part coming back can be what finishes a garment whose other parts were done in the shop.
+  if (isPart) {
+    for (const st of covered.filter((x) => x === "DESIGN" || x === "EMBROIDERY")) {
+      out.push(...(await payGarmentStep(tx, item, st, ctx)));
+    }
+  }
+  return out;
+}
+
+/**
+ * Design or embroidery: one price for the garment, paid once all of it has the
+ * step done, to the worker who finished it.
+ */
+async function payGarmentStep(tx, item, stage, ctx) {
+  const { garment, order, cp, typeKey, route } = ctx;
+  const kind = stage === "DESIGN" ? "design" : "embroidery";
+  const family = await partsOf(tx, garment.id);
+  if (item.id !== garment.id && !allPartsDone(family, stage, route)) return [];
+
+  // Who did this step in the shop, the latest first (the scan being handled leads).
+  const ids = [garment.id, ...family.parts.map((p) => p.id)];
+  const done = await tx.stageCheckpoint.findMany({
+    where: { orderItemId: { in: ids }, checkedOutAt: { not: null } },
+    orderBy: { checkedOutAt: "desc" }
+  });
+  // Steps closed for the garment because its parts did them have no worker.
+  const inShop = done
+    .filter((c) => canonicalStage(c.stage) === stage && (c.checkedInByStaffId || c.checkedOutByStaffId))
+    .sort((a, b) => Number(b.id === cp.id) - Number(a.id === cp.id));
+  const workerIds = [...new Set(inShop.map((c) => c.checkedInByStaffId || c.checkedOutByStaffId))];
+  const workers = await tx.staff.findMany({ where: { id: { in: workerIds } } });
+  const byId = new Map(workers.map((w) => [w.id, w]));
+  const staff = workerIds.map((id) => byId.get(id)).find((w) => w && w.payType !== "salary");
+  if (!staff) return [];
+
+  const earnKey = `earn:${kind}:${garment.id}`;
+  const paidBefore = await tx.payLine.findUnique({ where: { uniqueKey: earnKey } });
+  if (paidBefore) {
+    if (paidBefore.checkpointId === cp.id) return [paidBefore];
+    if (canonicalStage(cp.stage) !== stage) return [];
+    return [await redoneLine(tx, earnKey, staff.id, kind, stage, ctx)];
+  }
+
+  // Parts already paid on their own (before pay was per garment) come off the price.
+  const earlier = await tx.payLine.findMany({
+    where: {
+      orderItemId: { in: family.parts.map((p) => p.id) },
+      work: kind,
+      type: { in: ["earning", "design_fee_in"] }
+    }
+  });
+  const share = 1 - earlier.reduce((sum, l) => sum + Number(l.specs?.share ?? 1), 0);
+  if (share < 0.001) return [];
+
+  const list = await priceListOn(order.createdAt, tx);
+  const p = priceWork({ kind, list, garment, typeKey });
+  const notes = [];
+  let review = Boolean(p.missing);
+  if (p.missing) notes.push(p.missing);
+  if (share < 1) notes.push("The rest of the garment; part of it was paid before");
+  const others = workerIds.filter((id) => id !== staff.id).map((id) => byId.get(id)?.name).filter(Boolean);
+  if (others.length) {
+    review = true;
+    notes.push(`${others.join(", ")} also worked on it`);
+  }
+  if (family.cps.some((c) => c.stage === "OFF_SITE" && c.checkedOutAt && (c.coveredStages || []).includes(stage))) {
+    review = true;
+    notes.push("Part of it was done off-site");
+  }
+  const line = await writeLine(tx, {
+    ...lineBase(ctx),
+    stage,
+    staffId: staff.id,
+    type: kind === "design" ? "design_fee_in" : "earning",
+    work: kind,
+    amount: round2(p.amount * share),
+    priceListId: p.priceListId,
+    specs: { ...p.specs, share, priceMissing: Boolean(p.missing) },
+    needsReview: review,
+    note: notes.join(" · ") || (kind === "design" ? "Design fee" : "Embroidery"),
+    uniqueKey: earnKey
+  });
+  return [line, ...(await chargeDesignFee(tx, garment, order, typeKey, list))];
+}
+
+/** One sewing price for the finished garment, by the final sewer's pay level. */
+async function paySewing(tx, stage, ctx) {
+  const { garment, order, cp, typeKey } = ctx;
   const staffId = cp.checkedInByStaffId || cp.checkedOutByStaffId;
   if (!staffId) return [];
   const staff = await tx.staff.findUnique({ where: { id: staffId } });
   if (!staff || staff.payType === "salary") return [];
 
-  const info = await resolveStageSequence(garment.clothingType, garment.clothingCode, garment.skipStages);
-  const typeKey = info.key || "";
-  if (paidKind === "sewing") {
-    if (item.id !== garment.id) return [];
-    // Sewing & cutting alone is never paid: the one sewing price comes with the last sewing step.
-    if (stage !== sewingPayStage(info.stageSequence)) return [];
-  }
-
-  // Parts: the garment's price is split over the parts that go through the step.
-  let share = 1;
-  if (item.id !== garment.id) {
-    const parts = await tx.orderItem.findMany({ where: { parentItemId: garment.id } });
-    share = 1 / Math.max(1, partsThrough(parts, stage).length || parts.length);
-  }
-
-  const earnKey = `earn:${paidKind}:${item.id}`;
+  const earnKey = `earn:sewing:${garment.id}`;
   const paidBefore = await tx.payLine.findUnique({ where: { uniqueKey: earnKey } });
   if (paidBefore?.checkpointId === cp.id) return [paidBefore];
-  if (paidBefore) {
-    return [
-      await writeLine(tx, {
-        ...base,
-        staffId,
-        type: "redone",
-        work: paidKind,
-        amount: 0,
-        needsReview: true,
-        note: `${stage.toLowerCase().replace("_", " ")} done again — paid once`,
-        uniqueKey: `redo:${cp.id}`
-      })
-    ];
-  }
+  if (paidBefore) return [await redoneLine(tx, earnKey, staffId, "sewing", stage, ctx)];
 
   const list = await priceListOn(order.createdAt, tx);
-  const p = priceWork({ kind: paidKind, list, garment, typeKey, payLevel: staff.payLevel });
+  const p = priceWork({ kind: "sewing", list, garment, typeKey, payLevel: staff.payLevel });
   const notes = [];
   let review = Boolean(p.missing);
   if (p.missing) notes.push(p.missing);
-  if (share < 1) notes.push(`Part ${item.partCode || ""}: ${Math.round(share * 100)}% of the garment`);
-  if (paidKind === "sewing") {
-    const cutBy = await tx.stageCheckpoint.findFirst({
-      where: {
-        orderItemId: garment.id,
-        stage: { in: ["SEWING_CUTTING", "CUTTING", "SEWING"] },
-        checkedInByStaffId: { not: null, notIn: [staffId] }
-      }
-    });
-    if (cutBy && stage !== "SEWING_CUTTING") {
-      review = true;
-      notes.push("Sewing & cutting was done by another worker");
+  const cutBy = await tx.stageCheckpoint.findFirst({
+    where: {
+      orderItemId: garment.id,
+      stage: { in: ["SEWING_CUTTING", "CUTTING", "SEWING"] },
+      checkedInByStaffId: { not: null, notIn: [staffId] }
     }
-  }
-  const line = await writeLine(tx, {
-    ...base,
-    staffId,
-    type: paidKind === "design" ? "design_fee_in" : "earning",
-    work: paidKind,
-    amount: round2(p.amount * share),
-    priceListId: p.priceListId,
-    specs: { ...p.specs, share, priceMissing: Boolean(p.missing) },
-    needsReview: review,
-    note: notes.join(" · ") || (paidKind === "design" ? "Design fee" : `${paidKind[0].toUpperCase()}${paidKind.slice(1)}`),
-    uniqueKey: earnKey
   });
-  const out = [line];
-  if (paidKind === "design" || paidKind === "embroidery") {
-    out.push(...(await chargeDesignFee(tx, garment, order, typeKey, list)));
+  if (cutBy && stage !== "SEWING_CUTTING") {
+    review = true;
+    notes.push("Sewing & cutting was done by another worker");
   }
-  return out;
+  return [
+    await writeLine(tx, {
+      ...lineBase(ctx),
+      stage: cp.stage,
+      staffId,
+      type: "earning",
+      work: "sewing",
+      amount: p.amount,
+      priceListId: p.priceListId,
+      specs: { ...p.specs, share: 1, priceMissing: Boolean(p.missing) },
+      needsReview: review,
+      note: notes.join(" · ") || "Sewing",
+      uniqueKey: earnKey
+    })
+  ];
 }
 
 /**
