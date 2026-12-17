@@ -48,8 +48,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg"],
       manifest: {
-        name: "Clothing Order Management",
-        short_name: "ClothOrders",
+        name: "HIRCO LOOM",
+        short_name: "LOOM",
         description: "Production-ready clothing order management",
         theme_color: "#3e5c48",
         background_color: "#F4F0E8",

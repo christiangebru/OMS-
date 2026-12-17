@@ -22,7 +22,7 @@ export class PageErrorBoundary extends Component<Props, State> {
       <div className="border border-line bg-surface p-6">
         <p className="text-sm font-semibold text-ink">{this.props.title || "This view failed"}</p>
         <p className="mt-2 text-sm text-ink-muted">
-          {this.state.error.message || "An unexpected error occurred. The rest of OMS is still available."}
+          {this.state.error.message || "An unexpected error occurred. The rest of LOOM is still available."}
         </p>
         <Button
           type="button"
