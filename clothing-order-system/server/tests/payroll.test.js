@@ -118,7 +118,7 @@ describe("payroll from the scans", () => {
     ]);
   });
 
-  it("parts: the garment's price is split over its parts, each part paid to who did it", async () => {
+  it("parts: one price for the finished garment, paid with the last part to who finished it", async () => {
     const { item, embroiderer, designer } = await dressWithWorkers();
     const other = await createStaff({ name: "Rush helper", stages: ["EMBROIDERY"] });
     const now = new Date();
@@ -140,21 +140,26 @@ describe("payroll from the scans", () => {
     for (const [i, p] of parts.entries()) {
       const cp = await done(p.id, "EMBROIDERY", i < 2 ? embroiderer._id : other._id);
       await prisma.$transaction((tx) => recordPayForCheckpoint(tx, cp.id));
+      // Nothing is paid for a part on its own.
+      if (i < parts.length - 1) expect(await prisma.payLine.count()).toBe(0);
     }
     const design = await done(item.id, "DESIGN", designer._id);
     await prisma.$transaction((tx) => recordPayForCheckpoint(tx, design.id));
 
-    expect(amounts(await linesOf(embroiderer._id))).toEqual([
-      ["earning", "embroidery", 300],
-      ["earning", "embroidery", 300],
-      ["design_fee_out", "design", -66.67],
-      ["design_fee_out", "design", -66.67]
+    expect(await linesOf(embroiderer._id)).toHaveLength(0);
+    const finished = await linesOf(other._id);
+    expect(amounts(finished)).toEqual([
+      ["earning", "embroidery", 900],
+      ["design_fee_out", "design", -200]
     ]);
-    expect(amounts(await linesOf(other._id))).toEqual([
-      ["earning", "embroidery", 300],
-      ["design_fee_out", "design", -66.67]
-    ]);
+    expect(finished[0].needsReview).toBe(true);
+    expect(finished[0].note).toMatch(/Embroiderer also worked on it/);
     expect(amounts(await linesOf(designer._id))).toEqual([["design_fee_in", "design", 200]]);
+
+    // A part done again later is a redo, not a second payment.
+    const again = await done(parts[0].id, "EMBROIDERY", embroiderer._id);
+    await prisma.$transaction((tx) => recordPayForCheckpoint(tx, again.id));
+    expect(amounts(await linesOf(embroiderer._id))).toEqual([["redone", "embroidery", 0]]);
   });
 
   it("pays a registered off-site maker when the trip comes back; a typed name only is not paid", async () => {
@@ -170,6 +175,43 @@ describe("payroll from the scans", () => {
     await scan(app, manager.token, other.item.barcodeValue, "OFF_SITE", other.staff._id, { offSiteHandlerName: "Someone" });
     await scan(app, manager.token, other.item.barcodeValue, "OFF_SITE", other.staff._id);
     expect(await prisma.payLine.count()).toBe(1);
+  });
+
+  it("parts sent out one by one: the maker and the shop are each paid once, when the garment is done", async () => {
+    const { item, embroiderer } = await dressWithWorkers();
+    const maker = await request(app).post("/api/off-site/makers").set(auth(manager.token)).send({ name: "Stitcher" });
+    const now = new Date();
+    const part = (code, i) =>
+      prisma.orderItem.create({
+        data: {
+          order: item.order, orderId: item.orderId, clothingCode: `C1-${code}`, clothingType: item.clothingType,
+          fabricType: "cotton", color: "white", quantity: 1, neckType: "oval", handType: "normal", size: "adult",
+          barcodeValue: `${item.barcodeValue}-${code}-${i}`, barcodeGeneratedAt: now, itemKind: "part",
+          parentItemId: item.id, partCode: code, itemIndex: 1, skipStages: ["SEWING_CUTTING"]
+        }
+      });
+    const [wrist, body] = [await part("WR", 0), await part("UB", 1)];
+    const trip = (orderItemId) =>
+      prisma.stageCheckpoint.create({
+        data: {
+          orderItemId, stage: "OFF_SITE", checkedInAt: now, checkedOutAt: now,
+          coveredStages: ["EMBROIDERY"], offSiteMakerId: maker.body._id
+        }
+      });
+    const pay = (cp) => prisma.$transaction((tx) => recordPayForCheckpoint(tx, cp.id));
+
+    // The wrist is done in the shop, the body by the maker.
+    const shop = await prisma.stageCheckpoint.create({
+      data: { orderItemId: wrist.id, stage: "EMBROIDERY", checkedInAt: now, checkedOutAt: now, checkedInByStaffId: embroiderer._id }
+    });
+    await pay(shop);
+    expect(await prisma.payLine.count()).toBe(0);
+    await pay(await trip(body.id));
+
+    const mine = (await linesOf(embroiderer._id)).filter((l) => l.work === "embroidery");
+    expect(mine.map((l) => Number(l.amount))).toEqual([900]);
+    expect(mine[0].note).toMatch(/off-site/);
+    expect(await prisma.payLine.count({ where: { offSiteMakerId: maker.body._id } })).toBe(1);
   });
 
   it("writes a 0 line for the owner when a price is missing", async () => {
