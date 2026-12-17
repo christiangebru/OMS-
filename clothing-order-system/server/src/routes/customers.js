@@ -132,6 +132,13 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
         productionDays: it.productionDays,
         unitPrice: it.unitPrice,
         difficultyLevel: it.difficultyLevel,
+        itemKind: it.itemKind,
+        audience: it.audience,
+        setChoice: it.setChoice,
+        embroideryType: it.embroideryType,
+        embroideryWidthCm: it.embroideryWidthCm,
+        embroideryLengthCm: it.embroideryLengthCm,
+        embroideryDensity: it.embroideryDensity,
         barcodeValue: it.barcodeValue,
         images: sMany(it.images)
       }))

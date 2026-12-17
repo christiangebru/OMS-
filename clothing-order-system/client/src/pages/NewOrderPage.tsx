@@ -2,7 +2,7 @@ import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { EmbroiderySpecsFields, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining } from "@/lib/api";
 import type {
@@ -30,6 +30,7 @@ import {
   groupsForScope,
   itemGenderToCategory,
   valuesToCustomerMeasurementBody,
+  knownMeasurements,
   valuesToItemMeasurements,
   type MeasurementCategory,
   type MeasureScope
@@ -50,6 +51,7 @@ import {
   measureScopeForSet
 } from "@/lib/clothingAudience";
 import { formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useToast } from "@/context/ToastContext";
 import clsx from "clsx";
 import { typeName } from "@/lib/format";
@@ -79,6 +81,8 @@ type Draft = {
   difficultyLevel: number;
   category: MeasurementCategory;
   measureValues: Record<string, string>;
+  /** Date of the earlier measurements filled in automatically. */
+  filledFrom?: string;
   copiedFromPrevious?: boolean;
   /** Copied from another person's order in the same group (same design). */
   fromGroup?: boolean;
@@ -464,12 +468,39 @@ export function NewOrderPage() {
   const previousItems = useMemo(
     () =>
       (customer?.orders || []).flatMap((o) =>
-        (o.items || []).map((it) => ({ orderId: o.orderId, createdAt: o.createdAt, item: it }))
+        (o.items || [])
+          .filter((it) => it.itemKind !== "part" && it.itemKind !== "accessory")
+          .map((it) => ({ orderId: o.orderId, createdAt: o.createdAt, item: it }))
       ),
     [customer]
   );
 
   const hasPrevious = previousItems.length > 0;
+
+  // Reaching the measurements step: fill in what we already know about this
+  // person (this order first, then past orders and saved profiles).
+  const offered = useRef(new Set<string>());
+  useEffect(() => {
+    if (!editing || editStep !== 2 || forStock || offered.current.has(editing.key)) return;
+    offered.current.add(editing.key);
+    if (Object.values(editing.measureValues).some(Boolean)) return;
+    const now = new Date().toISOString();
+    const known = knownMeasurements(
+      editing.category,
+      [
+        ...drafts
+          .filter((d) => d.key !== editing.key && Object.values(d.measureValues).some(Boolean))
+          .map((d) => ({ createdAt: now, size: d.size, measurements: valuesToItemMeasurements(d.category, d.measureValues) })),
+        ...previousItems.map((row) => ({
+          createdAt: row.createdAt,
+          size: row.item.size,
+          measurements: row.item.measurements as Record<string, unknown> | undefined
+        }))
+      ],
+      (customer?.measurements || []) as unknown as Parameters<typeof knownMeasurements>[2]
+    );
+    if (known) setEditing({ ...editing, measureValues: known.values, filledFrom: known.from });
+  }, [editing, editStep, forStock, drafts, previousItems, customer]);
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
@@ -1130,7 +1161,7 @@ export function NewOrderPage() {
                               )}
                               onClick={() => setPendingFemaleType(t.key)}
                             >
-                              {t.label}
+                              {typeName(t.label)}
                             </button>
                           ))}
                         </div>
@@ -1160,7 +1191,7 @@ export function NewOrderPage() {
                               })
                             }
                           >
-                            {types.find((t) => t.key === opt.id)?.label || opt.label}
+                            {typeName(types.find((t) => t.key === opt.id)?.label || opt.label)}
                           </button>
                         );
                       })}
@@ -1354,6 +1385,18 @@ export function NewOrderPage() {
                     <option value="child">Child</option>
                     <option value="baby">Baby</option>
                   </select>
+                )}
+                {editing.filledFrom && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-accent-soft px-3 py-2 text-xs text-accent">
+                    <p>Filled in from this customer's measurements ({formatDate(editing.filledFrom)}). Check and change what is different.</p>
+                    <button
+                      type="button"
+                      className="min-h-9 rounded-control px-2 font-semibold underline"
+                      onClick={() => setEditing((d) => (d ? { ...d, measureValues: {}, filledFrom: undefined } : d))}
+                    >
+                      Start empty
+                    </button>
+                  </div>
                 )}
                 {groupsForScope(editing.category, editing.measureScope || "all").map((group) => (
                   <div key={group.id}>

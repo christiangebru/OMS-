@@ -157,3 +157,65 @@ export function valuesToCustomerMeasurementBody(
   }
   return body;
 }
+
+type PastItem = { createdAt: string; size?: string; measurements?: Record<string, unknown> | null };
+type Profile = { category?: string; recordedAt: string; fields?: Record<string, unknown> } & Record<string, unknown>;
+
+/** A saved garment's measurements under the form's field keys. */
+export function itemMeasureValues(m: Record<string, unknown>): Record<string, string> {
+  const v = (k: string) => (m[k] == null ? "" : String(m[k]));
+  return {
+    chest: v("chest"),
+    bust: v("breast") || v("chest"),
+    waist: v("waist"),
+    hip: v("vest"),
+    shoulder: v("shoulder"),
+    sleeveLength: v("arm"),
+    height: v("height"),
+    dressLength: v("height"),
+    shirtLength: v("height"),
+    inseam: v("inseam"),
+    neck: v("neck"),
+    armhole: v("armhole")
+  };
+}
+
+/**
+ * What we already know about this person for this kind of form: each field
+ * from the newest garment or saved profile that has it.
+ */
+export function knownMeasurements(
+  category: MeasurementCategory,
+  items: PastItem[],
+  profiles: Profile[] = []
+): { values: Record<string, string>; from: string } | null {
+  const gender = categoryToItemGender(category);
+  const fields = MEASUREMENT_SCHEMAS[category].flatMap((g) => g.fields);
+  const sources = [
+    ...items
+      .filter((it) => it.measurements && it.measurements.gender === gender && (it.size === "baby") === (category === "baby"))
+      .map((it) => ({ at: it.createdAt, values: itemMeasureValues(it.measurements!) })),
+    ...profiles
+      .filter((p) => p.category === category)
+      .map((p) => ({
+        at: p.recordedAt,
+        values: Object.fromEntries(
+          fields.map((f) => {
+            const raw = f.store === "column" && f.column ? p[f.column] : p.fields?.[f.key];
+            return [f.key, raw == null ? "" : String(raw)];
+          })
+        ) as Record<string, string>
+      }))
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+
+  const values: Record<string, string> = {};
+  let from = "";
+  for (const source of sources) {
+    for (const f of fields) {
+      if (values[f.key] || !source.values[f.key]) continue;
+      values[f.key] = source.values[f.key];
+      from = from || source.at;
+    }
+  }
+  return from ? { values, from } : null;
+}
