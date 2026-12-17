@@ -30,6 +30,8 @@ import {
 } from "../utils/orderItemsWrite.js";
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
 import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
+import { hasCapability } from "../middleware/permissions.js";
+import { estimateOrder, isReturningCustomer, loadPricing, orderDiscount } from "../utils/pricing.js";
 import { DENSITIES, EMBROIDERY_TYPE_KEYS } from "../utils/payroll.js";
 import { batchTitle, expandStockItems, orderDisplayName, stockCustomerId } from "../utils/stock.js";
 
@@ -180,6 +182,8 @@ function normalizeItemPayload(item) {
     productionDays,
     unitPrice,
     lineTotal: unitPrice * qty,
+    // fabricCost is replaced by the server's estimate on create.
+    fabricCost: item.fabricCost,
     difficultyLevel,
     itemKind: item.itemKind || undefined,
     // Pay specs (undefined = not sent: an edit keeps what is stored).
@@ -484,10 +488,40 @@ router.post(
         const createdAt = new Date();
         const estimatedProductionCompletion = computeEstimatedCompletion(createdAt, itemPayloads);
         const totalRevenue = itemPayloads.reduce((sum, i) => sum + i.lineTotal, 0);
-        const totalAgreedPrice =
+        let totalAgreedPrice =
           req.body.totalAgreedPrice !== undefined
             ? Number(req.body.totalAgreedPrice)
             : totalRevenue;
+
+        // Estimator: keep what was quoted, hold non-owners to the lowest price, apply the discount.
+        const seesMoney = hasCapability(req.user.role, "money.view");
+        const isOwner = hasCapability(req.user.role, "pricing");
+        const pricing = await loadPricing(tx);
+        const garments = await estimateOrder(itemPayloads, pricing, { owner: isOwner });
+        itemPayloads.forEach((it, i) => {
+          const g = garments[i];
+          it.fabricCost = g?.fabricCost ?? null;
+          it.listPrice = g?.price ?? null;
+          it.lowestPrice = g?.lowest ?? null;
+          if (seesMoney && !isOwner && !forStock && g?.lowest && it.unitPrice < g.lowest) {
+            throw Object.assign(new Error(`${it.clothingType}: the lowest price is ${g.lowest}. Only the owner can go below it.`), { status: 400 });
+          }
+        });
+        let discount = null;
+        if (seesMoney && !forStock && (req.body.applyDiscount === true || req.body.applyDiscount === "true")) {
+          discount = orderDiscount({
+            items: itemPayloads,
+            garments,
+            returning: await isReturningCustomer(customerId, tx),
+            groupOrder: Boolean(group),
+            deposit: req.body.depositPaid,
+            priority: group && req.body.useGroupPriority && group.sharedPriority ? group.sharedPriority : req.body.priority
+          });
+          totalAgreedPrice = discount.payable;
+        }
+        const discountData = discount?.amount
+          ? { discountAmount: discount.amount, discountPercent: discount.percent, discountReasons: discount.reasons, discountBy: req.user.id }
+          : {};
 
         const due =
           group && req.body.useGroupDueDate && group.sharedDueDate
@@ -515,6 +549,7 @@ router.post(
               totalAgreedPrice,
               depositPaid: 0, // set from the deposit payment below
               totalRevenue,
+              ...discountData,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
               forStock,
@@ -542,6 +577,7 @@ router.post(
               totalAgreedPrice,
               depositPaid: 0, // set from the deposit payment below
               totalRevenue,
+              ...discountData,
               notes: req.body.notes ? String(req.body.notes) : "",
               partLabelMode: req.body.partLabelMode || "none",
               forStock,
@@ -635,6 +671,22 @@ router.put(
           data.requiredCompletionDate = new Date(req.body.requiredCompletionDate);
         }
         if (req.body.priority) data.priority = req.body.priority;
+        // Only the owner can take an order below the lowest prices it was quoted with.
+        if (hasCapability(req.user.role, "money.view") && !hasCapability(req.user.role, "pricing")) {
+          const kept = await tx.orderItem.findMany({ where: { order: order.id, parentItemId: null, lowestPrice: { not: null } } });
+          const sent = new Map((req.body.items || []).map((i) => [String(i._id || i.id || ""), i]));
+          for (const it of kept) {
+            const price = sent.get(it.id)?.unitPrice;
+            if (price !== undefined && Number(price) < it.lowestPrice && Number(price) < it.unitPrice) {
+              throw Object.assign(new Error(`${it.clothingType}: the lowest price is ${it.lowestPrice}. Only the owner can go below it.`), { status: 400 });
+            }
+          }
+          const floor = kept.reduce((s, it) => s + it.lowestPrice * it.quantity, 0);
+          const total = req.body.totalAgreedPrice;
+          if (total !== undefined && Number(total) < floor && Number(total) < order.totalAgreedPrice) {
+            throw Object.assign(new Error(`The lowest total for this order is ${floor}. Only the owner can go below it.`), { status: 400 });
+          }
+        }
         if (req.body.totalAgreedPrice !== undefined) {
           data.totalAgreedPrice = Number(req.body.totalAgreedPrice);
         }

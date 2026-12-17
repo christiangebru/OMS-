@@ -170,6 +170,12 @@ export function OrderDetailPage() {
         )}
       </section>
 
+      {money && Boolean(order.discountAmount) && (
+        <p className="text-sm text-ink-muted">
+          Discount given: {formatMoney(order.discountAmount)} ({(order.discountReasons || []).join(", ")})
+        </p>
+      )}
+
       {money && (
         <PaymentsPanel
           orderId={order.orderId}

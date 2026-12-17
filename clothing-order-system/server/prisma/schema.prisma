@@ -123,6 +123,11 @@ model Order {
   partLabelMode                 String    @default("none")
   /// Made in the workshop for ready-made stock (no customer); each piece is its own garment with its sale price in unitPrice.
   forStock                      Boolean   @default(false)
+  /// Discount given at order time; totalAgreedPrice is already after it.
+  discountAmount                Float     @default(0)
+  discountPercent               Int       @default(0)
+  discountReasons               String[]  @default([])
+  discountBy                    String?
   /// Ready-made batch name shown instead of a customer (typed, or built from the pieces).
   batchName                     String    @default("")
   barcodeValue                  String    @unique
@@ -188,6 +193,10 @@ model OrderItem {
   productionDays     Int       @default(3)
   lineTotal          Float     @default(0)
   unitPrice          Float     @default(0)
+  /// Estimator snapshot at order time (per piece): fabric cost used, starting price and lowest price.
+  fabricCost         Float?
+  listPrice          Float?
+  lowestPrice        Float?
   difficultyLevel    Int       @default(3)
   barcodeValue       String    @unique
   barcodeGeneratedAt DateTime
@@ -534,4 +543,26 @@ model PayRun {
 
   @@index([tenantId, scope, ranAt])
   @@map("pay_runs")
+}
+
+/// Price estimator settings (one row per tenant). No row = estimator off.
+model PricingSettings {
+  tenantId      String   @id @default("default")
+  marginPercent Float    @default(0)
+  /// One amount per piece for materials besides fabric, rent, power, salaries…
+  generalAmount Float    @default(0)
+  updatedAt     DateTime @updatedAt
+
+  @@map("pricing_settings")
+}
+
+/// Current fabric cost of one garment type in one fabric.
+model FabricPrice {
+  tenantId     String @default("default")
+  clothingType String
+  fabric       String
+  price        Float
+
+  @@id([tenantId, clothingType, fabric])
+  @@map("fabric_prices")
 }

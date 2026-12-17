@@ -32,7 +32,13 @@ const MONEY_KEYS = new Set([
   "balanceRemaining",
   "outstandingBalance",
   "saleTotal",
-  "soldPrice"
+  "soldPrice",
+  "fabricCost",
+  "listPrice",
+  "lowestPrice",
+  "discountAmount",
+  "discountPercent",
+  "discountReasons"
 ]);
 
 /** Money only when the value is a number ("paid" / "outstanding" are also used as counts or flags elsewhere). */

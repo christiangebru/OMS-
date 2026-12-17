@@ -125,7 +125,10 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         embroideryType: fields.embroideryType || "",
         embroideryDensity: fields.embroideryDensity || "",
         embroideryWidthCm: fields.embroideryWidthCm ?? null,
-        embroideryLengthCm: fields.embroideryLengthCm ?? null
+        embroideryLengthCm: fields.embroideryLengthCm ?? null,
+        fabricCost: fields.fabricCost === "" ? null : (fields.fabricCost ?? null),
+        listPrice: fields.listPrice ?? null,
+        lowestPrice: fields.lowestPrice ?? null
       }
     });
     if (_imageUrls?.length) {

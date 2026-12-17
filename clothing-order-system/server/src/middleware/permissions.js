@@ -34,7 +34,9 @@ export const CAPABILITIES = {
   /** Change a ready-made piece's sale price and specs from the Scanner (owner + admin). */
   "readymade.edit": ["admin"],
   /** Workers' pay: price lists, pay logs, payments, payday (owner only). */
-  "payroll": []
+  "payroll": [],
+  /** Margin, general costs and fabric prices behind the estimator (owner only). */
+  "pricing": []
 };
 
 export function hasCapability(role, capability) {

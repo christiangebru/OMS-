@@ -2,7 +2,7 @@ import { Children, isValidElement } from "react";
 import type { OrderItem } from "@/lib/types";
 import { audienceShortLabel } from "@/lib/clothingAudience";
 import { typeName } from "@/lib/format";
-import { embroideryTypeLabel } from "@/components/EmbroiderySpecs";
+import { embroideryTypeLabel, widthRange } from "@/components/EmbroiderySpecs";
 
 type SpecItem = Partial<OrderItem> & {
   clothingType?: string;
@@ -81,7 +81,7 @@ export function SpecSheet({ item }: { item: SpecItem }) {
       </Block>
       <Block title="Embroidery">
         <Row k="Type" v={embroideryTypeLabel(item.embroideryType || "")} />
-        <Row k="Width" v={item.embroideryWidthCm ? `${item.embroideryWidthCm} cm` : ""} />
+        <Row k="Width" v={widthRange(item.embroideryWidthCm)?.label || ""} />
         <Row k="Length" v={item.embroideryLengthCm ? `${item.embroideryLengthCm} cm` : ""} />
         <Row k="Density" v={item.embroideryType ? val(item.embroideryDensity || "") : ""} />
       </Block>
