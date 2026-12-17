@@ -12,6 +12,7 @@ export type NavKey =
   | "offsite"
   | "owed"
   | "payroll"
+  | "pricing"
   | "users";
 
 export const NAV_ITEMS: Array<{
@@ -32,12 +33,13 @@ export const NAV_ITEMS: Array<{
   { to: "/off-site", key: "offsite", label: "Off-site", group: "production" },
   { to: "/staff", key: "staff", label: "Staff", group: "people" },
   { to: "/payroll", key: "payroll", label: "Payroll", group: "people" },
+  { to: "/pricing", key: "pricing", label: "Pricing", group: "people" },
   { to: "/users", key: "users", label: "Logins", group: "people" }
 ];
 
 const ROLE_NAV: Record<UserRole, NavKey[]> = {
   // Payroll (workers' pay) is the owner's only.
-  owner: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "payroll", "users"],
+  owner: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "payroll", "pricing", "users"],
   admin: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
   // The manager runs the workshop and sees no money.
   manager: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite"],

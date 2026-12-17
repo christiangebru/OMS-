@@ -55,6 +55,9 @@ import { formatDate } from "@/lib/format";
 import { useToast } from "@/context/ToastContext";
 import clsx from "clsx";
 import { typeName } from "@/lib/format";
+import { GarmentPrice, type PriceQuote } from "@/components/GarmentPrice";
+import { publicImageUrl } from "@/lib/imageUrl";
+import { apiBaseUrl } from "@/lib/api";
 
 type Phase = "customer" | "garments" | "edit" | "schedule" | "review";
 type EditStep = 0 | 1 | 2 | 3 | 4;
@@ -83,6 +86,10 @@ type Draft = {
   measureValues: Record<string, string>;
   /** Date of the earlier measurements filled in automatically. */
   filledFrom?: string;
+  /** Typed on the last step when this piece's fabric costs something else. */
+  fabricCost?: number | null;
+  /** The price was typed by hand, so the estimate no longer replaces it. */
+  priceTouched?: boolean;
   copiedFromPrevious?: boolean;
   /** Copied from another person's order in the same group (same design). */
   fromGroup?: boolean;
@@ -93,7 +100,7 @@ type Draft = {
   itemKind?: ItemKind;
 } & EmbroiderySpecs;
 
-const EDIT_LABELS = ["Type", "Reuse", "Fit", "Specs", "Photos & price"];
+const EDIT_LABELS = ["Type", "Reuse", "Fit", "Specs", "Photos"];
 const LAST_EDIT_STEP: EditStep = 4;
 
 /** Habesha garments use two fabrics; colours are a short fixed list. */
@@ -290,6 +297,7 @@ function toPayloadItem(d: Draft) {
     measurements,
     productionDays: d.productionDays,
     unitPrice: Number(d.unitPrice) || 0,
+    fabricCost: d.fabricCost ?? undefined,
     difficultyLevel: d.difficultyLevel,
     audience: d.audience || undefined,
     setChoice: d.setChoice || undefined,
@@ -506,7 +514,51 @@ export function NewOrderPage() {
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
   const stockPieces = drafts.reduce((n, d) => n + Math.max(1, Number(d.pieces) || 1), 0);
   const agreed = drafts.reduce((s, d) => s + (Number(d.unitPrice) || 0) * (forStock ? Math.max(1, Number(d.pieces) || 1) : 1), 0);
-  const balance = balanceRemaining(agreed, deposit);
+  const [quote, setQuote] = useState<{ keys: string[]; data: PriceQuote } | null>(null);
+  const [discountOn, setDiscountOn] = useState(false);
+  const offer = !forStock && quote?.data.discount.amount ? quote.data.discount : null;
+  const payable = discountOn && offer ? offer.payable : agreed;
+  const balance = balanceRemaining(payable, deposit);
+  const quoteBody =
+    money && phase === "review" && drafts.length
+      ? JSON.stringify({
+          items: drafts.map((d) => ({ ...toPayloadItem(d), images: undefined, measurements: undefined })),
+          customerId: forStock ? undefined : customerId || undefined,
+          groupOrder: orderKind === "group",
+          deposit,
+          priority
+        })
+      : "";
+  useEffect(() => {
+    if (!quoteBody) return;
+    const keys = drafts.map((d) => d.key);
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiJson<PriceQuote>("/api/pricing/quote", { method: "POST", body: quoteBody });
+        if (stale) return;
+        setQuote({ keys, data });
+        // Fill in the estimate wherever nobody has typed a price.
+        setDrafts((list) => {
+          let changed = false;
+          const next = list.map((row) => {
+            const price = data.garments[keys.indexOf(row.key)]?.price;
+            if (row.priceTouched || !price || row.unitPrice === price) return row;
+            changed = true;
+            return { ...row, unitPrice: price };
+          });
+          return changed ? next : list;
+        });
+      } catch {
+        if (!stale) setQuote(null); // no estimate: prices are typed by hand
+      }
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+    // drafts is covered by quoteBody
+  }, [quoteBody]);
 
   function resetAddSession() {
     setPendingAudience(null);
@@ -711,6 +763,7 @@ export function NewOrderPage() {
           requiredCompletionDate: dueDate.toISOString(),
           priority,
           totalAgreedPrice: Number(agreed),
+          applyDiscount: (discountOn && Boolean(offer)) || undefined,
           depositPaid: Number(deposit),
           depositMethod,
           items: drafts.map((d) => {
@@ -1542,18 +1595,7 @@ export function NewOrderPage() {
                   </Labeled>
                 )}
                 {money && (
-                  <Labeled label={forStock ? "Sale price per piece" : "Agreed price for this garment"}>
-                    <input
-                      className="ui-input tabular"
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={editing.unitPrice || ""}
-                      placeholder="0"
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => setEditing((d) => (d ? { ...d, unitPrice: Number(e.target.value) } : d))}
-                    />
-                  </Labeled>
+                  <p className="text-xs text-ink-muted">The price is set on the last step, next to these pictures.</p>
                 )}
                 <div>
                   <ImageGalleryUploader
@@ -1568,71 +1610,7 @@ export function NewOrderPage() {
         )}
 
         {phase === "review" && (
-          <div className="mb-6 grid gap-3 sm:grid-cols-2">
-            <Labeled label={forStock ? "Ready by" : "Due date"}>
-              <input className="ui-input" type="date" required value={due} onChange={(e) => setDue(e.target.value)} />
-            </Labeled>
-            <Labeled label="Priority">
-              <select className="ui-input" value={priority} onChange={(e) => setPriority(e.target.value as OrderPriority)}>
-                <option value="NORMAL">Normal</option>
-                <option value="RUSH">Rush</option>
-                <option value="VIP">VIP</option>
-              </select>
-            </Labeled>
-            {orderKind === "group" && (
-              <div className="sm:col-span-2 space-y-2 text-sm text-ink-muted">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={useGroupDue} onChange={(e) => setUseGroupDue(e.target.checked)} />
-                  Use group due date for this order
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={useGroupPriority}
-                    onChange={(e) => setUseGroupPriority(e.target.checked)}
-                  />
-                  Use group priority for this order
-                </label>
-              </div>
-            )}
-            {money && !forStock && (
-            <>
-            <Labeled label="Deposit (whole order)">
-              <input
-                className="ui-input tabular"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={deposit || ""}
-                placeholder="0"
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setDeposit(Number(e.target.value) || 0)}
-              />
-            </Labeled>
-            {deposit > 0 && (
-              <Labeled label="Paid by">
-                <select className="ui-input" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}>
-                  {PAYMENT_METHODS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </Labeled>
-            )}
-            <div>
-              <p className="ui-label">Order total / balance</p>
-              <p className="mt-2 text-xl font-semibold tabular">
-                {formatMoney(agreed)} · {formatMoney(balance)} due
-              </p>
-            </div>
-            </>
-            )}
-          </div>
-        )}
-
-        {phase === "review" && (
-          <div className="space-y-4 text-sm">
+          <div className="mb-6 space-y-4 text-sm">
             <Row
               k={forStock ? "Batch" : "Customer"}
               v={forStock ? batchName.trim() || "Named from the pieces (RMD number)" : customerName || customer?.name || "—"}
@@ -1653,21 +1631,62 @@ export function NewOrderPage() {
                       {typeName(d.clothingType)}
                       {forStock && (d.pieces || 1) > 1 ? ` × ${d.pieces} pieces` : ""}
                     </p>
-                    {money && (
-                      <span className="tabular font-medium">
-                        {formatMoney(d.unitPrice)}
-                        {forStock ? " each" : ""}
-                      </span>
-                    )}
                   </div>
+                  {(d.images || []).length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {(d.images || []).map((im) => (
+                        <a key={im.imageUrl} href={publicImageUrl(im.imageUrl, apiBaseUrl())} target="_blank" rel="noreferrer">
+                          <img
+                            src={publicImageUrl(im.imageUrl, apiBaseUrl())}
+                            alt={im.caption || im.category || "Reference picture"}
+                            className="h-24 w-24 rounded-control border border-line object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-ink-muted">No reference pictures.</p>
+                  )}
                   <SpecSheet item={toPayloadItem(d) as OrderItem} />
+                  {money && (
+                    <GarmentPrice
+                      draft={d}
+                      stock={forStock}
+                      estimate={quote?.data.enabled ? quote.data.garments[quote.keys.indexOf(d.key)] : null}
+                      owner={Boolean(quote?.data.owner)}
+                      onChange={(patch) =>
+                        setDrafts((list) => list.map((row) => (row.key === d.key ? { ...row, ...patch } : row)))
+                      }
+                    />
+                  )}
                 </li>
               ))}
             </ul>
             {money && (
               <p className="text-right text-base font-semibold tabular">
-                {forStock ? "Stock value" : "Total"} {formatMoney(agreed)}
+                {forStock ? "Stock value" : "Total"}{" "}
+                {discountOn && offer ? (
+                  <>
+                    <s className="font-normal text-ink-muted">{formatMoney(agreed)}</s> {formatMoney(payable)}
+                  </>
+                ) : (
+                  formatMoney(agreed)
+                )}
               </p>
+            )}
+            {money && !forStock && quote && (
+              <div className="flex flex-col items-end gap-1 text-right">
+                <Button type="button" variant="secondary" disabled={!offer} onClick={() => setDiscountOn((v) => !v)}>
+                  {discountOn && offer ? "Remove discount" : "Apply discount"}
+                </Button>
+                <p className="text-xs text-ink-muted">
+                  {!offer
+                    ? quote.data.discount.note
+                    : discountOn
+                      ? `${formatMoney(offer.amount)} off: ${offer.reasons.join(", ")}`
+                      : `${formatMoney(offer.amount)} off available`}
+                </p>
+              </div>
             )}
             <div className="rounded-lg border border-line p-4">
               <p className="ui-label">Part labels</p>
@@ -1749,6 +1768,70 @@ export function NewOrderPage() {
                 </ul>
               )}
             </div>
+          </div>
+        )}
+
+        {phase === "review" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Labeled label={forStock ? "Ready by" : "Due date"}>
+              <input className="ui-input" type="date" required value={due} onChange={(e) => setDue(e.target.value)} />
+            </Labeled>
+            <Labeled label="Priority">
+              <select className="ui-input" value={priority} onChange={(e) => setPriority(e.target.value as OrderPriority)}>
+                <option value="NORMAL">Normal</option>
+                <option value="RUSH">Rush</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </Labeled>
+            {orderKind === "group" && (
+              <div className="sm:col-span-2 space-y-2 text-sm text-ink-muted">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={useGroupDue} onChange={(e) => setUseGroupDue(e.target.checked)} />
+                  Use group due date for this order
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useGroupPriority}
+                    onChange={(e) => setUseGroupPriority(e.target.checked)}
+                  />
+                  Use group priority for this order
+                </label>
+              </div>
+            )}
+            {money && !forStock && (
+            <>
+            <Labeled label="Deposit (whole order)">
+              <input
+                className="ui-input tabular"
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={deposit || ""}
+                placeholder="0"
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setDeposit(Number(e.target.value) || 0)}
+              />
+            </Labeled>
+            {deposit > 0 && (
+              <Labeled label="Paid by">
+                <select className="ui-input" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </Labeled>
+            )}
+            <div>
+              <p className="ui-label">Order total / balance</p>
+              <p className="mt-2 text-xl font-semibold tabular">
+                {formatMoney(payable)} · {formatMoney(balance)} due
+              </p>
+            </div>
+            </>
+            )}
           </div>
         )}
       </div>

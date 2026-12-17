@@ -13,6 +13,7 @@ import userRoutes from "../src/routes/users.js";
 import offSiteRoutes from "../src/routes/offSite.js";
 import paymentRoutes from "../src/routes/payments.js";
 import payrollRoutes from "../src/routes/payroll.js";
+import pricingRoutes from "../src/routes/pricing.js";
 import orderRoutes from "../src/routes/orders.js";
 import uploadRoutes from "../src/routes/upload.js";
 import { versionHandler } from "../src/routes/health.js";
@@ -31,6 +32,7 @@ export async function disconnectTestDb() {
 export async function clearDb() {
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE
+      "pricing_settings","fabric_prices",
       "staff_assignments","stage_checkpoints","order_item_images","order_items","orders",
       "order_groups","measurements","production_logs","staff_skills","staff","customers","users",
       "clothing_type_configs","statistic_snapshots","sales",
@@ -54,6 +56,7 @@ export function createTestApp() {
   app.use("/api/off-site", offSiteRoutes);
   app.use("/api/payments", paymentRoutes);
   app.use("/api/payroll", payrollRoutes);
+  app.use("/api/pricing", pricingRoutes);
   app.get("/version", versionHandler());
   app.get("/api/version", versionHandler());
   app.use((err, _req, res, _next) => {

@@ -40,6 +40,7 @@ const DistributionPage = lazy(() =>
 const OwedPage = lazy(() => import("@/pages/OwedPage").then((m) => ({ default: m.OwedPage })));
 const OffSitePage = lazy(() => import("@/pages/OffSitePage").then((m) => ({ default: m.OffSitePage })));
 const PayrollPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayrollPage })));
+const PricingPage = lazy(() => import("@/pages/PricingPage").then((m) => ({ default: m.PricingPage })));
 const PayLogPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayLogPage })));
 const UsersPage = lazy(() => import("@/pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
@@ -257,6 +258,14 @@ export default function App() {
             element={
               <OwnerOnly>
                 <PayLogPage kind="makers" />
+              </OwnerOnly>
+            }
+          />
+          <Route
+            path="pricing"
+            element={
+              <OwnerOnly>
+                <PricingPage />
               </OwnerOnly>
             }
           />

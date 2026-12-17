@@ -186,6 +186,8 @@ export interface Order {
   productionStatus: ProductionStatus;
   priority?: OrderPriority;
   totalAgreedPrice?: number;
+  discountAmount?: number;
+  discountReasons?: string[];
   depositPaid?: number;
   balanceRemaining?: number;
   totalRevenue?: number;

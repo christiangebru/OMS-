@@ -23,6 +23,20 @@ export const DENSITIES: Array<{ id: EmbroideryDensity; label: string }> = [
   { id: "heavy", label: "Heavy" }
 ];
 
+/** Width ranges (the payroll price list's bands). Each button stores a width inside its range. */
+export const WIDTH_RANGES = [
+  { cm: 25, min: 0, max: 29, label: "Under 30 cm" },
+  { cm: 35, min: 30, max: 39, label: "30–39 cm" },
+  { cm: 45, min: 40, max: 49, label: "40–49 cm" },
+  { cm: 55, min: 50, max: 59, label: "50–59 cm" },
+  { cm: 65, min: 60, max: 69, label: "60–69 cm" },
+  { cm: 75, min: 70, max: Infinity, label: "70 cm or more" }
+];
+
+export function widthRange(cm?: number | null) {
+  return cm ? WIDTH_RANGES.find((r) => cm >= r.min && cm <= r.max) : undefined;
+}
+
 export function embroideryTypeLabel(id?: string) {
   return EMBROIDERY_TYPES.find((t) => t.id === id)?.label || "";
 }
@@ -32,7 +46,7 @@ export function embroiderySummary(s: EmbroiderySpecs) {
   if (!s.embroideryType) return "";
   return [
     embroideryTypeLabel(s.embroideryType),
-    s.embroideryWidthCm ? `${s.embroideryWidthCm} cm wide` : "",
+    s.embroideryWidthCm ? `${widthRange(s.embroideryWidthCm)?.label} wide` : "",
     s.embroideryLengthCm ? `${s.embroideryLengthCm} cm long` : "",
     s.embroideryDensity || ""
   ]
@@ -48,12 +62,6 @@ export function typeHasEmbroidery(types: ClothingTypeConfig[], item: { clothingC
     types.find((c) => c.label.toLowerCase() === String(item.clothingType || "").toLowerCase());
   if (!t) return false;
   return t.includesEmbroidery || (t.stageSequence || []).includes("EMBROIDERY");
-}
-
-function cm(v: string) {
-  if (v.trim() === "") return null;
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 export function EmbroiderySpecsFields({
@@ -93,33 +101,28 @@ export function EmbroiderySpecsFields({
           ))}
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="ui-label">Width (cm)</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            className="ui-input mt-1"
-            value={value.embroideryWidthCm ?? ""}
-            onChange={(e) => onChange({ embroideryWidthCm: cm(e.target.value) })}
-          />
-        </label>
-        <label className="block">
-          <span className="ui-label">Length, top to bottom (cm)</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            className="ui-input mt-1"
-            value={value.embroideryLengthCm ?? ""}
-            onChange={(e) => onChange({ embroideryLengthCm: cm(e.target.value) })}
-          />
-        </label>
+      <div>
+        <p className="ui-label">Width</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {WIDTH_RANGES.map((r) => {
+            const on = widthRange(value.embroideryWidthCm) === r;
+            return (
+              <button
+                key={r.cm}
+                type="button"
+                aria-pressed={on}
+                className={chip(on)}
+                onClick={() => onChange({ embroideryWidthCm: on ? null : r.cm })}
+              >
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {value.embroideryType && !value.embroideryWidthCm && (
         <p className="rounded-control bg-amber-50 p-2 text-sm text-amber-900">
-          Add the width: it sets the price the embroiderer is paid. Without it the pay waits.
+          Pick a width: it sets the price and the embroiderer's pay.
         </p>
       )}
       <div>
