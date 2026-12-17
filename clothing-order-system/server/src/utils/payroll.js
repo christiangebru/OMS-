@@ -18,6 +18,9 @@
  * made as parts (wrists, body), its one price is paid when the last part is done, to
  * the worker who finished it.
  *
+ * Accessories (belt, netela) ordered with a garment are not paid on their own: the
+ * garment's price includes them. An order of accessories alone is paid normally.
+ *
  * A step done again (rework) is not paid twice: it gets a 0 "redone" line for the owners.
  */
 import { prisma } from "../db/prisma.js";
@@ -176,6 +179,12 @@ export function sewingPayStage(route = []) {
   return null;
 }
 
+/** A belt or netela in an order that also has a garment: the garment's price includes it. */
+async function includedWithGarment(tx, item) {
+  if (item.itemKind !== "accessory") return false;
+  return (await tx.orderItem.count({ where: { order: item.order, itemKind: "garment" } })) > 0;
+}
+
 /** A garment's parts and everything scanned on them. */
 async function partsOf(tx, garmentId) {
   const parts = await tx.orderItem.findMany({ where: { parentItemId: garmentId } });
@@ -210,7 +219,9 @@ export async function recordPayForCheckpoint(tx, checkpointId) {
   const info = await resolveStageSequence(garment.clothingType, garment.clothingCode, garment.skipStages);
   const ctx = { garment, order, cp, typeKey: info.key || "", route: info.stageSequence };
 
+  // Outside makers are paid per trip, whatever they carry.
   if (stage === "OFF_SITE") return payTrip(tx, item, ctx);
+  if (await includedWithGarment(tx, garment)) return [];
   if (stage === "DESIGN" || stage === "EMBROIDERY") return payGarmentStep(tx, item, stage, ctx);
   if (stage === "SEWING_CUTTING" || stage === "FINAL_SEWING") {
     // Sewing is paid for the whole garment only, with its last sewing step:
@@ -463,7 +474,13 @@ export async function waitingLines(tx = prisma) {
     select: { uniqueKey: true }
   });
   const done = new Set(fixed.map((f) => f.uniqueKey));
-  return lines.filter((l) => !done.has(`fix:${l.id}`));
+  // A line written for an accessory before it counted as included is not waiting any more.
+  const items = await tx.orderItem.findMany({
+    where: { id: { in: lines.map((l) => l.orderItemId) }, itemKind: "accessory" }
+  });
+  const included = new Set();
+  for (const item of items) if (await includedWithGarment(tx, item)) included.add(item.id);
+  return lines.filter((l) => !done.has(`fix:${l.id}`) && (l.work === "offsite" || !included.has(l.orderItemId)));
 }
 
 /**
