@@ -32,6 +32,7 @@ import {
   valuesToCustomerMeasurementBody,
   knownMeasurements,
   itemMeasureValues,
+  cleanNumber,
   valuesToItemMeasurements,
   type MeasurementCategory,
   type MeasureScope
@@ -1284,7 +1285,7 @@ export function NewOrderPage() {
                   Already in this order:{" "}
                   {drafts
                     .filter((d) => d.key !== editing.key)
-                    .map((d) => `${d.clothingType} ✓`)
+                    .map((d) => `${typeName(d.clothingType)} ✓`)
                     .join(" · ")}
                 </p>
               )}
@@ -1454,7 +1455,7 @@ export function NewOrderPage() {
                             onChange={(e) =>
                               setEditing((d) =>
                                 d
-                                  ? { ...d, measureValues: { ...d.measureValues, [f.key]: e.target.value } }
+                                  ? { ...d, measureValues: { ...d.measureValues, [f.key]: cleanNumber(e.target.value) } }
                                   : d
                               )
                             }
@@ -1583,7 +1584,7 @@ export function NewOrderPage() {
                   </Labeled>
                 )}
                 {money && (
-                  <p className="text-xs text-ink-muted">The price is set on the last step, next to these pictures.</p>
+                  <p className="text-xs text-ink-muted">The price is set on the last step.</p>
                 )}
                 <div>
                   <ImageGalleryUploader
@@ -1633,7 +1634,7 @@ export function NewOrderPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-ink-muted">No reference pictures.</p>
+                    <p className="mt-2 text-xs text-ink-muted">No reference images.</p>
                   )}
                   <SpecSheet item={toPayloadItem(d) as OrderItem} />
                   {money && (

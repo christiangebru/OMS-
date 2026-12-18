@@ -116,6 +116,17 @@ describe("price estimator", () => {
     expect(g.missing.join(" ")).toMatch(/No fabric price/);
   });
 
+  it("adds no labour for an accessory ordered with a garment, and prices a dress without embroidery", async () => {
+    await settings();
+    const belt = dress({ itemKind: "accessory", embroideryType: "", embroideryWidthCm: undefined });
+    const g = (await quote(owner, { items: [dress(), belt] })).body.garments;
+    // fabric 1000 + general 500 = 1500; +50% = 2250 -> 2300
+    expect([g[1].lowest, g[1].missing]).toEqual([2300, []]);
+    const plain = (await quote(owner, { items: [dress({ embroideryType: "", embroideryWidthCm: undefined })] })).body.garments[0];
+    expect(plain.missing).toEqual([]);
+    expect(plain.price).toBeGreaterThan(0);
+  });
+
   it("holds staff to the lowest price and stores the discount", async () => {
     await settings();
     const low = await order(reception, {}, { unitPrice: 4000 });

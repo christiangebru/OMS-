@@ -6,6 +6,7 @@ import {
   MEASUREMENT_SCHEMAS,
   itemGenderToCategory,
   itemMeasureValues,
+  cleanNumber,
   type MeasurementCategory as Cat
 } from "@/lib/measurementSchema";
 import { formatDate, formatMoney, shortOrderId } from "@/lib/format";
@@ -483,7 +484,7 @@ export function CustomerDetailPage() {
                         className="ui-input"
                         inputMode="decimal"
                         value={values[f.key] || ""}
-                        onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                        onChange={(e) => setValues((v) => ({ ...v, [f.key]: cleanNumber(e.target.value) }))}
                       />
                     </label>
                   ))}

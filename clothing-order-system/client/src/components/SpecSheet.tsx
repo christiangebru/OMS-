@@ -26,12 +26,12 @@ function val(v?: string | number | null) {
   return s && s !== "unspecified" ? s : "";
 }
 
-function Row({ k, v }: { k: string; v?: string }) {
+function Row({ k, v, plain }: { k: string; v?: string; plain?: boolean }) {
   if (!v) return null;
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3 py-1.5 text-sm">
       <dt className="text-ink-muted">{k}</dt>
-      <dd className="font-medium capitalize text-ink">{v}</dd>
+      <dd className={`font-medium text-ink ${plain ? "" : "capitalize"}`}>{v}</dd>
     </div>
   );
 }
@@ -81,8 +81,8 @@ export function SpecSheet({ item }: { item: SpecItem }) {
       </Block>
       <Block title="Embroidery">
         <Row k="Type" v={embroideryTypeLabel(item.embroideryType || "")} />
-        <Row k="Width" v={widthRange(item.embroideryWidthCm)?.label || ""} />
-        <Row k="Length" v={item.embroideryLengthCm ? `${item.embroideryLengthCm} cm` : ""} />
+        <Row k="Width" plain v={widthRange(item.embroideryWidthCm)?.label || ""} />
+        <Row k="Length" plain v={item.embroideryLengthCm ? `${item.embroideryLengthCm} cm` : ""} />
         <Row k="Density" v={item.embroideryType ? val(item.embroideryDensity || "") : ""} />
       </Block>
       {accessory || trouser ? null : (

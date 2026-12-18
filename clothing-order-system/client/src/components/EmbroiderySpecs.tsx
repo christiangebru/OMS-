@@ -91,7 +91,7 @@ export function EmbroiderySpecsFields({
               onClick={() =>
                 onChange(
                   value.embroideryType === t.id
-                    ? { embroideryType: "" }
+                    ? { embroideryType: "", embroideryDensity: "" }
                     : { embroideryType: t.id, embroideryDensity: value.embroideryDensity || "normal" }
                 )
               }
