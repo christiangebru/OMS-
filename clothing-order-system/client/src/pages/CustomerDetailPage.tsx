@@ -5,6 +5,7 @@ import type { Customer, Measurement } from "@/lib/types";
 import {
   MEASUREMENT_SCHEMAS,
   itemGenderToCategory,
+  itemMeasureValues,
   type MeasurementCategory as Cat
 } from "@/lib/measurementSchema";
 import { formatDate, formatMoney, shortOrderId } from "@/lib/format";
@@ -392,17 +393,7 @@ export function CustomerDetailPage() {
                   onClick={() => {
                     const cat = itemGenderToCategory(g.item.measurements?.gender, g.item.size);
                     setCategory(cat);
-                    setValues({
-                      chest: g.item.measurements?.chest || "",
-                      bust: g.item.measurements?.breast || g.item.measurements?.chest || "",
-                      waist: g.item.measurements?.waist || "",
-                      hip: g.item.measurements?.vest || "",
-                      shoulder: g.item.measurements?.shoulder || "",
-                      sleeveLength: g.item.measurements?.arm || "",
-                      height: g.item.measurements?.height || "",
-                      neck: g.item.measurements?.neck || "",
-                      armhole: g.item.measurements?.armhole || ""
-                    });
+                    setValues(itemMeasureValues((g.item.measurements || {}) as Record<string, unknown>));
                     setTab("measures");
                     push("Copied measurements into the form. Save to keep a profile.", "ok");
                   }}

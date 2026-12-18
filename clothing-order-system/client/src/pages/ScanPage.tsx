@@ -986,15 +986,22 @@ function OrderScan({
 
 const MEASURE_LABELS: Record<string, string> = {
   chest: "Chest",
-  breast: "Bust",
+  breast: "Breast",
   waist: "Waist",
   shoulder: "Shoulder",
-  arm: "Sleeve",
+  arm: "Arm length",
   armhole: "Armhole",
   neck: "Neck",
   height: "Length",
-  inseam: "Trouser length",
-  vest: "Vest"
+  inseam: "Trouser height",
+  vest: "Hip",
+  wrist: "Wrist",
+  bicep: "Upper arm",
+  thigh: "Thigh",
+  rise: "Patlet",
+  hem: "Veil",
+  bodiceLength: "Length (shoulder to waist)",
+  skirtLength: "Length (waist to foot)"
 };
 
 /** Owner/admin: change a ready-made piece's sale price and specs after scanning it. */

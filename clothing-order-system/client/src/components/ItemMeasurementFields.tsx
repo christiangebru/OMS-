@@ -1,23 +1,29 @@
 import type { OrderItem } from "@/lib/types";
 
 const MALE_FIELDS = [
-  ["chest", "Chest"],
-  ["neck", "Neck"],
-  ["shoulder", "Shoulder"],
-  ["arm", "Sleeve"],
   ["height", "Shirt length"],
+  ["chest", "Chest"],
   ["waist", "Waist"],
-  ["inseam", "Trouser length"]
+  ["shoulder", "Shoulder"],
+  ["neck", "Neck (collar)"],
+  ["wrist", "Wrist"],
+  ["bicep", "Upper arm (muscle width)"],
+  ["arm", "Arm length"],
+  ["inseam", "Trouser height"],
+  ["vest", "Hip"],
+  ["thigh", "Thigh"],
+  ["rise", "Patlet (waist to crotch)"],
+  ["hem", "Veil (bottom opening)"]
 ] as const;
 
 const FEMALE_FIELDS = [
-  ["breast", "Bust"],
+  ["bodiceLength", "Length (shoulder to waist)"],
+  ["breast", "Breast"],
   ["shoulder", "Shoulder"],
+  ["arm", "Sleeve length"],
   ["armhole", "Armhole"],
-  ["arm", "Sleeve"],
   ["waist", "Waist"],
-  ["vest", "Hip"],
-  ["height", "Length"]
+  ["skirtLength", "Length (waist to foot)"]
 ] as const;
 
 const CHILD_FIELDS = [

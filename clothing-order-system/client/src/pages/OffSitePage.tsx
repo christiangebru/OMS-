@@ -37,12 +37,17 @@ function sizes(m: Row["measurements"]) {
   if (!m) return "";
   return [
     m.waist && `Waist ${m.waist}`,
-    (m.inseam || "") && `Length ${m.inseam}`,
+    (m.inseam || "") && `Height ${m.inseam}`,
     m.vest && `Hip ${m.vest}`,
-    m.breast ? `Bust ${m.breast}` : m.chest && `Chest ${m.chest}`,
+    m.thigh && `Thigh ${m.thigh}`,
+    m.rise && `Patlet ${m.rise}`,
+    m.hem && `Veil ${m.hem}`,
+    m.breast ? `Breast ${m.breast}` : m.chest && `Chest ${m.chest}`,
     m.neck && `Neck ${m.neck}`,
     m.shoulder && `Shoulder ${m.shoulder}`,
-    m.arm && `Sleeve ${m.arm}`,
+    m.arm && `Arm ${m.arm}`,
+    m.bicep && `Upper arm ${m.bicep}`,
+    m.wrist && `Wrist ${m.wrist}`,
     m.height && `Length ${m.height}`
   ]
     .filter(Boolean)

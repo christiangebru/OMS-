@@ -52,18 +52,32 @@ export function measureSummary(m?: {
   inseam?: string;
   neck?: string;
   armhole?: string;
+  wrist?: string;
+  bicep?: string;
+  thigh?: string;
+  rise?: string;
+  hem?: string;
+  bodiceLength?: string;
+  skirtLength?: string;
 } | null) {
   if (!m) return "";
   return [
-    m.breast ? `bust ${m.breast}` : m.chest && `chest ${m.chest}`,
+    m.breast ? `breast ${m.breast}` : m.chest && `chest ${m.chest}`,
     m.neck && `neck ${m.neck}`,
     m.armhole && `armhole ${m.armhole}`,
     m.waist && `waist ${m.waist}`,
     m.shoulder && `shoulder ${m.shoulder}`,
-    m.arm && `sleeve ${m.arm}`,
+    m.arm && `arm length ${m.arm}`,
+    m.bicep && `upper arm ${m.bicep}`,
+    m.wrist && `wrist ${m.wrist}`,
     m.height && `length ${m.height}`,
+    m.bodiceLength && `length (shoulder to waist) ${m.bodiceLength}`,
+    m.skirtLength && `length (waist to foot) ${m.skirtLength}`,
     m.vest && `hip ${m.vest}`,
-    m.inseam && `trouser length ${m.inseam}`
+    m.inseam && `trouser height ${m.inseam}`,
+    m.thigh && `thigh ${m.thigh}`,
+    m.rise && `patlet ${m.rise}`,
+    m.hem && `veil ${m.hem}`
   ]
     .filter(Boolean)
     .join(" · ");

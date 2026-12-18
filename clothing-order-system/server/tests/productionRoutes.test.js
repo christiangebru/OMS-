@@ -220,7 +220,7 @@ describe("real production routes", () => {
       expect(row.code).toBe(`${order.orderId}-1`);
       expect(row.message).toContain(`${order.orderId}-1 · Almaz · Trouser`);
       expect(row.message).toContain("Waist 82");
-      expect(row.message).toContain("Trouser length 104");
+      expect(row.message).toContain("Trouser height 104");
       // Neck and sleeve styles mean nothing on a trouser.
       expect(row.message).not.toMatch(/Neck style:|Sleeve style:/);
       expect(row.message).toContain(`Please write ${order.orderId}-1 on the garment.`);

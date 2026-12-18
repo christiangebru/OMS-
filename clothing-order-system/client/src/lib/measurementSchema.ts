@@ -19,25 +19,32 @@ export const MEASUREMENT_SCHEMAS: Record<MeasurementCategory, MeasurementGroup[]
   male: [
     {
       id: "upper",
-      label: "Upper body",
+      label: "Shirt",
       fields: [
+        { key: "shirtLength", label: "Length", unit: "cm", store: "fields" },
         { key: "chest", label: "Chest", unit: "cm", store: "column", column: "chest" },
+        { key: "waist", label: "Waist", unit: "cm", store: "column", column: "waist" },
         { key: "shoulder", label: "Shoulder", unit: "cm", store: "column", column: "shoulder" },
-        { key: "neck", label: "Neck", unit: "cm", store: "column", column: "neck" },
-        { key: "shirtLength", label: "Shirt length", unit: "cm", store: "fields" }
+        { key: "neck", label: "Neck (collar)", unit: "cm", store: "column", column: "neck" },
+        { key: "wrist", label: "Wrist", unit: "cm", store: "fields" },
+        { key: "bicep", label: "Upper arm (muscle width)", unit: "cm", store: "fields" }
       ]
     },
     {
       id: "sleeves",
-      label: "Sleeves",
-      fields: [{ key: "sleeveLength", label: "Sleeve", unit: "cm", store: "column", column: "sleeveLength" }]
+      label: "Sleeve",
+      fields: [{ key: "sleeveLength", label: "Arm length", unit: "cm", store: "column", column: "sleeveLength" }]
     },
     {
       id: "lower",
-      label: "Lower body",
+      label: "Trousers",
       fields: [
+        { key: "inseam", label: "Height (trouser length)", unit: "cm", store: "column", column: "inseam" },
         { key: "waist", label: "Waist", unit: "cm", store: "column", column: "waist" },
-        { key: "inseam", label: "Trouser / inseam", unit: "cm", store: "column", column: "inseam" }
+        { key: "hip", label: "Hip", unit: "cm", store: "column", column: "hip" },
+        { key: "thigh", label: "Thigh", unit: "cm", store: "fields" },
+        { key: "rise", label: "Patlet (waist to crotch)", unit: "cm", store: "fields" },
+        { key: "hem", label: "Veil (bottom opening)", unit: "cm", store: "fields" }
       ]
     }
   ],
@@ -46,28 +53,24 @@ export const MEASUREMENT_SCHEMAS: Record<MeasurementCategory, MeasurementGroup[]
       id: "upper",
       label: "Upper body",
       fields: [
-        { key: "bust", label: "Bust", unit: "cm", store: "column", column: "chest" },
+        { key: "bodiceLength", label: "Length (shoulder to waist)", unit: "cm", store: "fields" },
+        { key: "bust", label: "Breast", unit: "cm", store: "column", column: "chest" },
         { key: "shoulder", label: "Shoulder", unit: "cm", store: "column", column: "shoulder" },
         { key: "armhole", label: "Armhole", unit: "cm", store: "fields" }
       ]
     },
     {
       id: "sleeves",
-      label: "Sleeves",
-      fields: [{ key: "sleeveLength", label: "Sleeve", unit: "cm", store: "column", column: "sleeveLength" }]
+      label: "Sleeve",
+      fields: [{ key: "sleeveLength", label: "Sleeve length", unit: "cm", store: "column", column: "sleeveLength" }]
     },
     {
       id: "lower",
       label: "Lower body",
       fields: [
         { key: "waist", label: "Waist", unit: "cm", store: "column", column: "waist" },
-        { key: "hip", label: "Hip", unit: "cm", store: "column", column: "hip" }
+        { key: "skirtLength", label: "Length (waist to foot)", unit: "cm", store: "fields" }
       ]
-    },
-    {
-      id: "length",
-      label: "Length",
-      fields: [{ key: "dressLength", label: "Garment length", unit: "cm", store: "fields" }]
     }
   ],
   child: [
@@ -100,7 +103,14 @@ export type MeasureScope = "upper" | "lower" | "all" | "none";
 
 export function groupsForScope(category: MeasurementCategory, scope: MeasureScope = "all") {
   const groups = MEASUREMENT_SCHEMAS[category] || [];
-  if (scope === "all") return groups;
+  if (scope === "all") {
+    // The same measurement (e.g. waist) is asked once, in the first group that has it.
+    const seen = new Set<string>();
+    return groups.map((g) => ({
+      ...g,
+      fields: g.fields.filter((f) => (seen.has(f.key) ? false : (seen.add(f.key), true)))
+    }));
+  }
   if (scope === "none") return [];
   if (scope === "upper") return groups.filter((g) => g.id === "upper" || g.id === "sleeves");
   if (scope === "lower") return groups.filter((g) => g.id === "lower");
@@ -131,11 +141,18 @@ export function valuesToItemMeasurements(
     waist: values.waist || "",
     shoulder: values.shoulder || "",
     arm: values.sleeveLength || "",
-    height: values.height || values.dressLength || values.shirtLength || "",
+    height: values.height || values.shirtLength || "",
     vest: values.hip || "",
     inseam: values.inseam || "",
     neck: values.neck || "",
-    armhole: values.armhole || ""
+    armhole: values.armhole || "",
+    wrist: values.wrist || "",
+    bicep: values.bicep || "",
+    thigh: values.thigh || "",
+    rise: values.rise || "",
+    hem: values.hem || "",
+    bodiceLength: values.bodiceLength || "",
+    skirtLength: values.skirtLength || ""
   };
 }
 
@@ -172,11 +189,17 @@ export function itemMeasureValues(m: Record<string, unknown>): Record<string, st
     shoulder: v("shoulder"),
     sleeveLength: v("arm"),
     height: v("height"),
-    dressLength: v("height"),
     shirtLength: v("height"),
     inseam: v("inseam"),
     neck: v("neck"),
-    armhole: v("armhole")
+    armhole: v("armhole"),
+    wrist: v("wrist"),
+    bicep: v("bicep"),
+    thigh: v("thigh"),
+    rise: v("rise"),
+    hem: v("hem"),
+    bodiceLength: v("bodiceLength"),
+    skirtLength: v("skirtLength")
   };
 }
 
