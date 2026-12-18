@@ -119,6 +119,18 @@ export interface OrderItem {
     inseam?: string;
     neck?: string;
     armhole?: string;
+    wrist?: string;
+    /** Upper arm (muscle width). */
+    bicep?: string;
+    thigh?: string;
+    /** Patlet: waist to crotch. */
+    rise?: string;
+    /** Veil: trouser bottom opening. */
+    hem?: string;
+    /** Dress: shoulder to waist. */
+    bodiceLength?: string;
+    /** Dress: waist to foot. */
+    skirtLength?: string;
   };
   currentStage?: ProductionStage | null;
   /** Order list: scanned out of currentStage, waiting for the next step. */

@@ -160,7 +160,14 @@ function normalizeItemPayload(item) {
         chest: item.measurements.chest ? String(item.measurements.chest).trim() : "",
         inseam: item.measurements.inseam ? String(item.measurements.inseam).trim() : "",
         neck: item.measurements.neck ? String(item.measurements.neck).trim() : "",
-        armhole: item.measurements.armhole ? String(item.measurements.armhole).trim() : ""
+        armhole: item.measurements.armhole ? String(item.measurements.armhole).trim() : "",
+        wrist: item.measurements.wrist ? String(item.measurements.wrist).trim() : "",
+        bicep: item.measurements.bicep ? String(item.measurements.bicep).trim() : "",
+        thigh: item.measurements.thigh ? String(item.measurements.thigh).trim() : "",
+        rise: item.measurements.rise ? String(item.measurements.rise).trim() : "",
+        hem: item.measurements.hem ? String(item.measurements.hem).trim() : "",
+        bodiceLength: item.measurements.bodiceLength ? String(item.measurements.bodiceLength).trim() : "",
+        skirtLength: item.measurements.skirtLength ? String(item.measurements.skirtLength).trim() : ""
       }
     : undefined;
 

@@ -282,15 +282,22 @@ export function isOutsourcedRoute(stageSequence = [], offSiteStages = []) {
 
 const MEASURE_LABELS = [
   ["waist", "Waist"],
-  ["inseam", "Trouser length"],
+  ["inseam", "Trouser height"],
   ["vest", "Hip"],
+  ["thigh", "Thigh"],
+  ["rise", "Patlet"],
+  ["hem", "Veil"],
   ["height", "Length"],
+  ["bodiceLength", "Length (shoulder to waist)"],
+  ["skirtLength", "Length (waist to foot)"],
   ["chest", "Chest"],
-  ["breast", "Bust"],
+  ["breast", "Breast"],
   ["neck", "Neck"],
   ["shoulder", "Shoulder"],
   ["armhole", "Armhole"],
-  ["arm", "Sleeve"]
+  ["arm", "Arm length"],
+  ["bicep", "Upper arm"],
+  ["wrist", "Wrist"]
 ];
 
 function shortDate(d) {
