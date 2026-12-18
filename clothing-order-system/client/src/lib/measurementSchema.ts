@@ -99,6 +99,13 @@ export const MEASUREMENT_SCHEMAS: Record<MeasurementCategory, MeasurementGroup[]
   ]
 };
 
+/** Keep digits and one decimal point only (measurements are plain numbers). */
+export function cleanNumber(raw: string) {
+  const s = raw.replace(",", ".").replace(/[^0-9.]/g, "");
+  const i = s.indexOf(".");
+  return i === -1 ? s : s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, "");
+}
+
 export type MeasureScope = "upper" | "lower" | "all" | "none";
 
 export function groupsForScope(category: MeasurementCategory, scope: MeasureScope = "all") {

@@ -34,20 +34,27 @@ async function labour(item, info, list) {
   const missing = [];
   const garment = { ...item, quantity: 1 };
   const add = (label, p) => {
-    if (p.missing) missing.push(p.missing);
+    if (p.missing) {
+      // Plain words for the user, not type keys and stage codes.
+      missing.push(
+        p.missing
+          .replace(info.key, info.label)
+          .replace(/[A-Z]+(_[A-Z]+)+/g, (m) => m.replace(/_/g, " ").toLowerCase())
+      );
+    }
     else lines.push({ label, amount: p.amount });
   };
   const offSite = item.offSiteStages?.length ? item.offSiteStages : info.offSiteStages || [];
   const windows = offSiteWindows(info.stageSequence, offSite);
   const away = new Set(windows.flatMap((w) => w.stages.map(canon)));
   const inShop = info.stageSequence.filter((s) => !away.has(canon(s)));
-  const route = new Set(info.stageSequence.map(canon));
 
   for (const w of windows) {
     const work = w.stages.map(canon).join("+");
     add("Outside work", priceWork({ kind: "offsite", list, garment, typeKey: info.key, work }));
   }
-  const embroidered = !away.has("EMBROIDERY") && (item.embroideryType || route.has("EMBROIDERY"));
+  // Only an order that names an embroidery type is costed for embroidery (a plain dress has none).
+  const embroidered = !away.has("EMBROIDERY") && Boolean(item.embroideryType);
   if (embroidered) add("Embroidery", priceWork({ kind: "embroidery", list, garment, typeKey: info.key }));
   // The design fee comes out of an in-shop embroiderer's pay; otherwise the shop pays it.
   if (!embroidered && inShop.map(canon).includes("DESIGN")) {
@@ -67,11 +74,12 @@ async function labour(item, info, list) {
  * One garment. `ownFabric` is a fabric cost typed on the order; anyone but the
  * owner can only raise it above the list.
  */
-export async function estimateGarment(item, pricing, { owner = false } = {}) {
+export async function estimateGarment(item, pricing, { owner = false, labourIncluded = false } = {}) {
   const { settings, fabrics, list } = pricing;
   if (!settings) return null;
   const info = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
-  const { lines, missing } = await labour(item, info, list);
+  // A belt or netela ordered with a garment is not paid on its own (see payroll), so it adds no labour.
+  const { lines, missing } = labourIncluded ? { lines: [], missing: [] } : await labour(item, info, list);
 
   const listed = fabrics.find((f) => f.clothingType === info.key && f.fabric === item.fabricType)?.price;
   const typed = item.fabricCost === undefined || item.fabricCost === null || item.fabricCost === "" ? null : Math.max(0, num(item.fabricCost));
@@ -105,7 +113,10 @@ export function capRoom(garments, quantities) {
 
 export async function estimateOrder(items, pricing, opts) {
   const out = [];
-  for (const it of items) out.push(await estimateGarment(it, pricing, opts));
+  const hasGarment = items.some((it) => it.itemKind !== "accessory");
+  for (const it of items) {
+    out.push(await estimateGarment(it, pricing, { ...opts, labourIncluded: hasGarment && it.itemKind === "accessory" }));
+  }
   return capRoom(out, items.map((it) => Math.max(1, Number(it.quantity) || 1)));
 }
 
