@@ -1,3 +1,4 @@
+import { resizedCut } from "../utils/cutSize.js";
 import { Router } from "express";
 import { param, body, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
@@ -245,6 +246,10 @@ router.patch(
         current[k] = v == null ? "" : String(v).trim().slice(0, 20);
       }
       data.measurements = current;
+    }
+    if (data.measurements || data.size) {
+      const size = await resizedCut(item, data, prisma);
+      if (size !== undefined) data.fabricSize = size;
     }
     if (!Object.keys(data).length) return res.status(400).json({ message: "Nothing to change" });
     const updated = await prisma.orderItem.update({ where: { id: item.id }, data });

@@ -31,6 +31,8 @@ import {
 import { isTopLevelItem, partLabel } from "../utils/productionModel.js";
 import { PAYMENT_METHODS, recordPayment } from "../utils/payments.js";
 import { hasCapability } from "../middleware/permissions.js";
+import { resolveStageSequence } from "../utils/stageSequence.js";
+import { cutSize } from "../utils/fabric.js";
 import { estimateOrder, isReturningCustomer, loadPricing, orderDiscount } from "../utils/pricing.js";
 import { DENSITIES, EMBROIDERY_TYPE_KEYS } from "../utils/payroll.js";
 import { batchTitle, expandStockItems, orderDisplayName, stockCustomerId } from "../utils/stock.js";
@@ -191,6 +193,9 @@ function normalizeItemPayload(item) {
     lineTotal: unitPrice * qty,
     // fabricCost is replaced by the server's estimate on create.
     fabricCost: item.fabricCost,
+    // Size chosen by hand (empty = picked from the measurements), and meters for a custom cut.
+    fabricSize: ["S", "M", "L", "XL", "custom"].includes(item.fabricSize) ? item.fabricSize : undefined,
+    fabricMeters: item.fabricMeters,
     difficultyLevel,
     itemKind: item.itemKind || undefined,
     // Pay specs (undefined = not sent: an edit keeps what is stored).
@@ -505,6 +510,10 @@ router.post(
         const isOwner = hasCapability(req.user.role, "pricing");
         const pricing = await loadPricing(tx);
         const garments = await estimateOrder(itemPayloads, pricing, { owner: isOwner });
+        for (const it of itemPayloads) {
+          const info = await resolveStageSequence(it.clothingType, it.clothingCode, it.skipStages);
+          it.fabricSize = cutSize(it, info.key, pricing.plan);
+        }
         itemPayloads.forEach((it, i) => {
           const g = garments[i];
           it.fabricCost = g?.fabricCost ?? null;

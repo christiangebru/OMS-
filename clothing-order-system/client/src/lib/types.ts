@@ -106,6 +106,8 @@ export interface OrderItem {
   labelBarcode?: string;
   barcodeGeneratedAt?: string;
   stageCheckpoints?: StageCheckpoint[];
+  /** Pre-cut size the cutter takes. */
+  fabricSize?: string | null;
   measurements?: {
     gender: "female" | "male" | "kids";
     vest?: string;

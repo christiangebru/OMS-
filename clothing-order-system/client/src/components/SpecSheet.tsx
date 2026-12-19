@@ -72,6 +72,7 @@ export function SpecSheet({ item }: { item: SpecItem }) {
         <Row k="Category" v={audienceShortLabel(item.audience)} />
         <Row k="Quantity" v={item.quantity ? String(item.quantity) : ""} />
         {accessory ? null : <Row k="Size" v={val(item.size)} />}
+        <Row k="Cut size" plain v={item.fabricSize === "custom" ? "Custom cut" : val(item.fabricSize)} />
         <Row k="Length" v={item.length === "full" ? "Full length" : item.length === "short" ? "Short" : ""} />
       </Block>
       <Block title="Fabric">

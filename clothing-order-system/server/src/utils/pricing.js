@@ -1,7 +1,8 @@
 import { prisma } from "../db/prisma.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { resolveStageSequence } from "./stageSequence.js";
-import { offSiteWindows } from "./offSite.js";
+import { isOutsourcedRoute, offSiteWindows } from "./offSite.js";
+import { fabricFor, mergePlan } from "./fabric.js";
 import { canonicalStage } from "./productionModel.js";
 import { PAY_LEVELS, num, priceListOn, priceWork, round2, sewingPayStage } from "./payroll.js";
 
@@ -18,12 +19,11 @@ export const near100 = (n) => Math.round(round2(n) / 100) * 100;
 
 export async function loadPricing(client = prisma) {
   const tenantId = DEFAULT_TENANT_ID;
-  const [settings, fabrics, list] = await Promise.all([
+  const [settings, list] = await Promise.all([
     client.pricingSettings.findUnique({ where: { tenantId } }),
-    client.fabricPrice.findMany({ where: { tenantId } }),
     priceListOn(new Date(), client)
   ]);
-  return { settings, fabrics, list };
+  return { settings, plan: mergePlan(settings?.fabric), list };
 }
 
 const canon = (s) => canonicalStage(s) || s;
@@ -75,22 +75,27 @@ async function labour(item, info, list) {
  * owner can only raise it above the list.
  */
 export async function estimateGarment(item, pricing, { owner = false, labourIncluded = false } = {}) {
-  const { settings, fabrics, list } = pricing;
+  const { settings, plan, list } = pricing;
   if (!settings) return null;
   const info = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
   // A belt or netela ordered with a garment is not paid on its own (see payroll), so it adds no labour.
   const { lines, missing } = labourIncluded ? { lines: [], missing: [] } : await labour(item, info, list);
 
-  const listed = fabrics.find((f) => f.clothingType === info.key && f.fabric === item.fabricType)?.price;
+  const offSite = item.offSiteStages?.length ? item.offSiteStages : info.offSiteStages || [];
+  const cloth = fabricFor(item, info, plan, { outsourced: isOutsourcedRoute(info.stageSequence, offSite) });
+  const listed = cloth.cost;
   const typed = item.fabricCost === undefined || item.fabricCost === null || item.fabricCost === "" ? null : Math.max(0, num(item.fabricCost));
-  const fabricCost = typed === null ? (listed ?? null) : owner || listed === undefined ? typed : Math.max(typed, listed);
-  if (fabricCost === null) missing.push(`No fabric price for ${info.label} in ${item.fabricType || "this fabric"}`);
+  const fabricCost = typed === null ? listed : owner || listed === null ? typed : Math.max(typed, listed);
+  // A typed cost stands in for whatever the fabric table is missing.
+  if (fabricCost === null) missing.push(...cloth.missing);
+  const cut = { size: cloth.size, sized: cloth.sized, meters: cloth.meters };
 
-  if (missing.length) return { fabricCost, lowest: null, price: null, missing, breakdown: null };
+  if (missing.length) return { ...cut, fabricCost, lowest: null, price: null, missing, breakdown: null };
   const cost = round2(lines.reduce((s, l) => s + l.amount, 0) + fabricCost + settings.generalAmount);
   const lowest = up100(cost * (1 + settings.marginPercent / 100));
   const price = up100(lowest / (1 - MAX_DISCOUNT_PERCENT / 100));
   return {
+    ...cut,
     fabricCost,
     lowest,
     price,

@@ -412,6 +412,7 @@ export async function buildScanDetails(orderItemIdOrDoc) {
       size: item.size,
       audience: item.audience || "",
       setChoice: item.setChoice || "",
+      fabricSize: item.fabricSize || "",
       neckType: item.neckType,
       handType: item.handType,
       notes: item.notes,
