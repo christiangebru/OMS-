@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { useEffect } from "react";
 import type { ClothingTypeConfig, EmbroideryDensity, EmbroideryType } from "../lib/types";
 
 /** What the embroidery on one garment is: it sets the embroiderer's and designer's pay. */
@@ -54,6 +55,11 @@ export function embroiderySummary(s: EmbroiderySpecs) {
     .join(" · ");
 }
 
+/** A netela is only embroidered along its border. */
+export function isNetelaItem(item: { clothingCode?: string; clothingType?: string }) {
+  return /^netela/i.test(String(item.clothingCode || item.clothingType || ""));
+}
+
 /** Does this garment's type go through embroidery? */
 export function typeHasEmbroidery(types: ClothingTypeConfig[], item: { clothingCode?: string; clothingType?: string }) {
   const code = String(item.clothingCode || "").toLowerCase();
@@ -66,9 +72,11 @@ export function typeHasEmbroidery(types: ClothingTypeConfig[], item: { clothingC
 
 export function EmbroiderySpecsFields({
   value,
+  netela = false,
   onChange
 }: {
   value: EmbroiderySpecs;
+  netela?: boolean;
   onChange: (patch: EmbroiderySpecs) => void;
 }) {
   const chip = (active: boolean) =>
@@ -76,19 +84,28 @@ export function EmbroiderySpecsFields({
       "min-h-11 rounded-control px-3 py-1.5 text-sm font-medium",
       active ? "bg-accent text-white" : "bg-canvas text-ink-muted hover:text-ink"
     );
+  const types = EMBROIDERY_TYPES.filter((t) => (t.id === "netela_border") === netela);
+
+  // There is nothing to choose on a netela, so its one type is filled in.
+  const unset = netela && value.embroideryType !== "netela_border";
+  useEffect(() => {
+    if (unset) onChange({ embroideryType: "netela_border", embroideryDensity: value.embroideryDensity || "normal" });
+  }, [unset]);
+
   return (
     <fieldset className="space-y-3 rounded-lg border border-line p-3">
       <legend className="px-1 text-sm font-semibold text-ink">Embroidery</legend>
       <div>
         <p className="ui-label">Type</p>
         <div className="mt-1 flex flex-wrap gap-1.5">
-          {EMBROIDERY_TYPES.map((t) => (
+          {types.map((t) => (
             <button
               key={t.id}
               type="button"
               aria-pressed={value.embroideryType === t.id}
               className={chip(value.embroideryType === t.id)}
               onClick={() =>
+                !netela &&
                 onChange(
                   value.embroideryType === t.id
                     ? { embroideryType: "", embroideryDensity: "" }
