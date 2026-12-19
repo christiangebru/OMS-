@@ -85,7 +85,7 @@ describe("price estimator", () => {
         plan: {
           prices: { Wool: 200, lining: 100 },
           charts: { womens_dress: [{ size: "M", meters: 4, lining: 2 }] },
-          bought: { netela: 700 }
+          bought: { netela: 700, netela_tilet: 900 }
         }
       });
 
@@ -160,6 +160,15 @@ describe("price estimator", () => {
     const netela = dress({ clothingType: "netela", clothingCode: "NETELA", itemKind: "accessory", embroideryType: "" });
     const g = (await quote(owner, { items: [dress(), netela] })).body.garments[1];
     expect(g.fabricCost).toBe(700);
+  });
+
+  it("starts an embroidered tilet netela from the bought tilet netela", async () => {
+    await settings();
+    const netela = dress({ clothingType: "Netela · Tilet Emb", clothingCode: "NETELA_TILET_EMBROIDERED", itemKind: "accessory" });
+    const g = (await quote(owner, { items: [dress(), netela] })).body.garments[1];
+    expect(g.fabricCost).toBe(900);
+    const view = await request(app).get("/api/pricing/settings").set(auth(owner.token));
+    expect(view.body.bought.map((b) => b.key)).toEqual(["netela", "netela_tilet", "tiara_crown"]);
   });
 
   it("holds staff to the lowest price and stores the discount", async () => {

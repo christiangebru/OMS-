@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useState } from "react";
 import { apiJson, describeApiError } from "@/lib/api";
 import { PageHeader, ErrorState, Skeleton } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { typeName } from "@/lib/format";
 import { useToast } from "@/context/ToastContext";
 
 /** Owner only: the figures the price estimator adds to the workshop's pay prices. */
@@ -198,7 +197,7 @@ export function PricingPage() {
             <h2 className="text-base font-semibold text-ink">Bought ready (ETB each)</h2>
             <p className="text-xs text-ink-muted">What you pay for one before it is embroidered or finished.</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              {data.bought.map((b) => labelled(`bought|${b.key}`, typeName(b.label)))}
+              {data.bought.map((b) => labelled(`bought|${b.key}`, b.label))}
             </div>
           </section>
 

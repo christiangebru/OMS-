@@ -5,7 +5,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { hasCapability, requireCapability } from "../middleware/permissions.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { isRecordId } from "../utils/recordId.js";
-import { BOUGHT, CHARTS, FABRICS, SIZES, mergePlan } from "../utils/fabric.js";
+import { BOUGHT, BOUGHT_LABELS, CHARTS, FABRICS, SIZES, mergePlan } from "../utils/fabric.js";
 import { estimateOrder, isReturningCustomer, loadPricing, orderDiscount } from "../utils/pricing.js";
 
 const router = Router();
@@ -19,7 +19,7 @@ function bad(req, res) {
 }
 
 async function settingsView() {
-  const [{ settings, plan, list }, types] = await Promise.all([loadPricing(), prisma.clothingTypeConfig.findMany()]);
+  const { settings, plan, list } = await loadPricing();
   return {
     configured: Boolean(settings),
     marginPercent: settings?.marginPercent ?? 0,
@@ -28,7 +28,7 @@ async function settingsView() {
     fabricNames: FABRICS,
     sizes: SIZES,
     charts: Object.entries(CHARTS).map(([key, c]) => ({ key, ...c })),
-    bought: BOUGHT.map((key) => ({ key, label: types.find((t) => t.key === key)?.label || key })),
+    bought: BOUGHT.map((key) => ({ key, label: BOUGHT_LABELS[key] })),
     plan
   };
 }
