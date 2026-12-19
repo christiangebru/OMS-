@@ -1,5 +1,5 @@
 import { FormEvent, type ReactNode, useEffect, useState } from "react";
-import { EmbroiderySpecsFields, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
+import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining, apiBaseUrl, authToken } from "@/lib/api";
 import type {
@@ -738,7 +738,7 @@ export function OrderEditPage() {
 
                 {typeHasEmbroidery(clothingTypes, it) && (
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <EmbroiderySpecsFields value={it} onChange={(patch) => updateItem(index, patch)} />
+                    <EmbroiderySpecsFields value={it} netela={isNetelaItem(it)} onChange={(patch) => updateItem(index, patch)} />
                   </div>
                 )}
 

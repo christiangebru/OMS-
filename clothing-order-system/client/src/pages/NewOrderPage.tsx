@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
-import { EmbroiderySpecsFields, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
+import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -1549,6 +1549,7 @@ export function NewOrderPage() {
                   <div className="sm:col-span-2">
                     <EmbroiderySpecsFields
                       value={editing}
+                      netela={isNetelaItem(editing)}
                       onChange={(patch) => setEditing((d) => (d ? { ...d, ...patch } : d))}
                     />
                   </div>
