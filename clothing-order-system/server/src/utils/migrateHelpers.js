@@ -142,6 +142,7 @@ export const DEFAULT_CLOTHING_TYPE_SEEDS = [
   },
   {
     key: "tiara_crown",
+    active: false,
     label: "Tiara / crown",
     stageSequence: ["FINISHING", "SHOWROOM"],
     includesEmbroidery: false,

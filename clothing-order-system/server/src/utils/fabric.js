@@ -2,6 +2,8 @@
  * Fabric by the meter. A customer falls in one size (S–XL); the cutter takes the
  * pre-cut length for that size. Trousers are made outside with the maker's own
  * cloth, and netelas are bought ready, so neither is measured in meters.
+ * Only two netelas are bought: plain menen and tilet. Any embroidery is done in the shop.
+ * A tilet netela ordered with a dress comes with the dress's tilet, so it isn't bought again.
  */
 export const FABRICS = ["Menen (cotton)", "Wool"];
 export const SIZES = ["S", "M", "L", "XL"];
@@ -14,7 +16,10 @@ export const CHARTS = {
   boys_shirt: { label: "Boys' shirt", limits: ["chest", "waist", "length"], cuts: ["meters"] }
 };
 
-export const BOUGHT = ["netela", "netela_tilet", "netela_tilet_embroidered", "tiara_crown"];
+export const BOUGHT = ["netela", "netela_tilet"];
+export const BOUGHT_LABELS = { netela: "Plain menen netela", netela_tilet: "Tilet netela (without a dress)" };
+/** An embroidered tilet netela starts as a bought tilet netela. */
+const BOUGHT_AS = { netela_tilet_embroidered: "netela_tilet" };
 
 const rows = (keys, values) => SIZES.map((size, i) => ({ size, ...Object.fromEntries(keys.map((k, j) => [k, values[i][j]])) }));
 const DRESS = ["breast", "waist", "length", "meters", "lining"];
@@ -96,14 +101,16 @@ export function cutSize(item, key, plan) {
 }
 
 /** Fabric for one piece: cost (null if something is missing), size, meters and what is missing. */
-export function fabricFor(item, info, plan, { outsourced = false } = {}) {
+export function fabricFor(item, info, plan, { outsourced = false, withDress = false } = {}) {
   const sized = !outsourced && Boolean(chartFor(info.key, item.size));
   const none = { cost: 0, size: "", sized, meters: null, missing: [] };
   const fail = (why, extra = {}) => ({ ...none, ...extra, cost: null, missing: [why] });
   if (outsourced) return none;
-  if (BOUGHT.includes(info.key)) {
-    const price = plan.bought[info.key];
-    return price === null ? fail(`No buying price for ${info.label}`) : { ...none, cost: price };
+  const bought = BOUGHT_AS[info.key] ?? info.key;
+  if (withDress && bought === "netela_tilet") return none;
+  if (BOUGHT.includes(bought)) {
+    const price = plan.bought[bought];
+    return price === null ? fail(`No buying price for ${BOUGHT_LABELS[bought]}`) : { ...none, cost: price };
   }
 
   const chart = chartFor(info.key, item.size);
