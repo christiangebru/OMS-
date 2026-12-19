@@ -90,6 +90,8 @@ type Draft = {
   filledFrom?: string;
   /** Typed on the last step when this piece's fabric costs something else. */
   fabricCost?: number | null;
+  fabricSize?: string;
+  fabricMeters?: number | null;
   /** The price was typed by hand, so the estimate no longer replaces it. */
   priceTouched?: boolean;
   copiedFromPrevious?: boolean;
@@ -287,6 +289,8 @@ function toPayloadItem(d: Draft) {
     productionDays: d.productionDays,
     unitPrice: Number(d.unitPrice) || 0,
     fabricCost: d.fabricCost ?? undefined,
+    fabricSize: d.fabricSize || undefined,
+    fabricMeters: d.fabricMeters ?? undefined,
     difficultyLevel: d.difficultyLevel,
     audience: d.audience || undefined,
     setChoice: d.setChoice || undefined,
@@ -511,7 +515,7 @@ export function NewOrderPage() {
   const quoteBody =
     money && phase === "review" && drafts.length
       ? JSON.stringify({
-          items: drafts.map((d) => ({ ...toPayloadItem(d), images: undefined, measurements: undefined })),
+          items: drafts.map((d) => ({ ...toPayloadItem(d), images: undefined })),
           customerId: forStock ? undefined : customerId || undefined,
           groupOrder: orderKind === "group",
           deposit,

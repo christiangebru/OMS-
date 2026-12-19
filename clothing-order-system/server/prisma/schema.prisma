@@ -194,6 +194,8 @@ model OrderItem {
   lineTotal          Float     @default(0)
   unitPrice          Float     @default(0)
   /// Estimator snapshot at order time (per piece): fabric cost used, starting price and lowest price.
+  /// Pre-cut size the cutter takes: S, M, L, XL or custom.
+  fabricSize         String?
   fabricCost         Float?
   listPrice          Float?
   lowestPrice        Float?
@@ -551,6 +553,8 @@ model PricingSettings {
   marginPercent Float    @default(0)
   /// One amount per piece for materials besides fabric, rent, power, salaries…
   generalAmount Float    @default(0)
+  /// Price per meter, size charts and bought-item prices (see utils/fabric.js).
+  fabric        Json?
   updatedAt     DateTime @updatedAt
 
   @@map("pricing_settings")

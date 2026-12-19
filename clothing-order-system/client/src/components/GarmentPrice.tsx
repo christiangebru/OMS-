@@ -3,6 +3,10 @@ import { formatMoney } from "@/lib/format";
 /** What /api/pricing/quote answers. Costs (breakdown) are sent to the owner only. */
 export type GarmentEstimate = {
   fabricCost: number | null;
+  /** Pre-cut size, whether this garment has one, and the meters it takes. */
+  size?: string;
+  sized?: boolean;
+  meters?: number | null;
   lowest: number | null;
   price: number | null;
   missing: string[];
@@ -16,7 +20,13 @@ export type PriceQuote = {
   discount: { total: number; percent: number; amount: number; payable: number; reasons: string[]; note: string };
 };
 
-type Priced = { unitPrice: number; fabricCost?: number | null; priceTouched?: boolean };
+type Priced = {
+  unitPrice: number;
+  fabricCost?: number | null;
+  priceTouched?: boolean;
+  fabricSize?: string;
+  fabricMeters?: number | null;
+};
 
 /** Fabric cost and price of one garment on the last step of a new order. */
 export function GarmentPrice({
@@ -36,6 +46,39 @@ export function GarmentPrice({
   return (
     <div className="mt-3 space-y-2">
       <div className="flex flex-wrap gap-3">
+        {estimate?.sized && (
+          <label className="block w-40">
+            <span className="ui-label">Cut size</span>
+            <select
+              className="ui-input mt-1"
+              value={draft.fabricSize || ""}
+              onChange={(e) => onChange({ fabricSize: e.target.value, fabricCost: null })}
+            >
+              <option value="">
+                Auto{!draft.fabricSize && estimate.size ? ` (${estimate.size === "custom" ? "custom" : estimate.size})` : ""}
+              </option>
+              {["S", "M", "L", "XL"].map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+        )}
+        {estimate?.sized && estimate.size === "custom" && (
+          <label className="block w-40">
+            <span className="ui-label">Meters to cut</span>
+            <input
+              className="ui-input mt-1 tabular"
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={draft.fabricMeters ?? ""}
+              placeholder="0"
+              onChange={(e) => onChange({ fabricMeters: e.target.value === "" ? null : Number(e.target.value), fabricCost: null })}
+            />
+          </label>
+        )}
         {estimate && (
           <label className="block w-40">
             <span className="ui-label">Fabric cost</span>
@@ -79,6 +122,11 @@ export function GarmentPrice({
           Lowest price is {formatMoney(estimate!.lowest)}.{owner ? "" : " Only the owner can go below it."}
         </p>
       )}
+      {estimate?.sized && estimate.meters ? (
+        <p className="text-xs text-ink-muted">
+          Size {estimate.size}, {estimate.meters} m of fabric.
+        </p>
+      ) : null}
       {estimate && estimate.missing.length > 0 && (
         <p className="rounded-control bg-amber-50 p-2 text-sm text-amber-900">
           No estimate: {estimate.missing.join(". ")}.

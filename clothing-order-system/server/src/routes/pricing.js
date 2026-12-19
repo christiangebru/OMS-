@@ -5,9 +5,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { hasCapability, requireCapability } from "../middleware/permissions.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { isRecordId } from "../utils/recordId.js";
+import { BOUGHT, CHARTS, FABRICS, SIZES, mergePlan } from "../utils/fabric.js";
 import { estimateOrder, isReturningCustomer, loadPricing, orderDiscount } from "../utils/pricing.js";
-
-export const FABRICS = ["Menen (cotton)", "Wool"];
 
 const router = Router();
 router.use(requireAuth);
@@ -20,18 +19,17 @@ function bad(req, res) {
 }
 
 async function settingsView() {
-  const [{ settings, fabrics, list }, types] = await Promise.all([
-    loadPricing(),
-    prisma.clothingTypeConfig.findMany({ orderBy: { label: "asc" } })
-  ]);
+  const [{ settings, plan, list }, types] = await Promise.all([loadPricing(), prisma.clothingTypeConfig.findMany()]);
   return {
     configured: Boolean(settings),
     marginPercent: settings?.marginPercent ?? 0,
     generalAmount: settings?.generalAmount ?? 0,
     hasPayPrices: Boolean(list?.rates.length),
     fabricNames: FABRICS,
-    types: types.map((t) => ({ key: t.key, label: t.label })),
-    fabrics: fabrics.map((f) => ({ clothingType: f.clothingType, fabric: f.fabric, price: f.price }))
+    sizes: SIZES,
+    charts: Object.entries(CHARTS).map(([key, c]) => ({ key, ...c })),
+    bought: BOUGHT.map((key) => ({ key, label: types.find((t) => t.key === key)?.label || key })),
+    plan
   };
 }
 
@@ -42,22 +40,16 @@ router.put(
   requireCapability("pricing"),
   body("marginPercent").isFloat({ min: 0, max: 1000 }).withMessage("Margin must be a percentage"),
   body("generalAmount").isFloat({ min: 0 }).withMessage("General amount must be zero or more"),
-  body("fabrics").isArray(),
-  body("fabrics.*.clothingType").isString().notEmpty(),
-  body("fabrics.*.fabric").isIn(FABRICS),
-  body("fabrics.*.price").isFloat({ min: 0 }).withMessage("Fabric prices must be zero or more"),
+  body("plan").isObject().withMessage("Fabric figures are missing"),
   async (req, res) => {
     if (bad(req, res)) return;
     const tenantId = DEFAULT_TENANT_ID;
-    const data = { marginPercent: Number(req.body.marginPercent), generalAmount: Number(req.body.generalAmount) };
-    await prisma.$transaction([
-      prisma.pricingSettings.upsert({ where: { tenantId }, create: { tenantId, ...data }, update: data }),
-      prisma.fabricPrice.deleteMany({ where: { tenantId } }),
-      prisma.fabricPrice.createMany({
-        data: req.body.fabrics.map((f) => ({ tenantId, clothingType: f.clothingType, fabric: f.fabric, price: Number(f.price) })),
-        skipDuplicates: true
-      })
-    ]);
+    const data = {
+      marginPercent: Number(req.body.marginPercent),
+      generalAmount: Number(req.body.generalAmount),
+      fabric: mergePlan(req.body.plan)
+    };
+    await prisma.pricingSettings.upsert({ where: { tenantId }, create: { tenantId, ...data }, update: data });
     res.json(await settingsView());
   }
 );

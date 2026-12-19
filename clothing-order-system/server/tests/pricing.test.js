@@ -13,6 +13,7 @@ const dress = (extra = {}) => ({
   neckType: "oval",
   handType: "normal",
   size: "adult",
+  measurements: { gender: "female", breast: "92", waist: "70", bodiceLength: "40", skirtLength: "105" },
   quantity: 1,
   embroideryType: "neck_wrists",
   embroideryWidthCm: 45,
@@ -77,7 +78,16 @@ describe("price estimator", () => {
     request(app)
       .put("/api/pricing/settings")
       .set(auth(owner.token))
-      .send({ marginPercent: 50, generalAmount: 500, fabrics: [{ clothingType: "womens_dress", fabric: "Wool", price: 1000 }] });
+      .send({
+        marginPercent: 50,
+        generalAmount: 500,
+        // A size M dress: 4 m of wool at 200 and 2 m of geber at 100 = 1000.
+        plan: {
+          prices: { Wool: 200, lining: 100 },
+          charts: { womens_dress: [{ size: "M", meters: 4, lining: 2 }] },
+          bought: { netela: 700 }
+        }
+      });
 
   const quote = (who, body) => request(app).post("/api/pricing/quote").set(auth(who.token)).send(body);
   const order = (who, extra = {}, item = {}) =>
@@ -113,7 +123,7 @@ describe("price estimator", () => {
     await settings();
     const g = (await quote(owner, { items: [dress({ fabricType: "Menen (cotton)" })] })).body.garments[0];
     expect(g.price).toBeNull();
-    expect(g.missing.join(" ")).toMatch(/No fabric price/);
+    expect(g.missing.join(" ")).toMatch(/No price per meter/);
   });
 
   it("adds no labour for an accessory ordered with a garment, and prices a dress without embroidery", async () => {
@@ -125,6 +135,31 @@ describe("price estimator", () => {
     const plain = (await quote(owner, { items: [dress({ embroideryType: "", embroideryWidthCm: undefined })] })).body.garments[0];
     expect(plain.missing).toEqual([]);
     expect(plain.price).toBeGreaterThan(0);
+  });
+
+  it("picks the cut size from the measurements, and keeps it on the order", async () => {
+    await settings();
+    const size = async (measurements, extra = {}) =>
+      (await quote(owner, { items: [dress({ measurements, ...extra })] })).body.garments[0];
+    const body = { gender: "female", breast: "92", waist: "70", bodiceLength: "40", skirtLength: "105" };
+    expect((await size(body)).size).toBe("M");
+    // One measurement in a bigger size moves the whole garment up.
+    expect((await size({ ...body, waist: "85" })).size).toBe("L");
+    expect((await size({ ...body, breast: "130" })).size).toBe("custom");
+    expect((await size({ ...body, breast: "130" }, { fabricMeters: 5 })).lowest).toBeGreaterThan(0);
+    expect((await size(body, { fabricSize: "XL" })).meters).toBe(4);
+    expect((await size({ gender: "female" })).missing.join(" ")).toMatch(/choose a size/);
+    const res = await order(owner, {}, { unitPrice: 6000 });
+    expect(res.status).toBe(201);
+    const item = await prisma.orderItem.findFirst({ where: { order: res.body._id, parentItemId: null } });
+    expect(item.fabricSize).toBe("M");
+  });
+
+  it("charges a netela its buying price", async () => {
+    await settings();
+    const netela = dress({ clothingType: "netela", clothingCode: "NETELA", itemKind: "accessory", embroideryType: "" });
+    const g = (await quote(owner, { items: [dress(), netela] })).body.garments[1];
+    expect(g.fabricCost).toBe(700);
   });
 
   it("holds staff to the lowest price and stores the discount", async () => {

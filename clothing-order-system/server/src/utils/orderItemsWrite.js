@@ -2,6 +2,7 @@ import { newId } from "./ids.js";
 import { ensureUniqueItemBarcode, ensureUniquePartBarcode } from "./barcode.js";
 import { findClothingTypeConfig } from "./clothingTypeConfig.js";
 import { resolvePartCodes, partLabel } from "./productionModel.js";
+import { resizedCut } from "./cutSize.js";
 
 export async function hasProductionHistory(orderId, client) {
   const items = await client.orderItem.findMany({
@@ -57,6 +58,7 @@ async function createPartRows(order, parent, partCodes, client) {
         audience: parent.audience || "",
         setChoice: parent.setChoice || "",
         measurements: parent.measurements || undefined,
+        fabricSize: parent.fabricSize || null,
         productionDays: parent.productionDays,
         unitPrice: 0,
         lineTotal: 0,
@@ -126,6 +128,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         embroideryDensity: fields.embroideryDensity || "",
         embroideryWidthCm: fields.embroideryWidthCm ?? null,
         embroideryLengthCm: fields.embroideryLengthCm ?? null,
+        fabricSize: fields.fabricSize || null,
         fabricCost: fields.fabricCost === "" ? null : (fields.fabricCost ?? null),
         listPrice: fields.listPrice ?? null,
         lowestPrice: fields.lowestPrice ?? null
@@ -236,6 +239,8 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       for (const f of ["embroideryType", "embroideryDensity", "embroideryWidthCm", "embroideryLengthCm"]) {
         if (fields[f] !== undefined) data[f] = fields[f];
       }
+      const size = await resizedCut(existingById.get(id), fields, client);
+      if (size !== undefined) data.fabricSize = size;
       await client.orderItem.update({ where: { id }, data });
       continue;
     }
