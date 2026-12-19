@@ -74,7 +74,7 @@ async function labour(item, info, list) {
  * One garment. `ownFabric` is a fabric cost typed on the order; anyone but the
  * owner can only raise it above the list.
  */
-export async function estimateGarment(item, pricing, { owner = false, labourIncluded = false } = {}) {
+export async function estimateGarment(item, pricing, { owner = false, labourIncluded = false, withDress = false } = {}) {
   const { settings, plan, list } = pricing;
   if (!settings) return null;
   const info = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
@@ -82,7 +82,7 @@ export async function estimateGarment(item, pricing, { owner = false, labourIncl
   const { lines, missing } = labourIncluded ? { lines: [], missing: [] } : await labour(item, info, list);
 
   const offSite = item.offSiteStages?.length ? item.offSiteStages : info.offSiteStages || [];
-  const cloth = fabricFor(item, info, plan, { outsourced: isOutsourcedRoute(info.stageSequence, offSite) });
+  const cloth = fabricFor(item, info, plan, { outsourced: isOutsourcedRoute(info.stageSequence, offSite), withDress });
   const listed = cloth.cost;
   const typed = item.fabricCost === undefined || item.fabricCost === null || item.fabricCost === "" ? null : Math.max(0, num(item.fabricCost));
   const fabricCost = typed === null ? listed : owner || listed === null ? typed : Math.max(typed, listed);
@@ -119,8 +119,10 @@ export function capRoom(garments, quantities) {
 export async function estimateOrder(items, pricing, opts) {
   const out = [];
   const hasGarment = items.some((it) => it.itemKind !== "accessory");
+  const keys = await Promise.all(items.map(async (it) => (await resolveStageSequence(it.clothingType, it.clothingCode)).key));
+  const withDress = keys.some((key) => key === "dress" || key === "womens_dress");
   for (const it of items) {
-    out.push(await estimateGarment(it, pricing, { ...opts, labourIncluded: hasGarment && it.itemKind === "accessory" }));
+    out.push(await estimateGarment(it, pricing, { ...opts, withDress, labourIncluded: hasGarment && it.itemKind === "accessory" }));
   }
   return capRoom(out, items.map((it) => Math.max(1, Number(it.quantity) || 1)));
 }

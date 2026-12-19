@@ -162,13 +162,13 @@ describe("price estimator", () => {
     expect(g.fabricCost).toBe(700);
   });
 
-  it("starts an embroidered tilet netela from the bought tilet netela", async () => {
+  it("buys a tilet netela only when there is no dress to bring one", async () => {
     await settings();
     const netela = dress({ clothingType: "Netela · Tilet Emb", clothingCode: "NETELA_TILET_EMBROIDERED", itemKind: "accessory" });
-    const g = (await quote(owner, { items: [dress(), netela] })).body.garments[1];
-    expect(g.fabricCost).toBe(900);
+    expect((await quote(owner, { items: [dress(), netela] })).body.garments[1].fabricCost).toBe(0);
+    expect((await quote(owner, { items: [netela] })).body.garments[0].fabricCost).toBe(900);
     const view = await request(app).get("/api/pricing/settings").set(auth(owner.token));
-    expect(view.body.bought.map((b) => b.key)).toEqual(["netela", "netela_tilet", "tiara_crown"]);
+    expect(view.body.bought.map((b) => b.key)).toEqual(["netela", "netela_tilet"]);
   });
 
   it("holds staff to the lowest price and stores the discount", async () => {
