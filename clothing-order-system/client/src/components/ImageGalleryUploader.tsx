@@ -20,6 +20,7 @@ const CATEGORIES = [
   "sleeve",
   "collar",
   "embroidery",
+  "tilet",
   "fabric",
   "design",
   "customer",

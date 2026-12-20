@@ -182,6 +182,8 @@ function normalizeItemPayload(item) {
     length: ["full", "short"].includes(item.length) ? item.length : item.length === "" ? "" : undefined,
     quantity: qty,
     notes: item.notes ? String(item.notes) : "",
+    tiletColor: item.tiletColor !== undefined ? String(item.tiletColor || "").trim().slice(0, 60) : undefined,
+    tiletPattern: item.tiletPattern !== undefined ? String(item.tiletPattern || "").trim().slice(0, 60) : undefined,
     // Who wears it, when not the customer (undefined = not sent: an edit keeps it).
     wearerName: item.wearerName !== undefined ? String(item.wearerName || "").trim().slice(0, 60) : undefined,
     neckType: item.neckType || "oval",

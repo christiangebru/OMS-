@@ -64,6 +64,16 @@ describe("safe saving", () => {
     expect(await prisma.payment.count()).toBe(2);
   });
 
+  it("keeps the tilet details through an edit that does not send them", async () => {
+    const made = (await save({ items: [item({ color: "Sky blue", tiletColor: "Gold", tiletPattern: "No. 12" })] })).body;
+    const [garment] = made.items;
+    const res = await request(app)
+      .put(`/api/orders/${made.orderId}`)
+      .set(auth(owner.token))
+      .send({ items: [item({ _id: garment._id })] });
+    expect([res.body.items[0].tiletColor, res.body.items[0].tiletPattern]).toEqual(["Gold", "No. 12"]);
+  });
+
   it("carries an edit through to the part labels", async () => {
     const made = (await save({ partLabelMode: "all" })).body;
     const garment = made.items.find((i) => i.itemKind !== "part");

@@ -85,6 +85,8 @@ export interface OrderItem {
   fabricType: string;
   color: string;
   innerFabricColor?: string;
+  tiletColor?: string;
+  tiletPattern?: string;
   /** Who wears it, when not the customer. */
   wearerName?: string;
   /** Netela length: full | short. */

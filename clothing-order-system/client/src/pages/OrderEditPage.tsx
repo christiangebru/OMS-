@@ -1,4 +1,6 @@
 import { FormEvent, type ReactNode, useEffect, useState } from "react";
+import { ColorPick } from "@/components/ColorPick";
+import { TiletFields, canHaveTilet } from "@/components/TiletFields";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining, apiBaseUrl, authToken } from "@/lib/api";
@@ -231,6 +233,8 @@ export function OrderEditPage() {
       fabricType: src.fabricType,
       color: src.color,
       innerFabricColor: src.innerFabricColor || "",
+      tiletColor: src.tiletColor || "",
+      tiletPattern: src.tiletPattern || "",
       quantity: 1,
       notes: src.notes,
       neckType: src.neckType,
@@ -277,9 +281,11 @@ export function OrderEditPage() {
         clothingCode: it.clothingCode,
         clothingType: it.clothingType,
         fabricType: it.fabricType,
-        color: it.color,
+        color: it.color || "unspecified",
         innerFabricColor: it.innerFabricColor || "",
         wearerName: it.wearerName || "",
+        tiletColor: it.tiletColor || "",
+        tiletPattern: it.tiletPattern || "",
         quantity: Number(it.quantity) || 1,
         notes: it.notes,
         neckType: it.neckType,
@@ -626,11 +632,10 @@ export function OrderEditPage() {
                   />
                 </Field>
                 <Field label="Fabric color" small>
-                  <ChoiceSelect
-                    required
+                  <ColorPick
                     options={COLOR_OPTIONS}
                     value={it.color}
-                    onChange={(v) => updateItem(index, { color: v })}
+                    onPick={(v) => updateItem(index, { color: v })}
                   />
                 </Field>
                 <Field label="Geber (inner) color" small>
@@ -736,6 +741,12 @@ export function OrderEditPage() {
                     onChange={(measurements) => updateItem(index, { measurements })}
                   />
                 </div>
+
+                {canHaveTilet(it) && (
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <TiletFields value={it} orderItemId={it._id} onError={setErr} onChange={(patch) => updateItem(index, patch)} />
+                  </div>
+                )}
 
                 {typeHasEmbroidery(clothingTypes, it) && (
                   <div className="sm:col-span-2 lg:col-span-3">
