@@ -77,7 +77,7 @@ export async function attachStaffBoard(prisma, staffList) {
         clothingType: open.orderItem.clothingType,
         barcodeValue: open.orderItem.barcodeValue,
         stage: open.stage,
-        customerName: o ? orderDisplayName(o) || null : null,
+        customerName: o ? orderDisplayName(o, o.customer, open.orderItem.wearerName) || null : null,
         orderId: open.orderItem.orderId
       };
     } else if (asg?.orderItem) {
@@ -87,7 +87,7 @@ export async function attachStaffBoard(prisma, staffList) {
         clothingType: asg.orderItem.clothingType,
         barcodeValue: asg.orderItem.barcodeValue,
         stage: asg.stage,
-        customerName: o ? orderDisplayName(o) || null : null,
+        customerName: o ? orderDisplayName(o, o.customer, asg.orderItem.wearerName) || null : null,
         orderId: asg.orderItem.orderId
       };
     }

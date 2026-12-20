@@ -80,7 +80,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
     itemId: item.id,
     code,
     orderId: order.orderId,
-    customer: { name: orderDisplayName(order, customer), phone: order?.forStock ? "" : customer?.phone || "" },
+    customer: { name: orderDisplayName(order, customer, item.wearerName), phone: order?.forStock ? "" : customer?.phone || "" },
     clothingType: item.clothingType,
     itemKind: item.itemKind || "garment",
     measurements: item.measurements || null,
@@ -92,7 +92,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
     pictures,
     message: buildMakerMessage({
       code,
-      customerName: orderDisplayName(order, customer),
+      customerName: orderDisplayName(order, customer, item.wearerName),
       clothingType: item.clothingType,
       work,
       measurements: item.measurements,

@@ -390,7 +390,7 @@ export async function buildScanDetails(orderItemIdOrDoc) {
     customer: customer
       ? {
           _id: customer.id,
-          name: orderDisplayName(order, customer),
+          name: orderDisplayName(order, customer, item.wearerName),
           phone: order.forStock ? "" : customer.phone,
           secondaryPhone: customer.secondaryPhone || "",
           email: customer.email || "",
@@ -403,6 +403,7 @@ export async function buildScanDetails(orderItemIdOrDoc) {
       clothingType: item.clothingType,
       fabricType: item.fabricType,
       color: item.color,
+      wearerName: item.wearerName || "",
       innerFabricColor: item.innerFabricColor || "",
       length: item.length || "",
       embroideryType: item.embroideryType || "",

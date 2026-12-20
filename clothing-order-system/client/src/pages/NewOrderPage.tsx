@@ -75,6 +75,8 @@ type Draft = {
   /** Netela only: full length or short. */
   length: "" | "full" | "short";
   notes: string;
+  /** Family member who wears it. Unset = the order's "for" name; "" = the customer. */
+  wearerName?: string;
   neckType: NeckType;
   handType: HandType;
   size: SizeCategory;
@@ -342,6 +344,8 @@ export function NewOrderPage() {
   const [params] = useSearchParams();
   const [phase, setPhase] = useState<Phase>("customer");
   const [editStep, setEditStep] = useState<EditStep>(0);
+  const [forWhom, setForWhom] = useState("");
+  const wearerOf = (d: { wearerName?: string }) => (d.wearerName ?? forWhom).trim();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<ClothingTypeConfig[]>([]);
@@ -486,22 +490,24 @@ export function NewOrderPage() {
     offered.current.add(editing.key);
     if (Object.values(editing.measureValues).some(Boolean)) return;
     const now = new Date().toISOString();
+    // Only the same person's measurements: a family member never gets the customer's.
+    const wearer = wearerOf(editing);
     const known = knownMeasurements(
       editing.category,
       [
         ...drafts
-          .filter((d) => d.key !== editing.key && Object.values(d.measureValues).some(Boolean))
+          .filter((d) => d.key !== editing.key && wearerOf(d) === wearer && Object.values(d.measureValues).some(Boolean))
           .map((d) => ({ createdAt: now, size: d.size, measurements: valuesToItemMeasurements(d.category, d.measureValues) })),
-        ...previousItems.map((row) => ({
+        ...previousItems.filter((row) => (row.item.wearerName || "") === wearer).map((row) => ({
           createdAt: row.createdAt,
           size: row.item.size,
           measurements: row.item.measurements as Record<string, unknown> | undefined
         }))
       ],
-      (customer?.measurements || []) as unknown as Parameters<typeof knownMeasurements>[2]
+      (wearer ? [] : customer?.measurements || []) as unknown as Parameters<typeof knownMeasurements>[2]
     );
     if (known) setEditing({ ...editing, measureValues: known.values, filledFrom: known.from });
-  }, [editing, editStep, forStock, drafts, previousItems, customer]);
+  }, [editing, editStep, forStock, drafts, previousItems, customer, forWhom]);
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
@@ -765,6 +771,7 @@ export function NewOrderPage() {
             );
             return {
               ...toPayloadItem(d),
+              wearerName: forStock ? "" : wearerOf(d),
               itemKind: d.itemKind || (cfg?.itemKind === "accessory" ? "accessory" : "garment"),
               selectedPartCodes: d.selectedPartCodes || []
             };
@@ -776,8 +783,8 @@ export function NewOrderPage() {
         })
       });
       const cid = created.customer?._id || customerId;
-      const first = drafts[0];
-      if (!forStock && cid && first && Object.values(first.measureValues).some(Boolean)) {
+      const first = drafts.find((d) => !wearerOf(d) && Object.values(d.measureValues).some(Boolean));
+      if (!forStock && cid && first) {
         try {
           await apiJson(`/api/customers/${cid}/measurements`, {
             method: "POST",
@@ -789,7 +796,7 @@ export function NewOrderPage() {
       }
       const garmentCount = (created.items || []).filter((it) => it.itemKind !== "part").length;
       if (orderKind === "group" && resolvedGroupId) {
-        const who = customerName || customer?.name || "Order";
+        const who = forWhom || customerName || customer?.name || "Order";
         if (nextPerson) {
           // Stay in the group: same due date and priority, next person.
           push(`${who} saved · ${created.orderId}. Now the next person.`, "ok");
@@ -800,6 +807,7 @@ export function NewOrderPage() {
           setCustomerId(null);
           setCustomerName("");
           setCustomerPhone("");
+          setForWhom("");
           setDrafts([]);
           setEditing(null);
           setDeposit(0);
@@ -1021,7 +1029,10 @@ export function NewOrderPage() {
             customerId={customerId}
             customerName={customerName}
             customerPhone={customerPhone}
+            forWhom={forWhom}
+            onFamily={setForWhom}
             onSelect={(c, latest) => {
+              setForWhom("");
               setCustomer(c);
               setCustomerId(c._id);
               setCustomerName(c.name);
@@ -1031,6 +1042,7 @@ export function NewOrderPage() {
               }
             }}
             onClear={() => {
+              setForWhom("");
               setCustomer(null);
               setCustomerId(null);
               setCustomerName("");
@@ -1308,6 +1320,27 @@ export function NewOrderPage() {
                 </li>
               ))}
             </ol>
+
+            {!forStock && (editStep === 2 || (editStep === 3 && editing.measureScope === "none")) && (
+              <Labeled label="Who wears it, if not the customer?">
+                <input
+                  className="ui-input"
+                  maxLength={60}
+                  placeholder="Family member's name"
+                  value={editing.wearerName ?? forWhom}
+                  onChange={(e) => {
+                    const wearerName = e.target.value;
+                    // Filled-in numbers belong to the previous name: look again for this one.
+                    if (editing.filledFrom || !Object.values(editing.measureValues).some(Boolean)) {
+                      offered.current.delete(editing.key);
+                    }
+                    setEditing((d) =>
+                      d ? { ...d, wearerName, ...(d.filledFrom ? { measureValues: {}, filledFrom: undefined } : {}) } : d
+                    );
+                  }}
+                />
+              </Labeled>
+            )}
 
             {editStep === 0 && (
               <div className="space-y-2">
@@ -1607,7 +1640,7 @@ export function NewOrderPage() {
           <div className="mb-6 space-y-4 text-sm">
             <Row
               k={forStock ? "Batch" : "Customer"}
-              v={forStock ? batchName.trim() || "Named from the pieces (RMD number)" : customerName || customer?.name || "—"}
+              v={forStock ? batchName.trim() || "Named from the pieces (RMD number)" : forWhom ? `${forWhom} (${customerName})` : customerName || customer?.name || "—"}
             />
             <Row k="Due" v={`${due || "—"} · ${priority}`} />
             {money && !forStock && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}

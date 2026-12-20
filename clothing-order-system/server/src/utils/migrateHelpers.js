@@ -196,3 +196,13 @@ export function normalizePhone(phone) {
     .replace(/[^\d+]/g, "")
     .trim();
 }
+
+/**
+ * The spellings one Ethiopian mobile number is typed as (0911…, +251911…,
+ * 251911…, 911…), so a customer is found however it was saved.
+ */
+export function phoneVariants(phone) {
+  const clean = normalizePhone(phone);
+  const local = clean.match(/^(?:\+?251|0)?([79]\d{8})$/)?.[1];
+  return local ? [...new Set([clean, `0${local}`, `+251${local}`, `251${local}`, local])] : [clean];
+}

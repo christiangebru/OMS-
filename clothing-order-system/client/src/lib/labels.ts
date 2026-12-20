@@ -82,7 +82,8 @@ export function labelsForOrder(order: Order): OrderLabels {
       code,
       // A netela's length tells full and short apart at a glance.
       title: it.length === "full" ? `${typeName(it.clothingType)} · Full` : it.length === "short" ? `${typeName(it.clothingType)} · Short` : typeName(it.clothingType),
-      subtitle: stock ? stockLine(it) : customer,
+      // The order's name already says "Sara (Almaz)" when every garment is Sara's.
+      subtitle: stock ? stockLine(it) : it.wearerName && !customer.startsWith(`${it.wearerName} (`) ? `${it.wearerName} (${customer})` : customer,
       stock
     };
     if (label.kind === "accessory") {

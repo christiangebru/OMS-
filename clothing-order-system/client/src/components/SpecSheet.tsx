@@ -9,6 +9,7 @@ type SpecItem = Partial<OrderItem> & {
   clothingCode?: string;
   fabricType?: string;
   innerFabricColor?: string;
+  wearerName?: string;
   color?: string;
   notes?: string;
   neckType?: string;
@@ -67,6 +68,7 @@ export function SpecSheet({ item }: { item: SpecItem }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Block title="Garment">
+        <Row k="For" plain v={item.wearerName || ""} />
         <Row k="Type" v={typeName(item.clothingType)} />
         <Row k="Code" v={item.clothingCode} />
         <Row k="Category" v={audienceShortLabel(item.audience)} />

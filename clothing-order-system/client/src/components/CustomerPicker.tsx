@@ -10,7 +10,13 @@ type Props = {
   onSelect: (customer: Customer, latestMeasurement?: Measurement | null) => void;
   onClear?: () => void;
   onNamePhoneChange?: (name: string, phone: string) => void;
+  /** Family member the garments are for, when ordering on someone else's number. */
+  forWhom?: string;
+  onFamily?: (name: string) => void;
 };
+
+/** The nine digits after 0 or +251, or "" while the number is incomplete. */
+const localNumber = (phone: string) => phone.replace(/\D/g, "").match(/^(?:251|0)?([79]\d{8})$/)?.[1] || "";
 
 export function CustomerPicker({
   customerId,
@@ -18,7 +24,9 @@ export function CustomerPicker({
   customerPhone,
   onSelect,
   onClear,
-  onNamePhoneChange
+  onNamePhoneChange,
+  forWhom,
+  onFamily
 }: Props) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Customer[]>([]);
@@ -57,6 +65,23 @@ export function CustomerPicker({
     };
   }, [q]);
 
+  // A new name on a saved number: ask before anything is recorded.
+  const [match, setMatch] = useState<Customer | null>(null);
+  const local = customerId ? "" : localNumber(customerPhone);
+  useEffect(() => {
+    setMatch(null);
+    if (!local) return;
+    let cancelled = false;
+    apiJson<Customer[]>(`/api/customers?q=${local}`)
+      .then((list) => {
+        if (!cancelled) setMatch(list.find((c) => localNumber(c.phone) === local) || null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [local]);
+
   async function pick(c: Customer) {
     setErr(null);
     try {
@@ -69,6 +94,9 @@ export function CustomerPicker({
       setErr(e instanceof ApiError ? e.message : "Failed to load customer");
     }
   }
+
+  const typed = customerName.trim();
+  const otherName = Boolean(typed && match && typed.toLowerCase() !== match.name.trim().toLowerCase());
 
   return (
     <div ref={wrapRef} className="relative space-y-4">
@@ -112,6 +140,7 @@ export function CustomerPicker({
           <div>
             <p className="text-sm font-semibold text-ink">{customerName}</p>
             <p className="text-xs text-ink-muted">{customerPhone}</p>
+            {forWhom ? <p className="mt-1 text-sm text-ink">Garments are for {forWhom}</p> : null}
           </div>
           {onClear && (
             <Button type="button" size="sm" variant="secondary" onClick={onClear}>
@@ -144,6 +173,30 @@ export function CustomerPicker({
               onChange={(e) => onNamePhoneChange?.(customerName, e.target.value)}
               className="ui-input"
             />
+          </div>
+        </div>
+      )}
+
+      {match && !customerId && (
+        <div role="status" className="rounded-lg border border-line bg-canvas px-3 py-3">
+          <p className="text-sm font-semibold text-ink">This number is saved for {match.name}.</p>
+          {!typed && <p className="text-xs text-ink-muted">For a family member, type their name above.</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void pick(match)}>
+              Order for {match.name}
+            </Button>
+            {otherName && onFamily && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={async () => {
+                  await pick(match);
+                  onFamily(typed);
+                }}
+              >
+                {typed} is family
+              </Button>
+            )}
           </div>
         </div>
       )}

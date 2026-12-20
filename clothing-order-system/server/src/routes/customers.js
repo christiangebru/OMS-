@@ -5,11 +5,18 @@ import { s, sMany } from "../utils/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
-import { normalizePhone } from "../utils/migrateHelpers.js";
+import { normalizePhone, phoneVariants } from "../utils/migrateHelpers.js";
 import { isRecordId } from "../utils/recordId.js";
 
 const router = Router();
 router.use(requireAuth);
+
+async function phoneTaken(phone, exceptId) {
+  return prisma.customer.findFirst({
+    where: { tenantId: DEFAULT_TENANT_ID, phone: { in: phoneVariants(phone) }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true }
+  });
+}
 
 router.get("/", query("q").optional().isString(), async (req, res) => {
   // The built-in ready-made stock record is not a customer.
@@ -20,7 +27,8 @@ router.get("/", query("q").optional().isString(), async (req, res) => {
     where.OR = [
       { name: { contains: q, mode: "insensitive" } },
       // Only search phones when the text has digits ("" would match everyone).
-      ...(digits ? [{ phone: { contains: digits } }] : []),
+      // A full number matches however it was saved (0911… or +251911…).
+      ...(digits ? [{ phone: { contains: digits.replace(/^(?:\+?251|0)(?=[79]\d{8}$)/, "") } }] : []),
       { email: { contains: q, mode: "insensitive" } }
     ];
   }
@@ -125,6 +133,7 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
         length: it.length || "",
         quantity: it.quantity,
         notes: it.notes,
+        wearerName: it.wearerName || "",
         neckType: it.neckType,
         handType: it.handType,
         size: it.size,
@@ -161,6 +170,8 @@ router.post(
 
     const phone = normalizePhone(req.body.phone);
     if (!phone) return res.status(400).json({ message: "Invalid phone" });
+
+    if (await phoneTaken(phone)) return res.status(409).json({ message: "Customer with this phone already exists" });
 
     try {
       const customer = await prisma.customer.create({
@@ -216,6 +227,10 @@ router.patch(
     if (req.body.address !== undefined) data.address = String(req.body.address).trim();
     if (req.body.notes !== undefined) data.notes = String(req.body.notes).trim();
     if (req.body.trusted !== undefined) data.trusted = Boolean(req.body.trusted);
+
+    if (data.phone && (await phoneTaken(data.phone, customer.id))) {
+      return res.status(409).json({ message: "Customer with this phone already exists" });
+    }
 
     try {
       const updated = await prisma.customer.update({ where: { id: customer.id }, data });

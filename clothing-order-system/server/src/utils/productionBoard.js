@@ -267,7 +267,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       daysRemaining: days != null ? Number(days.toFixed(1)) : null,
       overdue,
       customer: order.customer
-        ? { _id: order.customer.id, name: orderDisplayName(order), phone: order.forStock ? "" : order.customer.phone }
+        ? { _id: order.customer.id, name: orderDisplayName(order, order.customer, item.wearerName), phone: order.forStock ? "" : order.customer.phone }
         : null,
       currentStage,
       nextStage,

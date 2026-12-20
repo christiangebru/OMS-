@@ -60,7 +60,14 @@ export function batchTitle(items = []) {
 }
 
 /** Name to show for an order: a ready-made batch's name, else the customer's. */
-export function orderDisplayName(order, customer = order?.customer) {
+export function orderDisplayName(order, customer = order?.customer, wearerName) {
   if (order?.forStock) return order.batchName || STOCK_CUSTOMER_NAME;
-  return customer?.name || "";
+  const name = customer?.name || "";
+  // One garment's wearer; for a whole order, only if every garment is that person's.
+  let wearer = wearerName;
+  if (wearer === undefined) {
+    const names = new Set((order?.items || []).filter((i) => !i.parentItemId).map((i) => i.wearerName || ""));
+    wearer = names.size === 1 ? [...names][0] : "";
+  }
+  return wearer && name ? `${wearer} (${name})` : name;
 }

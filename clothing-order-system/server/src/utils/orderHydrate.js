@@ -295,8 +295,8 @@ function assembleOrder(order, customer, items, images, checkpoints, presence = n
 
   return {
     ...s(order),
-    customer: buildCustomerSummary(customer, order),
-    customerName: orderDisplayName(order, customer),
+    customer: buildCustomerSummary(customer, { ...order, items: hydratedItems }),
+    customerName: orderDisplayName({ ...order, items: hydratedItems }, customer),
     customerPhone: order.forStock ? "" : customer?.phone || "",
     items: hydratedItems,
     completion,
