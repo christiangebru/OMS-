@@ -293,4 +293,26 @@ router.post(
   }
 );
 
+/** Only a record with no history (typed twice, or by mistake) can be removed. */
+router.delete("/:id", requireCapability("orders.delete"), param("id").custom(isRecordId), async (req, res) => {
+  if (!validationResult(req).isEmpty()) return res.status(400).json({ message: "Customer not found" });
+  const customer = await prisma.customer.findFirst({
+    where: { id: req.params.id, tenantId: DEFAULT_TENANT_ID, isStock: false },
+    include: { _count: { select: { orders: true } } }
+  });
+  if (!customer) return res.status(404).json({ message: "Customer not found" });
+  if (customer._count.orders) return res.status(409).json({ message: "This customer has orders and cannot be deleted." });
+  await prisma.customer.delete({ where: { id: customer.id } });
+  res.status(204).send();
+});
+
+/** A measurement typed wrongly. Garments already ordered keep their own numbers. */
+router.delete("/:id/measurements/:measurementId", requireCapability("customers.write"), async (req, res) => {
+  const { count } = await prisma.measurement.deleteMany({
+    where: { id: String(req.params.measurementId), customerId: String(req.params.id) }
+  });
+  if (!count) return res.status(404).json({ message: "Measurement not found" });
+  res.status(204).send();
+});
+
 export default router;

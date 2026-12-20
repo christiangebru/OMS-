@@ -48,8 +48,9 @@ function Card({ title, hint, children }: { title: string; hint?: string; childre
   );
 }
 
-export function SettingsGeneral() {
-  const { user, logout, refreshMe } = useAuth();
+/** Change your own username, email or password. */
+export function AccountCard() {
+  const { user, refreshMe } = useAuth();
   const [form, setForm] = useState({ username: user?.username || "", email: user?.email || "", current: "", next: "" });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,8 +72,39 @@ export function SettingsGeneral() {
   }
 
   return (
+    <Card title="Your account" hint={`${user?.name} · ${roleLabel(user?.role)}`}>
+      <form onSubmit={saveAccount} className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="ui-label">Username</span>
+          <input className="ui-input" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        </label>
+        <label className="block">
+          <span className="ui-label">Email</span>
+          <input className="ui-input" type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        </label>
+        <label className="block">
+          <span className="ui-label">New password (leave empty to keep)</span>
+          <input className="ui-input" type="password" autoComplete="new-password" minLength={8} value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+        </label>
+        <label className="block">
+          <span className="ui-label">Current password</span>
+          <input className="ui-input" type="password" autoComplete="current-password" required value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
+        </label>
+        {note && <p role="status" className={`text-sm sm:col-span-2 ${note.ok ? "text-accent" : "text-red-700"}`}>{note.text}</p>}
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={busy}>Save changes</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function SettingsGeneral() {
+  const { user, logout } = useAuth();
+
+  return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <Card title="Language" hint="Saved on this phone or computer only.">
+      <Card title="Language">
         <div className="flex min-h-12 items-center justify-between gap-3 rounded-control bg-canvas px-4 text-sm font-medium text-ink">
           Language of the app
           <Button type="button" variant="secondary" size="sm" onClick={toggleLang}>
@@ -81,31 +113,8 @@ export function SettingsGeneral() {
         </div>
       </Card>
 
-      <Card title="Your account" hint={`${user?.name} · ${roleLabel(user?.role)}`}>
-        <form onSubmit={saveAccount} className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="ui-label">Username</span>
-            <input className="ui-input" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-          </label>
-          <label className="block">
-            <span className="ui-label">Email</span>
-            <input className="ui-input" type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </label>
-          <label className="block">
-            <span className="ui-label">New password (leave empty to keep)</span>
-            <input className="ui-input" type="password" autoComplete="new-password" minLength={8} value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
-          </label>
-          <label className="block">
-            <span className="ui-label">Current password</span>
-            <input className="ui-input" type="password" autoComplete="current-password" required value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
-          </label>
-          {note && <p role="status" className={`text-sm sm:col-span-2 ${note.ok ? "text-accent" : "text-red-700"}`}>{note.text}</p>}
-          <div className="flex flex-wrap justify-between gap-2 sm:col-span-2">
-            <Button type="submit" disabled={busy}>Save changes</Button>
-            <Button type="button" variant="secondary" onClick={() => logout()}>Log out</Button>
-          </div>
-        </form>
-      </Card>
+      {!canSee(user?.role, "users") && <AccountCard />}
+      <Button type="button" variant="secondary" className="w-full" onClick={() => logout()}>Log out</Button>
     </div>
   );
 }

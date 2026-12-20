@@ -165,7 +165,7 @@ function Section({ title, hint, set, total, children }: { title: string; hint: s
           {set} of {total} prices set
         </span>
       </div>
-      <p className="text-sm text-ink-muted">{hint}</p>
+      <p className="max-sm:hidden text-sm text-ink-muted">{hint}</p>
       {children}
     </section>
   );

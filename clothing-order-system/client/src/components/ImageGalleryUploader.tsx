@@ -129,7 +129,7 @@ export function ImageGalleryUploader({ images, onChange, orderItemId, onError }:
   return (
     <div>
       <p className="ui-label">Reference images</p>
-      <p className="mt-1 text-xs text-ink-muted">Drop files or add photos, then tag Front / Back / Detail.</p>
+      <p className="max-sm:hidden mt-1 text-xs text-ink-muted">Drop files or add photos, then tag Front / Back / Detail.</p>
       <div
         className={clsx(
           "mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4",

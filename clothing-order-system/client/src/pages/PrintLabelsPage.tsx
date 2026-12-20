@@ -237,7 +237,7 @@ export function LabelsWorkspacePage() {
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink">Labels</h1>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="max-sm:hidden mt-1 text-sm text-ink-muted">
               {groups.length} orders · {allLabels.length} stickers. Part labels (printed after cutting) are inside their garment, accessories inside
               their order.
             </p>
@@ -270,7 +270,7 @@ export function LabelsWorkspacePage() {
               <Button type="button" variant="ghost" onClick={() => setSelected({})} disabled={!selectedLabels.length}>
                 Clear
               </Button>
-              <span className="ml-auto hidden text-xs text-ink-muted sm:inline">
+              <span className="max-sm:hidden ml-auto hidden text-xs text-ink-muted sm:inline">
                 Tap labels to select. Part labels are printed after the garment is cut.
               </span>
               <Button

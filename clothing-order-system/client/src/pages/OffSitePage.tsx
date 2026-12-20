@@ -288,7 +288,7 @@ export function OffSitePage() {
       <div className="label-screen space-y-6">
         <PageHeader
           title="Off-site"
-          description="Everything that goes to outside people: trousers, off-site cutting, netela fringe twisting. A trouser gets its label when it comes back."
+          hint="Everything that goes to outside people: trousers, off-site cutting, netela fringe twisting. A trouser gets its label when it comes back."
         />
         {err && <ErrorState message={err} />}
 

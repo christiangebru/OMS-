@@ -163,7 +163,7 @@ export function OrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Orders"
-        description="Individual orders and event groups in one list."
+        hint="Individual orders and event groups in one list."
         actions={
           canCreate ? (
             <Link to="/orders/new">

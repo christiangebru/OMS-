@@ -138,7 +138,7 @@ export function EmbroiderySpecsFields({
         </div>
       </div>
       {value.embroideryType && !value.embroideryWidthCm && (
-        <p className="rounded-control bg-amber-50 p-2 text-sm text-amber-900">
+        <p className="max-sm:hidden rounded-control bg-amber-50 p-2 text-sm text-amber-900">
           Pick a width: it sets the price and the embroiderer's pay.
         </p>
       )}

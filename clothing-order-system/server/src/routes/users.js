@@ -125,4 +125,17 @@ router.patch(
   }
 );
 
+router.delete("/:id", param("id").custom(isRecordId), async (req, res) => {
+  if (!validationResult(req).isEmpty()) return res.status(400).json({ message: "Login not found" });
+  const user = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!user) return res.status(404).json({ message: "Login not found" });
+  if (user.role === "owner" && ownerOnly(req, res)) return;
+  if (user.id === req.user.id) return res.status(400).json({ message: "You cannot delete your own login." });
+  if (user.role === "owner" && user.active !== false && (await activeOwnerCount()) <= 1) {
+    return res.status(400).json({ message: "At least one active owner login must remain." });
+  }
+  await prisma.user.delete({ where: { id: user.id } });
+  res.status(204).send();
+});
+
 export default router;

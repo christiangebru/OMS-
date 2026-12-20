@@ -32,10 +32,14 @@ function sectionIcon(path: string) {
 export function PageHeader({
   title,
   description,
+  hint,
   actions
 }: {
   title: string;
+  /** Facts about this page (a phone number, a date). */
   description?: string;
+  /** An explanation of the page: left out on phones. */
+  hint?: string;
   actions?: ReactNode;
 }) {
   const icon = sectionIcon(useLocation().pathname);
@@ -50,6 +54,7 @@ export function PageHeader({
         {title}
       </h1>
       {actions ? <div className="flex flex-wrap items-center justify-end gap-2 sm:row-span-2">{actions}</div> : <span />}
+      {hint && <p className="col-span-2 hidden max-w-2xl text-sm text-ink-muted sm:col-span-1 sm:block">{hint}</p>}
       {description && <p className="col-span-2 max-w-2xl text-sm text-ink-muted sm:col-span-1">{description}</p>}
     </div>
   );
@@ -67,7 +72,7 @@ export function EmptyState({
   return (
     <div className="ui-card px-6 py-12 text-center">
       <p className="text-sm font-semibold text-ink">{title}</p>
-      {body && <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{body}</p>}
+      {body && <p className="max-sm:hidden mx-auto mt-1 max-w-md text-sm text-ink-muted">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

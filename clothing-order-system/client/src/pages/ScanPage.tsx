@@ -1,3 +1,4 @@
+import { useChanged } from "@/hooks/useChanged";
 import { scanFailSound, scanOkSound } from "@/lib/sound";
 import { t } from "@/lib/i18n";
 import { GarmentActions } from "@/components/GarmentActions";
@@ -86,6 +87,11 @@ export function ScanPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+  useChanged(async () => {
+    if (!details) return;
+    await lookupBarcode(barcode, true);
+  });
+
   // New garment or new step: reset the form to the suggestion.
   useEffect(() => {
     setWorkerId(move?.worker?._id || "");
@@ -120,7 +126,11 @@ export function ScanPage() {
       setDetails(data.scanDetails);
       setFeedback(null);
       setEditing(false);
-      if (!quiet) scanOkSound();
+      if (!quiet) {
+        scanOkSound();
+        // The answer sits above the camera: bring it into view.
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (e) {
       if (!quiet) scanFailSound();
       setDetails(null);
@@ -272,9 +282,9 @@ export function ScanPage() {
   return (
     <div className="-mx-4 min-h-[calc(100vh-4rem)] bg-canvas px-4 py-4 sm:-mx-6 sm:px-6 lg:py-5">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:items-start">
-        <CameraScanPane onDecoded={onDecoded} />
+        <CameraScanPane onDecoded={onDecoded} compact={Boolean(details || feedback)} />
 
-        <aside className={clsx("space-y-3", (details || feedback) && "order-first lg:order-none")}>
+        <aside className="space-y-3">
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -290,7 +300,8 @@ export function ScanPage() {
               placeholder={t("Type a code: 1001-1")}
               aria-label="Barcode"
               autoComplete="off"
-              autoFocus
+              autoFocus={window.matchMedia("(pointer: fine)").matches}
+              enterKeyHint="search"
             />
             <Button type="submit" variant="secondary">
               {t("Find")}
@@ -432,7 +443,7 @@ export function ScanPage() {
                   )}
 
                   {goingOffSite && move.kind !== "receive" && !scanOutMode && offSitePage && (
-                    <p className="text-xs text-ink-muted">
+                    <p className="max-sm:hidden text-xs text-ink-muted">
                       Opens the Off-site page: choose the maker and due date, then send them the order details.
                     </p>
                   )}
@@ -577,7 +588,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
       <div>
         <p className="ui-label">{move.kind === "back" ? t("Came back?") : t("Finished at {step}?", { step: stageLabel(move.fromStage || "") })}</p>
         <p className="text-lg font-semibold text-ink">{t("Scan it out — back with the manager")}</p>
-        <p className="text-xs text-ink-muted">{t("Then it shows on the Floor under “With the manager”. Next: {to}.", { to })}</p>
+        <p className="max-sm:hidden text-xs text-ink-muted">{t("Then it shows on the Floor under “With the manager”. Next: {to}.", { to })}</p>
       </div>
     );
   }
@@ -617,7 +628,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
           <p className="text-lg font-semibold text-ink">
             {move.parts?.ready || 0} of {move.parts?.total || 0} parts ready
           </p>
-          <p className="text-xs text-ink-muted">
+          <p className="max-sm:hidden text-xs text-ink-muted">
             Scan the part labels ({move.parts?.codes.map(partName).join(", ")}) to move them. This garment goes to
             final sewing when all parts are ready.
           </p>
@@ -631,7 +642,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
             <p className="text-lg font-semibold text-ink">
               First the whole garment: {move.waitsForWhole.map((s) => stageLabel(s)).join(", ")}
             </p>
-            <p className="text-xs text-ink-muted">
+            <p className="max-sm:hidden text-xs text-ink-muted">
               The parts start after that. Scan the garment's own label to move it.
             </p>
           </div>
@@ -642,7 +653,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
           <div>
             <p className="ui-label">Part done</p>
             <p className="text-lg font-semibold text-ink">Waiting for the other parts</p>
-            <p className="text-xs text-ink-muted">Scan the garment label when every part is ready — it goes to final sewing.</p>
+            <p className="max-sm:hidden text-xs text-ink-muted">Scan the garment label when every part is ready — it goes to final sewing.</p>
           </div>
         );
       }

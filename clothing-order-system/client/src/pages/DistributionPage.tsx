@@ -143,7 +143,7 @@ export function DistributionPage() {
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader
         title="Assign"
-        description="Workers are filled in automatically. Tap a name to change it — the scanner follows this."
+        hint="Workers are filled in automatically. Tap a name to change it — the scanner follows this."
       />
 
       {err && <ErrorState message={err} />}
@@ -229,7 +229,7 @@ export function DistributionPage() {
           )}
 
           {counts.missing > 0 && (
-            <p className="text-xs text-ink-muted">
+            <p className="max-sm:hidden text-xs text-ink-muted">
               A step stays empty when no one on duty has its skill.{" "}
               <Link to="/staff" className="font-semibold text-accent underline">
                 Add skills under Staff

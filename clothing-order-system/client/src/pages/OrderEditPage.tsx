@@ -389,7 +389,7 @@ export function OrderEditPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-ink">
             {isCreate ? "New order" : `Edit ${orderId}`}
           </h1>
-          <p className="text-sm text-ink-muted">
+          <p className="max-sm:hidden text-sm text-ink-muted">
             Commercial fields and garment specifications. Production lives on each garment.
           </p>
           {!isCreate && barcodeValue && (
@@ -553,7 +553,7 @@ export function OrderEditPage() {
           <div>
             <p className="ui-label">Paid so far</p>
             <p className="mt-2 text-sm font-semibold tabular text-ink">{formatMoney(depositPaid)}</p>
-            <p className="text-xs text-ink-muted">Add payments on the order page (Payments).</p>
+            <p className="max-sm:hidden text-xs text-ink-muted">Add payments on the order page (Payments).</p>
           </div>
           </>
           )}
@@ -782,7 +782,7 @@ export function OrderEditPage() {
                   </div>
                 )}
 
-                <Field label="Who wears it, if not the customer?" small className="sm:col-span-2 lg:col-span-3">
+                <Field label="Wearer's name" small className="sm:col-span-2 lg:col-span-3">
                   <input
                     value={it.wearerName || ""}
                     maxLength={60}

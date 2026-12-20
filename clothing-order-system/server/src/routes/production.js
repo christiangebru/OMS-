@@ -1,3 +1,4 @@
+import { undoable } from "../utils/undo.js";
 import { Router } from "express";
 import { body, query, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
@@ -183,6 +184,7 @@ const optionalId = { nullable: true, checkFalsy: true };
 
 router.post(
   "/scan",
+  undoable(refreshStaffPresence),
   body("barcodeValue").trim().notEmpty(),
   body("stage").isIn(ProductionStage),
   body("staffId").optional(optionalId).custom(isRecordId),
@@ -564,6 +566,7 @@ const REDO_STAGES = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "
 router.post(
   "/items/:id/send-back",
   requireCapability("scan"),
+  undoable(refreshStaffPresence),
   param("id").custom(isRecordId),
   body("stage").isIn(REDO_STAGES),
   body("staffId").custom(isRecordId),
@@ -639,6 +642,7 @@ router.post(
 router.post(
   "/items/:id/receive",
   requireCapability("distribution"),
+  undoable(refreshStaffPresence),
   param("id").custom(isRecordId),
   async (req, res) => {
     const errors = validationResult(req);
@@ -697,7 +701,7 @@ router.post(
  * The worker starts this garment now (it was waiting in their pile). Whatever
  * they had started goes back on the pile.
  */
-router.post("/items/:id/start", requireCapability("scan"), param("id").custom(isRecordId), async (req, res) => {
+router.post("/items/:id/start", requireCapability("scan"), undoable(refreshStaffPresence), param("id").custom(isRecordId), async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   const cp = await prisma.stageCheckpoint.findFirst({

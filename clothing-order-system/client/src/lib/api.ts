@@ -88,7 +88,11 @@ export async function apiJson<T>(path: string, init: ApiRequestInit = {}): Promi
   }
   // Every action that changes something answers with a chime. Signing in and the
   // price estimate (which runs while typing) stay quiet.
-  if (rest.method && rest.method !== "GET" && !/^\/api\/(auth\/login|pricing\/quote)/.test(path)) doneSound();
+  if (rest.method && rest.method !== "GET" && !/^\/api\/(auth\/login|pricing\/quote)/.test(path)) {
+    doneSound();
+    // The pop-up message (and its Undo) comes from this.
+    window.dispatchEvent(new CustomEvent("loom:done", { detail: { method: rest.method, path, data } }));
+  }
   return data as T;
 }
 

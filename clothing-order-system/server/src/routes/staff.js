@@ -339,4 +339,22 @@ router.post("/:id/deactivate", requireCapability("staff.write"), param("id").cus
   res.json(await withSkills(updated));
 });
 
+/** A worker added by mistake. One who has done any work is switched off instead. */
+router.delete("/:id", requireCapability("staff.write"), param("id").custom(isRecordId), async (req, res) => {
+  if (!validationResult(req).isEmpty()) return res.status(400).json({ message: "Staff not found" });
+  const id = req.params.id;
+  const staff = await prisma.staff.findFirst({ where: { id, tenantId: DEFAULT_TENANT_ID } });
+  if (!staff) return res.status(404).json({ message: "Staff not found" });
+  const [work, jobs, pay] = await Promise.all([
+    prisma.stageCheckpoint.count({ where: { OR: [{ checkedInByStaffId: id }, { checkedOutByStaffId: id }] } }),
+    prisma.staffAssignment.count({ where: { staffId: id } }),
+    prisma.payLine.count({ where: { staffId: id } })
+  ]);
+  if (work || jobs || pay) {
+    return res.status(409).json({ message: "This worker has work on record and cannot be deleted. Switch them off instead." });
+  }
+  await prisma.staff.delete({ where: { id } });
+  res.status(204).send();
+});
+
 export default router;
