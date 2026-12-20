@@ -341,4 +341,9 @@ With the manager => ከኃላፊው ጋር
 Quick actions => ፈጣን ተግባራት
 Find customer => ደንበኛ ፈልግ
 Print labels => መለያዎች አትም
+{0} · measurements => {0} · ልኬቶች
+last used {0} => መጨረሻ የተጠቀሙት {0}
+Latest => የቅርብ
+Before => የቀድሞ
+Saved => የተቀመጠ
 `;

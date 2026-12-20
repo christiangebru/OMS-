@@ -61,7 +61,7 @@ export default defineConfig({
     },
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg"],
+      includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       manifest: {
         name: "HIRCO LOOM",
         short_name: "LOOM",
@@ -72,12 +72,9 @@ export default defineConfig({
         orientation: "portrait-primary",
         start_url: "/",
         icons: [
-          {
-            src: "/favicon.svg",
-            sizes: "512x512",
-            type: "image/svg+xml",
-            purpose: "any"
-          }
+          { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
       workbox: {
