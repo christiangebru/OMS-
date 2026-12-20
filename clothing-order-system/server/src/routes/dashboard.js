@@ -102,7 +102,7 @@ router.get("/overview", requireCapability("dashboard"), async (req, res) => {
     if (!hasCapability(role, "money.totals")) data.money = null;
     // The front desk gets no workshop internals: no workers, no what-goes-to-makers counts.
     if (!hasCapability(role, "staff.read")) {
-      data.workshop = { stages: data.workshop.stages, toSend: 0, away: 0, needsWorker: 0, makers: [], workers: [] };
+      data.workshop = { stages: data.workshop.stages, withManager: 0, toSend: 0, away: 0, needsWorker: 0, makers: [], workers: [] };
     }
     res.json(data);
   } catch (err) {

@@ -1,3 +1,4 @@
+import { scanFailSound, scanOkSound } from "@/lib/sound";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
@@ -167,8 +168,10 @@ export function LabelsWorkspacePage() {
       }
       setFilter(data.scanKind === "order" ? orderId : data.scanDetails.item?.labelBarcode || v);
       setBarcode("");
+      scanOkSound();
       push(`Showing ${shortOrderId(orderId)}`, "ok");
     } catch (e) {
+      scanFailSound();
       setErr(describeApiError(e, "Barcode not found"));
     }
   }

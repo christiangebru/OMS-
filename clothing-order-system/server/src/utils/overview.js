@@ -182,6 +182,10 @@ export async function buildOverview(now = new Date()) {
     if (r.overdue) e.late += 1;
     stageCounts.set(st, e);
   }
+  // Not at a station and not with a worker (a garment's parts count once).
+  const withManager = new Set(
+    onStage.filter((r) => ["new", "storage", "ready"].includes(r.place)).map((r) => r.parentItemId || r.itemId)
+  ).size;
   const workers = new Map();
   const bump = (id, name, key, late) => {
     if (!id) return;
@@ -273,6 +277,7 @@ export async function buildOverview(now = new Date()) {
     money,
     attention,
     workshop: {
+      withManager,
       stages: [...stageCounts.values()],
       toSend: board.items.filter((r) => r.boardStatus === "to_send").length,
       away: board.items.filter((r) => r.boardStatus === "off_site").length,

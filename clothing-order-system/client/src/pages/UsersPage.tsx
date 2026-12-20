@@ -10,6 +10,7 @@ type LoginRole = "owner" | "admin" | "manager" | "reception";
 interface LoginUser {
   _id: string;
   email: string;
+  username: string;
   name: string;
   role: string;
   active: boolean;
@@ -34,12 +35,12 @@ export function UsersPage() {
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", role: "manager" as LoginRole, password: "" });
-  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: "", username: "", email: "", role: "manager" as LoginRole, password: "" });
+  const [editing, setEditing] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ name: "", username: "", email: "", password: "" });
   // Only an owner can make or change an owner login.
   const isOwner = me?.role === "owner";
   const options = ROLE_OPTIONS.filter((r) => isOwner || r.id !== "owner");
-  const [resetPassword, setResetPassword] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -62,7 +63,7 @@ export function UsersPage() {
     try {
       await apiJson("/api/users", { method: "POST", body: JSON.stringify(form) });
       setOk(`Login created for ${form.name}`);
-      setForm({ name: "", email: "", role: "manager", password: "" });
+      setForm({ name: "", username: "", email: "", role: "manager", password: "" });
       await load();
     } catch (e2) {
       setErr(describeApiError(e2, "Could not create login"));
@@ -78,8 +79,8 @@ export function UsersPage() {
     try {
       await apiJson(`/api/users/${u._id}`, { method: "PATCH", body: JSON.stringify(data) });
       setOk(done);
-      setResetFor(null);
-      setResetPassword("");
+      
+      setEditing(null);
       await load();
     } catch (e) {
       setErr(describeApiError(e, "Could not update login"));
@@ -106,6 +107,18 @@ export function UsersPage() {
             className="ui-input"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          />
+        </label>
+        <label className="text-sm">
+          <span className="ui-label">Username (to sign in)</span>
+          <input
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="ui-input"
+            value={form.username}
+            onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
           />
         </label>
         <label className="text-sm">
@@ -167,7 +180,7 @@ export function UsersPage() {
                       {u.name} {self && <span className="text-xs text-ink-muted">(you)</span>}
                     </p>
                     <p className="text-xs text-ink-muted">
-                      {u.email} · added {formatDate(u.createdAt)}
+                      <span className="font-semibold text-ink">{u.username}</span> · {u.email} · added {formatDate(u.createdAt)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -197,9 +210,12 @@ export function UsersPage() {
                     size="sm"
                     variant="secondary"
                     disabled={busy}
-                    onClick={() => setResetFor(resetFor === u._id ? null : u._id)}
+                    onClick={() => {
+                      setEditing(editing === u._id ? null : u._id);
+                      setEdit({ name: u.name, username: u.username || "", email: u.email, password: "" });
+                    }}
                   >
-                    Set new password
+                    {editing === u._id ? "Close" : "Edit"}
                   </Button>
                   {!self && (
                     <Button
@@ -220,27 +236,36 @@ export function UsersPage() {
                   )}
                 </div>
                 )}
-                {resetFor === u._id && (
+                {editing === u._id && (
                   <form
-                    className="flex flex-wrap gap-2"
-                    onSubmit={(e) => {
+                    className="grid gap-3 rounded-control bg-canvas p-3 sm:grid-cols-2"
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      update(u, { password: resetPassword }, `Password changed for ${u.name}`);
+                      const { password, ...rest } = edit;
+                      await update(u, password ? { ...rest, password } : rest, `Saved changes for ${edit.name}`);
                     }}
                   >
-                    <input
-                      required
-                      minLength={8}
-                      type="password"
-                      autoComplete="new-password"
-                      className="ui-input mt-0 w-auto"
-                      placeholder="New password (8+)"
-                      value={resetPassword}
-                      onChange={(e) => setResetPassword(e.target.value)}
-                    />
-                    <Button type="submit" size="sm" disabled={busy}>
-                      Save password
-                    </Button>
+                    <label className="block">
+                      <span className="ui-label">Name</span>
+                      <input className="ui-input" required value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="ui-label">Username</span>
+                      <input className="ui-input" required autoComplete="off" autoCapitalize="none" spellCheck={false} value={edit.username} onChange={(e) => setEdit({ ...edit, username: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="ui-label">Email</span>
+                      <input className="ui-input" required type="email" autoComplete="off" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="ui-label">New password (leave empty to keep)</span>
+                      <input className="ui-input" type="password" minLength={8} autoComplete="new-password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} />
+                    </label>
+                    <div className="sm:col-span-2">
+                      <Button type="submit" size="sm" disabled={busy}>
+                        Save changes
+                      </Button>
+                    </div>
                   </form>
                 )}
               </li>

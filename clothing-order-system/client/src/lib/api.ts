@@ -1,3 +1,4 @@
+import { doneSound } from "./sound";
 import { apiUrl, resolveApiBase } from "./apiBase.js";
 import { AUTH_TOKEN_KEY, clearAuthSession } from "./authRestore.js";
 import {
@@ -85,6 +86,9 @@ export async function apiJson<T>(path: string, init: ApiRequestInit = {}): Promi
     const msg = data?.message || data?.errors?.[0]?.msg || res.statusText;
     throw new ApiError(msg || `Request failed (${res.status})`, res.status);
   }
+  // Every action that changes something answers with a chime. Signing in and the
+  // price estimate (which runs while typing) stay quiet.
+  if (rest.method && rest.method !== "GET" && !/^\/api\/(auth\/login|pricing\/quote)/.test(path)) doneSound();
   return data as T;
 }
 

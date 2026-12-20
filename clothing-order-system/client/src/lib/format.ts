@@ -1,4 +1,4 @@
-import { t } from "@/lib/i18n";
+import { t, dateLocale } from "@/lib/i18n";
 /** Customer orders are ORD-1001; ready-made batches for the shop are RMD-1002. */
 export function shortOrderId(id?: string | null) {
   if (!id) return "—";
@@ -32,13 +32,13 @@ export function formatDate(value?: string | Date | null, withTime = false) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
   return withTime
-    ? d.toLocaleString(undefined, {
+    ? d.toLocaleString(dateLocale, {
         month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit"
       })
-    : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    : d.toLocaleDateString(dateLocale, { month: "short", day: "numeric", year: "numeric" });
 }
 
 /** Whole birr with the currency: 18,500 ETB. */

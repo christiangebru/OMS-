@@ -78,12 +78,12 @@ export function LoginPage() {
           <form className="space-y-5" onSubmit={onSubmit}>
             <div>
               <label className="block text-sm font-medium text-ink" htmlFor="email">
-                Email
+                Username
               </label>
               <input
                 id="email"
-                type="email"
-                inputMode="email"
+                type="text"
+                spellCheck={false}
                 autoComplete="username"
                 autoCapitalize="none"
                 autoFocus

@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import clsx from "clsx";
 
-export type Chip<T extends string> = { id: T; label: string };
+export type Chip<T extends string> = { id: T; label: string; count?: number };
 
 export function FilterChips<T extends string>({
   options,
@@ -30,6 +31,7 @@ export function FilterChips<T extends string>({
             )}
           >
             {opt.label}
+            {opt.count !== undefined && <span className={clsx("ml-1.5 tabular", on ? "text-white/80" : "text-ink-faint")}>{opt.count}</span>}
           </button>
         );
       })}
@@ -42,7 +44,7 @@ export function Tabs<T extends string>({
   value,
   onChange
 }: {
-  options: Chip<T>[];
+  options: Array<Chip<T> & { icon?: ReactNode }>;
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -56,12 +58,13 @@ export function Tabs<T extends string>({
             type="button"
             onClick={() => onChange(opt.id)}
             className={clsx(
-              "min-h-11 border-b-2 px-3 py-2 text-sm font-medium",
+              "flex min-h-11 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium",
               on
                 ? "border-accent text-ink"
                 : "border-transparent text-ink-muted hover:text-ink"
             )}
           >
+            {opt.icon}
             {opt.label}
           </button>
         );

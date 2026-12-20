@@ -1,12 +1,14 @@
+import { NavIcon } from "@/components/Layout/NavIcon";
+import { dateLocale } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
-import type { QueueItem } from "@/lib/types";
+import type { QueueItem, UserRole } from "@/lib/types";
 import { PRODUCTION_STAGES } from "@/lib/types";
 import { formatDate, formatMoney, shortOrderId, stageLabel, typeName } from "@/lib/format";
 import { ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { isFloorRole, canWriteOrders, isManagerRole } from "@/lib/roles";
+import { isFloorRole, canSee, canWriteOrders, isManagerRole } from "@/lib/roles";
 import { useAuth } from "@/context/AuthContext";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import clsx from "clsx";
@@ -54,6 +56,7 @@ interface Overview {
   workload?: { weeks: Array<{ weekStart: string; garments: number }>; perWeek: number };
   workshop: {
     stages: Array<{ stage: string; count: number; late: number }>;
+    withManager?: number;
     toSend: number;
     away: number;
     needsWorker: number;
@@ -119,7 +122,7 @@ function OfficeDashboard() {
   }, [load]);
   useLiveRefresh(load, 30000);
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const today = new Date().toLocaleDateString(dateLocale, { weekday: "long", month: "long", day: "numeric" });
 
   return (
     <div className="space-y-6">
@@ -130,17 +133,9 @@ function OfficeDashboard() {
             {today}
           </p>
         </div>
-        <div className="flex gap-2">
-          {canWriteOrders(user?.role) && (
-            <Link to="/orders/new">
-              <Button variant={kind === "workshop" ? "secondary" : "primary"}>New order</Button>
-            </Link>
-          )}
-          <Link to="/scan">
-            <Button variant={kind === "workshop" ? "primary" : "secondary"}>Scan</Button>
-          </Link>
-        </div>
       </header>
+
+      <QuickActions role={user?.role} />
 
       {err && !data ? (
         <ErrorState title="Overview unavailable" message={err} onRetry={load} />
@@ -161,6 +156,35 @@ function OfficeDashboard() {
         </>
       )}
     </div>
+  );
+}
+
+/** The everyday jobs, one tap away, each with its drawing. */
+function QuickActions({ role }: { role?: UserRole }) {
+  const actions = [
+    { to: "/orders/new", label: "New order", icon: "orders" as const, show: canWriteOrders(role) },
+    { to: "/scan", label: "Scan", icon: "scan" as const, show: true },
+    { to: "/customers", label: "Find customer", icon: "customers" as const, show: canSee(role, "customers") },
+    { to: "/labels", label: "Print labels", icon: "labels" as const, show: canSee(role, "labels") }
+  ].filter((a) => a.show);
+  // The workshop scans first; everyone else starts by taking an order.
+  if (role === "manager") actions.sort((a, b) => Number(b.to === "/scan") - Number(a.to === "/scan"));
+  return (
+    <nav aria-label="Quick actions" className="grid grid-cols-4 gap-2">
+      {actions.map((a, i) => (
+        <Link
+          key={a.to}
+          to={a.to}
+          className={clsx(
+            "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 py-3 text-center text-xs font-semibold sm:flex-row sm:gap-2.5 sm:text-sm",
+            i === 0 ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:bg-accent-soft"
+          )}
+        >
+          <NavIcon name={a.icon} className="h-6 w-6" />
+          {a.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -430,14 +454,24 @@ function Pipeline({ workshop }: { workshop: Overview["workshop"] }) {
         </Link>
       </div>
       <p className="text-sm text-ink-muted">A bigger circle holds more work. Red is the part that is late.</p>
-      <ol className="mt-4 flex items-start overflow-x-auto pb-1">
+      {Boolean(workshop.withManager) && (
+        <Link to="/production" className="mt-3 flex items-center gap-3 rounded-xl bg-accent px-4 py-3 text-white">
+          <span className="text-3xl font-semibold tabular">{workshop.withManager}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">With the manager</span>
+            <span className="block text-xs text-white/80">Not at a work station or with a worker.</span>
+          </span>
+          <span aria-hidden>›</span>
+        </Link>
+      )}
+      <ol className="mt-4 grid grid-cols-3 items-start gap-y-3 pb-1 sm:flex sm:overflow-x-auto">
         {steps.map((step, i) => {
           const n = at.get(step)?.count || 0;
           const late = at.get(step)?.late || 0;
           const size = n ? 56 + Math.round((n / most) * 32) : 48;
           return (
-            <li key={step} className="relative flex min-w-[6.5rem] flex-1 flex-col items-center text-center">
-              {i > 0 && <span aria-hidden className="absolute right-1/2 top-11 h-0.5 w-full bg-line" />}
+            <li key={step} className="relative flex flex-col items-center text-center sm:min-w-[6.5rem] sm:flex-1">
+              {i > 0 && <span aria-hidden className="absolute right-1/2 top-11 hidden h-0.5 w-full bg-line sm:block" />}
               <div className="relative z-10 flex h-[5.5rem] items-center">
                 <div
                   className="flex items-center justify-center rounded-full p-[5px]"
@@ -489,7 +523,7 @@ function Workload({ workload }: { workload: Overview["workload"] }) {
         <ul className="grid grid-cols-6 gap-2">
           {weeks.map((w, i) => {
             const heavy = perWeek > 0 && w.garments > perWeek;
-            const label = i === 0 ? "Now" : new Date(w.weekStart).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+            const label = i === 0 ? "Now" : new Date(w.weekStart).toLocaleDateString(dateLocale, { month: "short", day: "numeric" });
             return (
               <li key={w.weekStart} title={`Week of ${formatDate(w.weekStart)}: ${w.garments} due${heavy ? ", more than usual" : ""}`} className="flex flex-col items-center">
                 <div className="flex flex-col items-center justify-end" style={{ height: 20 + H }}>
@@ -547,7 +581,7 @@ function Money({ money }: { money: NonNullable<Overview["money"]> }) {
               <div
                 key={w.weekStart}
                 className="group relative flex-1"
-                title={`Week of ${new Date(w.weekStart).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${formatMoney(w.received)}`}
+                title={`Week of ${new Date(w.weekStart).toLocaleDateString(dateLocale, { month: "short", day: "numeric" })}: ${formatMoney(w.received)}`}
               >
                 <div
                   className={clsx("w-full rounded-t-sm", last ? "bg-accent" : "bg-accent/35")}

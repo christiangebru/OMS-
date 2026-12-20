@@ -13,7 +13,9 @@ export type NavKey =
   | "owed"
   | "payroll"
   | "pricing"
-  | "users";
+  | "users"
+  | "reports"
+  | "settings";
 
 export const NAV_ITEMS: Array<{
   to: string;
@@ -31,26 +33,24 @@ export const NAV_ITEMS: Array<{
   { to: "/distribution", key: "distribution", label: "Assign", group: "production" },
   { to: "/labels", key: "labels", label: "Labels", group: "production" },
   { to: "/off-site", key: "offsite", label: "Off-site", group: "production" },
-  { to: "/staff", key: "staff", label: "Staff", group: "people" },
   { to: "/payroll", key: "payroll", label: "Payroll", group: "people" },
-  { to: "/pricing", key: "pricing", label: "Pricing", group: "people" },
-  { to: "/users", key: "users", label: "Logins", group: "people" }
+  { to: "/settings", key: "settings", label: "Settings", group: "people" }
 ];
 
 const ROLE_NAV: Record<UserRole, NavKey[]> = {
   // Payroll (workers' pay) is the owner's only.
-  owner: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "payroll", "pricing", "users"],
-  admin: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users"],
+  owner: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "payroll", "pricing", "users", "reports", "settings"],
+  admin: ["dashboard", "orders", "customers", "owed", "production", "scan", "distribution", "staff", "labels", "offsite", "users", "reports", "settings"],
   // The manager runs the workshop and sees no money.
-  manager: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite"],
+  manager: ["dashboard", "orders", "customers", "production", "scan", "distribution", "staff", "labels", "offsite", "reports", "settings"],
   // "Staff": front desk.
-  reception: ["dashboard", "orders", "customers", "owed", "scan", "labels"],
-  cutter: ["dashboard", "production", "scan", "orders"],
-  tailor: ["dashboard", "production", "scan", "orders"],
-  embroiderer: ["dashboard", "production", "scan", "orders"],
-  finisher: ["dashboard", "production", "scan", "orders"],
-  packer: ["dashboard", "production", "scan", "orders", "labels"],
-  delivery: ["dashboard", "production", "scan", "orders"]
+  reception: ["dashboard", "orders", "customers", "owed", "scan", "labels", "settings"],
+  cutter: ["dashboard", "production", "scan", "orders", "settings"],
+  tailor: ["dashboard", "production", "scan", "orders", "settings"],
+  embroiderer: ["dashboard", "production", "scan", "orders", "settings"],
+  finisher: ["dashboard", "production", "scan", "orders", "settings"],
+  packer: ["dashboard", "production", "scan", "orders", "labels", "settings"],
+  delivery: ["dashboard", "production", "scan", "orders", "settings"]
 };
 
 export const ROLE_STAGES: Partial<Record<UserRole, string[]>> = {

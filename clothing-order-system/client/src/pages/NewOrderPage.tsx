@@ -924,7 +924,7 @@ export function NewOrderPage() {
           : `Order created · ${garmentCount} garment${garmentCount === 1 ? "" : "s"}`,
         "ok"
       );
-      navigate(`/orders/${encodeURIComponent(created.orderId)}`, { replace: true });
+        navigate(`/orders/${encodeURIComponent(created.orderId)}`, { replace: true });
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not create order");
     } finally {

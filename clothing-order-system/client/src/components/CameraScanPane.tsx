@@ -73,27 +73,12 @@ async function startWithCameraFallback(
   await scanner.start(cameras[0].id, config, onDecoded, silent);
 }
 
-/** Short beep + vibration so a read is noticed without looking at the screen. */
+/** A short vibration on a read; the beep comes once the label is looked up. */
 function signalRead() {
   try {
     navigator.vibrate?.(60);
   } catch {
     /* unsupported */
-  }
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = 1400;
-    gain.gain.value = 0.06;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-    osc.onended = () => void ctx.close();
-  } catch {
-    /* audio blocked */
   }
 }
 

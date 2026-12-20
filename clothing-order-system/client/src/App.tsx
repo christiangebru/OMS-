@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, useLocation, Route, Routes } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { AppLayout } from "@/components/Layout/AppLayout";
 import { Button } from "@/components/ui/Button";
@@ -40,8 +40,12 @@ const DistributionPage = lazy(() =>
 const OwedPage = lazy(() => import("@/pages/OwedPage").then((m) => ({ default: m.OwedPage })));
 const OffSitePage = lazy(() => import("@/pages/OffSitePage").then((m) => ({ default: m.OffSitePage })));
 const PayrollPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayrollPage })));
-const PricingPage = lazy(() => import("@/pages/PricingPage").then((m) => ({ default: m.PricingPage })));
 const PayLogPage = lazy(() => import("@/pages/PayrollPage").then((m) => ({ default: m.PayLogPage })));
+const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const SettingsGeneral = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsGeneral })));
+const SettingsSystem = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsSystem })));
+const PricingPage = lazy(() => import("@/pages/PricingPage").then((m) => ({ default: m.PricingPage })));
 const UsersPage = lazy(() => import("@/pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
 
@@ -128,6 +132,12 @@ function OwnerOnly({ children }: { children: ReactElement }) {
   return children;
 }
 
+/** Keeps the ?tab= part of an old address. */
+function MovedTo({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={to + search} replace />;
+}
+
 function AdminOnly({ children }: { children: ReactElement }) {
   const { user } = useAuth();
   if (!canSee(user?.role, "users")) return <Navigate to="/" replace />;
@@ -178,14 +188,6 @@ export default function App() {
           <Route path="garments/:itemId" element={<GarmentPage />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="customers/:id" element={<CustomerDetailPage />} />
-          <Route
-            path="staff"
-            element={
-              <ManagerOnly>
-                <StaffPage />
-              </ManagerOnly>
-            }
-          />
           <Route
             path="staff/:id"
             element={
@@ -238,14 +240,6 @@ export default function App() {
             }
           />
           <Route
-            path="payroll"
-            element={
-              <OwnerOnly>
-                <PayrollPage />
-              </OwnerOnly>
-            }
-          />
-          <Route
             path="payroll/staff/:id"
             element={
               <OwnerOnly>
@@ -261,22 +255,21 @@ export default function App() {
               </OwnerOnly>
             }
           />
-          <Route
-            path="pricing"
-            element={
-              <OwnerOnly>
-                <PricingPage />
-              </OwnerOnly>
-            }
-          />
-          <Route
-            path="users"
-            element={
-              <AdminOnly>
-                <UsersPage />
-              </AdminOnly>
-            }
-          />
+          <Route path="settings" element={<SettingsPage />}>
+            <Route index element={<SettingsGeneral />} />
+            <Route path="reports" element={<ManagerOnly><ReportsPage /></ManagerOnly>} />
+            <Route path="staff" element={<ManagerOnly><StaffPage /></ManagerOnly>} />
+            <Route path="payroll" element={<MovedTo to="/payroll" />} />
+            <Route path="prices" element={<OwnerOnly><PricingPage /></OwnerOnly>} />
+            <Route path="logins" element={<AdminOnly><UsersPage /></AdminOnly>} />
+            <Route path="system" element={<ManagerOnly><SettingsSystem /></ManagerOnly>} />
+          </Route>
+          {/* Old addresses still work. */}
+          <Route path="reports" element={<MovedTo to="/settings/reports" />} />
+          <Route path="staff" element={<MovedTo to="/settings/staff" />} />
+          <Route path="payroll" element={<OwnerOnly><PayrollPage /></OwnerOnly>} />
+          <Route path="pricing" element={<MovedTo to="/settings/prices" />} />
+          <Route path="users" element={<MovedTo to="/settings/logins" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

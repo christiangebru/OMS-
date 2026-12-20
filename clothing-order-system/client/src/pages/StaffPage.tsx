@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
 import type { ProductionStage, Staff, StaffRole, StaffStatus } from "@/lib/types";
 import { SKILL_STAGES } from "@/lib/types";
+import { FilterPanel } from "@/components/FilterPanel";
 import { PageHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -150,8 +151,19 @@ export function StaffPage() {
         />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <select value={role} onChange={(e) => setRole(e.target.value)} className="ui-input mt-0 w-auto" aria-label="Role">
+      <div className="flex justify-end">
+        <FilterPanel
+          active={[role, status, stage, readyOnly].filter(Boolean).length}
+          onReset={() => {
+            setRole("");
+            setStatus("");
+            setStage("");
+            setReadyOnly(false);
+          }}
+        >
+        <label className="block">
+          <span className="ui-label">Role</span>
+          <select value={role} onChange={(e) => setRole(e.target.value)} className="ui-input w-full" aria-label="Role">
           <option value="">All roles</option>
           {ROLES.map((r) => (
             <option key={r} value={r}>
@@ -159,10 +171,13 @@ export function StaffPage() {
             </option>
           ))}
         </select>
-        <select
+        </label>
+        <label className="block">
+          <span className="ui-label">Availability</span>
+          <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="ui-input mt-0 w-auto"
+          className="ui-input w-full"
           aria-label="Availability"
         >
           <option value="">All availability</option>
@@ -172,10 +187,13 @@ export function StaffPage() {
             </option>
           ))}
         </select>
-        <select
+        </label>
+        <label className="block">
+          <span className="ui-label">Can do</span>
+          <select
           value={stage}
           onChange={(e) => setStage(e.target.value as ProductionStage | "")}
-          className="ui-input mt-0 w-auto"
+          className="ui-input w-full"
           aria-label="Stage skill"
         >
           <option value="">All stages</option>
@@ -185,11 +203,12 @@ export function StaffPage() {
             </option>
           ))}
         </select>
+        </label>
         <button
           type="button"
           onClick={() => setReadyOnly((v) => !v)}
           className={clsx(
-            "rounded-control border px-3 py-2 text-xs font-medium",
+            "min-h-11 rounded-control border px-3 py-2 text-xs font-medium",
             readyOnly
               ? "border-accent bg-accent-soft text-accent"
               : "border-line bg-surface text-ink-muted hover:text-ink"
@@ -197,6 +216,7 @@ export function StaffPage() {
         >
           Ready now
         </button>
+        </FilterPanel>
       </div>
 
       {showForm && canManage && (

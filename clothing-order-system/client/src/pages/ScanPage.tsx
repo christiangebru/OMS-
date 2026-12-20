@@ -1,3 +1,4 @@
+import { scanFailSound, scanOkSound } from "@/lib/sound";
 import { t } from "@/lib/i18n";
 import { GarmentActions } from "@/components/GarmentActions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -109,7 +110,7 @@ export function ScanPage() {
     };
   }, [move?.needsWorker, toStage]);
 
-  async function lookupBarcode(value: string) {
+  async function lookupBarcode(value: string, quiet = false) {
     const v = value.trim();
     if (!v) return;
     try {
@@ -119,7 +120,9 @@ export function ScanPage() {
       setDetails(data.scanDetails);
       setFeedback(null);
       setEditing(false);
+      if (!quiet) scanOkSound();
     } catch (e) {
+      if (!quiet) scanFailSound();
       setDetails(null);
       setFeedback({ ok: false, message: describeApiError(e, "Barcode not found") });
     }
@@ -216,7 +219,8 @@ export function ScanPage() {
       }
     } catch (e) {
       const message = e instanceof ApiError ? e.message : "Could not move it";
-      await lookupBarcode(barcode);
+      await lookupBarcode(barcode, true);
+      scanFailSound();
       setFeedback({ ok: false, message: step ? `${step}, but: ${message}` : message });
     } finally {
       setBusy(false);
@@ -250,7 +254,7 @@ export function ScanPage() {
         method: "POST",
         body: JSON.stringify({ stage, offSite })
       });
-      await lookupBarcode(barcode);
+      await lookupBarcode(barcode, true);
       setFeedback({ ok: true, message: `${stageLabel(stage)} will be done ${offSite ? "off-site" : "in the shop"}` });
     } catch (e) {
       setFeedback({ ok: false, message: e instanceof ApiError ? e.message : "Could not change the route" });
@@ -270,7 +274,7 @@ export function ScanPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:items-start">
         <CameraScanPane onDecoded={onDecoded} />
 
-        <aside className={clsx("space-y-3", details && "order-first lg:order-none")}>
+        <aside className={clsx("space-y-3", (details || feedback) && "order-first lg:order-none")}>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -310,7 +314,7 @@ export function ScanPage() {
               {t("Scan a label to see what to do with it.")}
             </div>
           ) : isOrderScan ? (
-            <OrderScan details={details} code={code} canCheck={canCheck} onDone={(d, msg) => { setDetails(d); setFeedback({ ok: true, message: msg }); }} onError={(msg) => setFeedback({ ok: false, message: msg })} />
+            <OrderScan details={details} code={code} canCheck={canCheck} onDone={(d, msg) => { setDetails(d); setFeedback({ ok: true, message: msg }); }} onError={(msg) => { scanFailSound(); setFeedback({ ok: false, message: msg }); }} />
           ) : (
             <>
               <KindBand details={details} />
@@ -521,7 +525,7 @@ export function ScanPage() {
                   item={details.item}
                   onCancel={() => setEditing(false)}
                   onSaved={async (message) => {
-                    await lookupBarcode(code);
+                    await lookupBarcode(code, true);
                     setFeedback({ ok: true, message });
                   }}
                 />
@@ -562,7 +566,7 @@ function whereNow(d: ScanDetails) {
   if (d.order.productionStatus === "delivered") return t("Delivered");
   if (m?.waitsForWhole?.length) return `Waiting for the whole garment (${m.waitsForWhole.map((s) => stageLabel(s)).join(", ")})`;
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
-  if (m && !m.received && (m.kind === "receive")) return t("Not arrived yet");
+  if (m && !m.received && (m.kind === "receive")) return t("With the manager");
   return `${t("With the manager")}${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
@@ -573,7 +577,7 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
       <div>
         <p className="ui-label">{move.kind === "back" ? t("Came back?") : t("Finished at {step}?", { step: stageLabel(move.fromStage || "") })}</p>
         <p className="text-lg font-semibold text-ink">{t("Scan it out — back with the manager")}</p>
-        <p className="text-xs text-ink-muted">{t("Then it waits on the Floor under “Waiting for the next step”. Next: {to}.", { to })}</p>
+        <p className="text-xs text-ink-muted">{t("Then it shows on the Floor under “With the manager”. Next: {to}.", { to })}</p>
       </div>
     );
   }

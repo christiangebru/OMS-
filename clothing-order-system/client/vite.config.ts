@@ -20,14 +20,29 @@ const commitSha = resolveCommitSha();
 export default defineConfig({
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "src")
+      "@": path.resolve(__dirname, "src"),
+      // Every screen's JSX goes through here, so its wording can be shown in Amharic.
+      "loom-i18n": path.resolve(__dirname, "src/i18n-jsx")
     }
   },
   define: {
     "import.meta.env.VITE_COMMIT_SHA": JSON.stringify(commitSha)
   },
   plugins: [
-    react(),
+    react({ jsxImportSource: "loom-i18n" }),
+    {
+      // The React plugin asks to pre-bundle the JSX runtime. Ours is app code:
+      // pre-bundling would freeze an old copy of the wording while developing.
+      name: "loom-i18n-live",
+      configResolved(config) {
+        const deps = config.optimizeDeps;
+        deps.include = [
+          ...(deps.include || []).filter((d) => !d.startsWith("loom-i18n")),
+          "react/jsx-runtime",
+          "react/jsx-dev-runtime"
+        ];
+      }
+    },
     {
       name: "version-emitter",
       generateBundle() {

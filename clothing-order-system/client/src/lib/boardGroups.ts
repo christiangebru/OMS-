@@ -6,9 +6,8 @@ import { partName } from "@/lib/labels";
 /**
  * Floor / Distribution share one picture: WHERE each garment physically is.
  *
- *   new       not received yet (still at the office/showroom)
- *   storage   with the manager, just received — nothing done yet
- *   ready     with the manager, scanned out of a step — waiting for the next
+ *   manager   not at a station and not with a worker: not started, just
+ *             received, or scanned out and waiting for the next step
  *   <STAGE>   at a station (checked in)
  *   OFF_SITE  with an outside person
  *
@@ -33,12 +32,12 @@ const NOT_SHOWN = new Set(["waiting_parts", "ready_for_assembly"]);
 
 export const STATIONS = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"];
 /** Floor columns, left to right. */
-export const PLACES = ["new", "storage", "ready", ...STATIONS, "OFF_SITE"];
+export const PLACES = ["manager", ...STATIONS, "OFF_SITE"];
+/** The server's finer places that all mean "with the manager". */
+const WITH_MANAGER = new Set(["new", "storage", "ready"]);
 
 export function placeLabel(place: string) {
-  if (place === "new") return t("Not arrived");
-  if (place === "storage") return t("In storage");
-  if (place === "ready") return t("Waiting for the next step");
+  if (place === "manager" || WITH_MANAGER.has(place)) return t("With the manager");
   if (place === "done") return t("Finished");
   return stageLabel(place);
 }
@@ -64,8 +63,9 @@ export function groupBoard(items: QueueItem[]): BoardGroup[] {
   const groups = new Map<string, BoardGroup>();
   for (const row of items) {
     if (NOT_SHOWN.has(row.boardStatus)) continue;
-    const place = placeOf(row);
-    if (place === "done") continue;
+    const from = placeOf(row);
+    if (from === "done") continue;
+    const place = WITH_MANAGER.has(from) ? "manager" : from;
     const isPart = row.itemKind === "part" && Boolean(row.parentItemId);
     const parent = isPart ? byId.get(row.parentItemId!) : undefined;
     const key = isPart ? `${row.parentItemId}:${place}` : row.itemId;
