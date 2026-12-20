@@ -394,7 +394,7 @@ function Health({ data, readyFirst }: { data: Overview; readyFirst?: boolean }) 
 
       <div className={CARD}>
         <h2 className="text-base font-semibold text-ink">{open.label}</h2>
-        <p className="text-sm text-ink-muted">{open.hint}</p>
+        <p className="max-sm:hidden text-sm text-ink-muted">{open.hint}</p>
         {open.rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-ink-muted">{open.empty}</p>
         ) : (
@@ -453,13 +453,13 @@ function Pipeline({ workshop }: { workshop: Overview["workshop"] }) {
           Open floor
         </Link>
       </div>
-      <p className="text-sm text-ink-muted">A bigger circle holds more work. Red is the part that is late.</p>
+      <p className="max-sm:hidden text-sm text-ink-muted">A bigger circle holds more work. Red is the part that is late.</p>
       {Boolean(workshop.withManager) && (
         <Link to="/production" className="mt-3 flex items-center gap-3 rounded-xl bg-accent px-4 py-3 text-white">
           <span className="text-3xl font-semibold tabular">{workshop.withManager}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">With the manager</span>
-            <span className="block text-xs text-white/80">Not at a work station or with a worker.</span>
+            <span className="max-sm:hidden block text-xs text-white/80">Not at a work station or with a worker.</span>
           </span>
           <span aria-hidden>›</span>
         </Link>
@@ -515,7 +515,7 @@ function Workload({ workload }: { workload: Overview["workload"] }) {
   return (
     <section className={CARD}>
       <h2 className="text-base font-semibold text-ink">Coming up</h2>
-      <p className="text-sm text-ink-muted">
+      <p className="max-sm:hidden text-sm text-ink-muted">
         {perWeek ? `Garments due each week. The dashed line is what you usually finish (${perWeek}).` : "Garments due each week."}
       </p>
       <div className="relative mt-4">

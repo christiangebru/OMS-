@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
 import type { ProductionStage, Staff, StaffRole, StaffStatus } from "@/lib/types";
 import { SKILL_STAGES } from "@/lib/types";
@@ -48,6 +48,7 @@ export function StaffDetailPage() {
   const { user } = useAuth();
   const canManage = canWriteStaff(user?.role);
   const { push } = useToast();
+  const navigate = useNavigate();
   const [staff, setStaff] = useState<Staff | null>(null);
   const [work, setWork] = useState<Workload | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -138,6 +139,16 @@ export function StaffDetailPage() {
     }
   }
 
+  async function removeStaff() {
+    if (!window.confirm(`Delete ${staff?.name}? This cannot be undone.`)) return;
+    try {
+      await apiJson(`/api/staff/${id}`, { method: "DELETE" });
+      navigate("/settings/staff");
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not delete");
+    }
+  }
+
   async function deactivate() {
     if (!id || !canManage || !window.confirm("This worker will no longer appear for new assignments. Queued work stays until it is scanned out.")) return;
     try {
@@ -223,6 +234,11 @@ export function StaffDetailPage() {
                 Deactivate
               </Button>
             )}
+            {canManage && (
+              <Button type="button" size="sm" variant="ghost" className="text-red-700" onClick={() => void removeStaff()}>
+                Delete
+              </Button>
+            )}
             {canManage && !staff.active && (
               <Button
                 type="button"
@@ -288,7 +304,7 @@ export function StaffDetailPage() {
 
       {tab === "skills" && (
         <section className="ui-card space-y-4 p-5">
-          <p className="text-sm text-ink-muted">
+          <p className="max-sm:hidden text-sm text-ink-muted">
             Tap each stage this worker can do, set how good they are (1–5 stars), then press Save skills.
           </p>
           <ul className="space-y-3">

@@ -98,7 +98,7 @@ export function ProductionFloorPage() {
     <div className="space-y-4">
       <PageHeader
         title={t("Floor")}
-        description={t("Where every garment is. Tap one to see its whole order.")}
+        hint={t("Where every garment is. Tap one to see its whole order.")}
         actions={
           <Link to="/scan">
             <Button size="lg">{t("Scan")}</Button>
@@ -228,7 +228,7 @@ export function ProductionFloorPage() {
                     </span>
                   </div>
                   {PLACE_HINT[place] && cards.length > 0 && (
-                    <p className="mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{t(PLACE_HINT[place])}</p>
+                    <p className="max-sm:hidden mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{t(PLACE_HINT[place])}</p>
                   )}
                   <ul className="space-y-2">
                     {cards.map(({ g, count }) => (

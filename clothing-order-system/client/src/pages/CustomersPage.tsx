@@ -41,7 +41,7 @@ export function CustomersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Customers"
-        description="Find someone by name, phone, or email, then open their profile."
+        hint="Find someone by name, phone, or email, then open their profile."
         actions={
           canWriteOrders(user?.role) ? (
             <Link to="/orders/new">

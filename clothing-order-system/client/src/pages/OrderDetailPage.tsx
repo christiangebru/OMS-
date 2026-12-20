@@ -1,3 +1,4 @@
+import { useChanged } from "@/hooks/useChanged";
 import { partName } from "@/lib/labels";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -34,6 +35,7 @@ export function OrderDetailPage() {
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
+  useChanged(reload);
 
   useEffect(() => {
     if (!orderId) return;

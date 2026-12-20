@@ -106,7 +106,7 @@ export function PayrollPage() {
   const go = (v: string) => setParams(v === "staff" ? {} : { tab: v });
   return (
     <div className="space-y-5">
-      <PageHeader title="Payroll" description="What each worker is owed, worked out from the scans. Nothing to type except the payment." />
+      <PageHeader title="Payroll" hint="What each worker is owed, worked out from the scans. Nothing to type except the payment." />
       <Tabs
         options={[
           { id: "staff", label: "Workers" },
@@ -420,7 +420,7 @@ function PayRun({ data, onClose }: { data: Summary; onClose: () => void }) {
       <div className="ui-card space-y-4 p-5">
         <div>
           <p className="text-xl font-semibold text-ink">Done. {result.paid} paid, {birr(result.total)} in total.</p>
-          <p className="text-sm text-ink-muted">The week is closed. Whatever is still owed carries over to next time.</p>
+          <p className="max-sm:hidden text-sm text-ink-muted">The week is closed. Whatever is still owed carries over to next time.</p>
         </div>
         <pre className="whitespace-pre-wrap rounded-control bg-canvas p-3 font-mono text-sm text-ink">{summaryText()}</pre>
         <div className="flex flex-wrap gap-2">

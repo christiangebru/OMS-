@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, imageUrlFromPath } from "@/lib/api";
 import type { Customer, Measurement } from "@/lib/types";
 import {
@@ -17,12 +17,13 @@ import { Button } from "@/components/ui/Button";
 import { methodLabel, type Payment } from "@/lib/payments";
 import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
-import { canSeeMoney } from "@/lib/roles";
+import { canDeleteOrders, canSeeMoney } from "@/lib/roles";
 import { typeName } from "@/lib/format";
 
 export function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { push } = useToast();
+  const navigate = useNavigate();
   const { user } = useAuth();
   // The manager sees no prices, balances or payments.
   const money = canSeeMoney(user?.role);
@@ -152,6 +153,26 @@ export function CustomerDetailPage() {
     push("Copied into the form. Save to keep a new profile.", "ok");
   }
 
+  async function removeCustomer() {
+    if (!window.confirm(`Delete ${customer?.name}? This cannot be undone.`)) return;
+    try {
+      await apiJson(`/api/customers/${id}`, { method: "DELETE" });
+      navigate("/customers");
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : "Could not delete");
+    }
+  }
+
+  async function removeMeasurement(measurementId: string) {
+    if (!window.confirm("Delete these saved measurements? This cannot be undone.")) return;
+    try {
+      await apiJson(`/api/customers/${id}/measurements/${measurementId}`, { method: "DELETE" });
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : "Could not delete");
+    }
+  }
+
   async function onAddMeasurement(e: FormEvent) {
     e.preventDefault();
     if (!id) return;
@@ -199,6 +220,11 @@ export function CustomerDetailPage() {
             <Link to="/customers">
               <Button variant="secondary">All customers</Button>
             </Link>
+            {canDeleteOrders(user?.role) && !(customer.orders || []).length && (
+              <Button variant="ghost" className="text-red-700" onClick={() => void removeCustomer()}>
+                Delete
+              </Button>
+            )}
           </>
         }
       />
@@ -229,7 +255,7 @@ export function CustomerDetailPage() {
             />
             <span>
               <span className="font-semibold text-ink">Trusted customer</span>
-              <span className="block text-xs text-ink-muted">
+              <span className="max-sm:hidden block text-xs text-ink-muted">
                 May take garments before paying in full. The unpaid note at handover stays quiet.
               </span>
             </span>
@@ -510,6 +536,9 @@ export function CustomerDetailPage() {
                     <span className="text-xs text-ink-muted">{formatDate(m.recordedAt)}</span>
                     <Button type="button" size="sm" variant="ghost" onClick={() => reuseMeasurement(m)}>
                       Reuse
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" className="text-red-700" onClick={() => void removeMeasurement(m._id!)}>
+                      Delete
                     </Button>
                   </div>
                 </div>

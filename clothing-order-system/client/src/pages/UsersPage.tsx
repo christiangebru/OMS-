@@ -1,3 +1,4 @@
+import { AccountCard } from "@/pages/SettingsPage";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiJson, describeApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -89,12 +90,27 @@ export function UsersPage() {
     }
   }
 
+  async function removeLogin(u: { _id: string; name: string }) {
+    if (!window.confirm(`Delete the login for ${u.name}? This cannot be undone.`)) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await apiJson(`/api/users/${u._id}`, { method: "DELETE" });
+      setUsers((list) => (list ? list.filter((x) => x._id !== u._id) : list));
+    } catch (e) {
+      setErr(describeApiError(e, "Could not delete this login"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Logins"
-        description="Who can sign in. Workers don't need a login — they are managed under Staff."
+        hint="Who can sign in. Workers don't need a login — they are managed under Staff."
       />
+      <AccountCard />
       {err && <ErrorState message={err} />}
       {ok && <p className="bg-accent-soft px-4 py-3 text-sm font-semibold text-accent">{ok}</p>}
 
@@ -205,18 +221,20 @@ export function UsersPage() {
                   <p className="text-xs text-ink-muted">Only an owner can change an owner login.</p>
                 ) : (
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      setEditing(editing === u._id ? null : u._id);
-                      setEdit({ name: u.name, username: u.username || "", email: u.email, password: "" });
-                    }}
-                  >
-                    {editing === u._id ? "Close" : "Edit"}
-                  </Button>
+                  {!self && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditing(editing === u._id ? null : u._id);
+                        setEdit({ name: u.name, username: u.username || "", email: u.email, password: "" });
+                      }}
+                    >
+                      {editing === u._id ? "Close" : "Edit"}
+                    </Button>
+                  )}
                   {!self && (
                     <Button
                       type="button"
@@ -232,6 +250,11 @@ export function UsersPage() {
                       }
                     >
                       {u.active ? "Switch off login" : "Switch login back on"}
+                    </Button>
+                  )}
+                  {!self && (
+                    <Button type="button" size="sm" variant="ghost" className="text-red-700" disabled={busy} onClick={() => void removeLogin(u)}>
+                      Delete
                     </Button>
                   )}
                 </div>

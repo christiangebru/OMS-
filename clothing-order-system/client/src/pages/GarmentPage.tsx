@@ -246,7 +246,7 @@ export function GarmentPage() {
             </Button>
           </Link>
         </div>
-        <p className="text-xs text-ink-muted">
+        <p className="max-sm:hidden text-xs text-ink-muted">
           This page is the garment passport. Scan in and scan out happen on the scanner — assigned does not mean busy.
         </p>
       </section>

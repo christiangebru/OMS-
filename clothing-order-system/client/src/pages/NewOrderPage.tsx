@@ -1,3 +1,4 @@
+import { ReuseMeasurements } from "@/components/ReuseMeasurements";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { ColorPick } from "@/components/ColorPick";
 import { TiletFields, canHaveTilet } from "@/components/TiletFields";
@@ -34,7 +35,6 @@ import {
   groupsForScope,
   itemGenderToCategory,
   valuesToCustomerMeasurementBody,
-  knownMeasurements,
   itemMeasureValues,
   cleanNumber,
   valuesToItemMeasurements,
@@ -209,6 +209,7 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
   const setChoice = (src.setChoice || undefined) as ItemSetChoice | undefined;
   return {
     key: newKey(),
+    wearerName: src.wearerName || "",
     clothingType: src.clothingType,
     clothingCode: src.clothingCode,
     fabricType: src.fabricType,
@@ -246,6 +247,7 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
 function designFromItem(src: OrderItem): Draft {
   return {
     ...draftFromItem(src),
+    wearerName: undefined,
     measureValues: {},
     images: (src.images || []).map((img) => ({
       imageUrl: img.imageUrl,
@@ -327,11 +329,10 @@ function toPayloadItem(d: Draft) {
  * Type: only when not chosen yet (or when editing a saved garment).
  * Reuse: only when the customer has earlier garments. Fit: only with measurements.
  */
-function editStepsFor(d: Draft, hasPrevious: boolean, includeType = false): EditStep[] {
+function editStepsFor(d: Draft, _hasPrevious: boolean, includeType = false): EditStep[] {
   const accessory = d.itemKind === "accessory";
   const steps: EditStep[] = [];
   if (!d.clothingType.trim() || (includeType && !accessory)) steps.push(0);
-  if (hasPrevious && !accessory) steps.push(1);
   if (!accessory && d.measureScope !== "none") steps.push(2);
   steps.push(3, 4);
   return steps;
@@ -357,7 +358,11 @@ export function NewOrderPage() {
   const [phase, setPhase] = useState<Phase>("customer");
   const [editStep, setEditStep] = useState<EditStep>(0);
   const [forWhom, setForWhom] = useState("");
-  const wearerOf = (d: { wearerName?: string }) => (d.wearerName ?? forWhom).trim();
+  /** Who will wear it; empty when that is the customer. */
+  const wearerOf = (d: { wearerName?: string }) => {
+    const name = (d.wearerName ?? forWhom).trim();
+    return name.toLowerCase() === (customerName || customer?.name || "").trim().toLowerCase() ? "" : name;
+  };
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<ClothingTypeConfig[]>([]);
@@ -367,7 +372,6 @@ export function NewOrderPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
-  const [reuseMode, setReuseMode] = useState<"scratch" | "previous">("scratch");
   const { user } = useAuth();
   // The manager can take an order but sets no price; the front desk or owner adds it.
   const money = canSeeMoney(user?.role);
@@ -495,32 +499,6 @@ export function NewOrderPage() {
 
   const hasPrevious = previousItems.length > 0;
 
-  // Reaching the measurements step: fill in what we already know about this
-  // person (this order first, then past orders and saved profiles).
-  const offered = useRef(new Set<string>());
-  useEffect(() => {
-    if (!editing || editStep !== 2 || forStock || offered.current.has(editing.key)) return;
-    offered.current.add(editing.key);
-    if (Object.values(editing.measureValues).some(Boolean)) return;
-    const now = new Date().toISOString();
-    // Only the same person's measurements: a family member never gets the customer's.
-    const wearer = wearerOf(editing);
-    const known = knownMeasurements(
-      editing.category,
-      [
-        ...drafts
-          .filter((d) => d.key !== editing.key && wearerOf(d) === wearer && Object.values(d.measureValues).some(Boolean))
-          .map((d) => ({ createdAt: now, size: d.size, measurements: valuesToItemMeasurements(d.category, d.measureValues) })),
-        ...previousItems.filter((row) => (row.item.wearerName || "") === wearer).map((row) => ({
-          createdAt: row.createdAt,
-          size: row.item.size,
-          measurements: row.item.measurements as Record<string, unknown> | undefined
-        }))
-      ],
-      (wearer ? [] : customer?.measurements || []) as unknown as Parameters<typeof knownMeasurements>[2]
-    );
-    if (known) setEditing({ ...editing, measureValues: known.values, filledFrom: known.from });
-  }, [editing, editStep, forStock, drafts, previousItems, customer, forWhom]);
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
@@ -579,7 +557,7 @@ export function NewOrderPage() {
   const kept = useRef(false);
   const [restored, setRestored] = useState(false);
   const snapshot = {
-    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, reuseMode, deposit, depositMethod, due, priority, fittingDate, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
+    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, deposit, depositMethod, due, priority, fittingDate, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
   };
 
   useEffect(() => {
@@ -587,14 +565,13 @@ export function NewOrderPage() {
     const saved = loadOrderDraft<typeof snapshot & { requestId: string }>(userId);
     if (!saved) return;
     setPhase(saved.phase);
-    setEditStep(saved.editStep);
+    setEditStep(saved.editStep === 1 ? 2 : saved.editStep);
     setForWhom(saved.forWhom);
     setCustomerId(saved.customerId);
     setCustomerName(saved.customerName);
     setCustomerPhone(saved.customerPhone);
     setDrafts(saved.drafts);
     setEditing(saved.editing);
-    setReuseMode(saved.reuseMode);
     setDeposit(saved.deposit);
     setDepositMethod(saved.depositMethod);
     setDue(saved.due);
@@ -710,7 +687,6 @@ export function NewOrderPage() {
     setCollectTotal(items.length);
     setEditing(first);
     setEditStep(firstEditStep(first, hasPrevious));
-    setReuseMode("scratch");
     setPhase("edit");
   }
 
@@ -732,27 +708,9 @@ export function NewOrderPage() {
     setCollectTotal(0);
     setEditing({ ...d, measureValues: { ...d.measureValues }, images: [...(d.images || [])] });
     setEditStep(firstEditStep(d, hasPrevious, true));
-    setReuseMode("scratch");
     setPhase("edit");
   }
 
-  function applyPreviousToEdit(src: OrderItem) {
-    if (!editing) return;
-    const next = draftFromItem(src);
-    setEditing({
-      ...next,
-      key: editing.key,
-      copiedFromPrevious: true,
-      audience: editing.audience,
-      setChoice: editing.setChoice,
-      measureScope: editing.measureScope,
-      itemKind: editing.itemKind,
-      size: editing.audience ? audienceSize(editing.audience) : next.size,
-      category: editing.audience ? audienceMeasureCategory(editing.audience) : next.category
-    });
-    setReuseMode("previous");
-    setEditStep(nextEditStep(editing, 1, hasPrevious, includeType));
-  }
 
   function saveEditing() {
     if (!editing || !editing.clothingType.trim()) return;
@@ -769,7 +727,6 @@ export function NewOrderPage() {
       setCollectQueue(rest);
       setEditing(next);
       setEditStep(firstEditStep(next, hasPrevious));
-      setReuseMode("scratch");
       return;
     }
     setEditing(null);
@@ -936,7 +893,7 @@ export function NewOrderPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         title="New order"
-        description="Customer, then garments, then due date and deposit."
+        hint="Customer, then garments, then due date and deposit."
       />
 
       <ol className="flex flex-wrap gap-1.5">
@@ -1033,7 +990,7 @@ export function NewOrderPage() {
             </fieldset>
             {forStock && (
               <>
-                <p className="rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
+                <p className="max-sm:hidden rounded-control bg-canvas px-3 py-3 text-sm text-ink-muted">
                   Made in the workshop for the shop — no customer. It gets an RMD number, goes through the normal
                   steps, and every piece gets its own label with its sale price on it.
                 </p>
@@ -1105,7 +1062,7 @@ export function NewOrderPage() {
                     />
                   </div>
                 )}
-                <p className="text-xs text-ink-muted">
+                <p className="max-sm:hidden text-xs text-ink-muted">
                   Each person gets their own order and labels inside the group. After saving one person you can add the
                   next without leaving this page.
                 </p>
@@ -1220,7 +1177,7 @@ export function NewOrderPage() {
             {garmentWizard === "category" && orderKind === "group" && designSource && drafts.length === 0 && (
               <div className="rounded-control border-2 border-accent/40 bg-accent-soft/40 p-4">
                 <p className="text-sm font-semibold text-ink">Same design as the group</p>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="max-sm:hidden mt-1 text-xs text-ink-muted">
                   Copies the garments, fabric, colours, neck, sleeve, design photos and price. You then enter this
                   person's measurements; anything else can still be changed for them.
                 </p>
@@ -1260,7 +1217,7 @@ export function NewOrderPage() {
             {garmentWizard === "category" && (
               <fieldset>
                 <legend className="ui-label">What kind of clothing?</legend>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="max-sm:hidden mt-1 text-xs text-ink-muted">
                   Choose a category first. Options come on the next screen.
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1314,7 +1271,7 @@ export function NewOrderPage() {
                     {pendingMaleSet ? (
                       <p className="mt-2 text-xs text-ink-muted">{maleSetHelper(pendingMaleSet)}</p>
                     ) : (
-                      <p className="mt-2 text-xs text-ink-muted">Pick one option, then continue to measurements.</p>
+                      <p className="max-sm:hidden mt-2 text-xs text-ink-muted">Pick one option, then continue to measurements.</p>
                     )}
                     <p className="mt-4 text-xs font-semibold text-ink">Netela (optional)</p>
                     <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -1357,7 +1314,7 @@ export function NewOrderPage() {
                       </>
                     )}
                     <p className="mt-4 text-xs font-semibold text-ink">Accessories (optional)</p>
-                    <p className="mt-1 text-xs text-ink-muted">Each one is its own item with its own label.</p>
+                    <p className="max-sm:hidden mt-1 text-xs text-ink-muted">Each one is its own item with its own label.</p>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       {FEMALE_ACCESSORY_OPTIONS.map((opt) => {
                         const on = pendingAccessories.includes(opt.id);
@@ -1453,18 +1410,15 @@ export function NewOrderPage() {
             </ol>
 
             {!forStock && (editStep === 2 || (editStep === 3 && editing.measureScope === "none")) && (
-              <Labeled label="Who wears it, if not the customer?">
+              <Labeled label="Wearer's name">
                 <input
                   className="ui-input"
                   maxLength={60}
-                  placeholder="Family member's name"
+                  placeholder={customerName || customer?.name || "Name"}
                   value={editing.wearerName ?? forWhom}
                   onChange={(e) => {
                     const wearerName = e.target.value;
-                    // Filled-in numbers belong to the previous name: look again for this one.
-                    if (editing.filledFrom || !Object.values(editing.measureValues).some(Boolean)) {
-                      offered.current.delete(editing.key);
-                    }
+                    // Copied numbers belong to the previous name, so they go.
                     setEditing((d) =>
                       d ? { ...d, wearerName, ...(d.filledFrom ? { measureValues: {}, filledFrom: undefined } : {}) } : d
                     );
@@ -1476,7 +1430,7 @@ export function NewOrderPage() {
             {editStep === 0 && (
               <div className="space-y-2">
                 {editing.audience && isFemaleAudience(editing.audience) ? (
-                  <p className="text-xs text-ink-muted">
+                  <p className="max-sm:hidden text-xs text-ink-muted">
                     Pick the garment. Belt and netela were chosen on the previous screen.
                   </p>
                 ) : null}
@@ -1503,65 +1457,6 @@ export function NewOrderPage() {
                   )
                 }
                 />
-              </div>
-            )}
-
-            {editStep === 1 && (
-              <div className="space-y-3">
-                {editing.copiedFromPrevious && (
-                  <p className="rounded-control bg-accent-soft px-3 py-2 text-xs text-accent">
-                    Copied from a previous garment. Change anything that is different this time.
-                  </p>
-                )}
-                {previousItems.length ? (
-                  <div role="group" aria-label="Where to start" className="flex flex-wrap gap-2">
-                    {([
-                      ["scratch", "New garment"],
-                      ["previous", "Copy a previous garment"]
-                    ] as const).map(([mode, text]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        aria-pressed={reuseMode === mode}
-                        onClick={() => setReuseMode(mode)}
-                        className={clsx(
-                          "min-h-12 rounded-control border px-4 text-sm font-semibold",
-                          reuseMode === mode
-                            ? "border-accent bg-accent-soft text-accent"
-                            : "border-line bg-surface text-ink hover:bg-canvas"
-                        )}
-                      >
-                        {reuseMode === mode ? "✓ " : ""}
-                        {text}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-ink-muted">
-                    A new garment. This customer has nothing to copy yet — press Continue to take measurements.
-                  </p>
-                )}
-                {reuseMode === "previous" && (
-                  <ul className="space-y-2">
-                    {previousItems.map((row) => (
-                      <li key={row.item._id || `${row.orderId}-${row.item.clothingCode}`}>
-                        <button
-                          type="button"
-                          className="w-full rounded-control border border-line px-3 py-2 text-left text-sm hover:bg-canvas"
-                          onClick={() => applyPreviousToEdit(row.item)}
-                        >
-                          <span className="font-medium">{typeName(row.item.clothingType)}</span>
-                          <span className="block text-xs text-ink-muted">
-                            {row.orderId} · {row.item.fabricType} · {row.item.color}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {!previousItems.length && (
-                  <p className="text-sm text-ink-muted">No previous garments for this customer.</p>
-                )}
               </div>
             )}
 
@@ -1596,9 +1491,20 @@ export function NewOrderPage() {
                     <option value="baby">Baby</option>
                   </select>
                 )}
+                {!forStock && (
+                  <ReuseMeasurements
+                    key={editing.key}
+                    customer={customer}
+                    wearer={wearerOf(editing)}
+                    fields={groupsForScope(editing.category, editing.measureScope || "all").flatMap((g) => g.fields.map((f) => f.key))}
+                    onUse={(values, from) =>
+                      setEditing((d) => (d ? { ...d, measureValues: { ...d.measureValues, ...values }, filledFrom: from } : d))
+                    }
+                  />
+                )}
                 {editing.filledFrom && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-accent-soft px-3 py-2 text-xs text-accent">
-                    <p>Filled in from this customer's measurements ({formatDate(editing.filledFrom)}). Check and change what is different.</p>
+                    <p>Copied from {formatDate(editing.filledFrom)}. Check and change what is different.</p>
                     <button
                       type="button"
                       className="min-h-9 rounded-control px-2 font-semibold underline"
@@ -1769,7 +1675,7 @@ export function NewOrderPage() {
                   </Labeled>
                 )}
                 {money && (
-                  <p className="text-xs text-ink-muted">The price is set on the last step.</p>
+                  <p className="max-sm:hidden text-xs text-ink-muted">The price is set on the last step.</p>
                 )}
                 <div>
                   <ImageGalleryUploader
@@ -1864,7 +1770,7 @@ export function NewOrderPage() {
             )}
             <div className="rounded-lg border border-line p-4">
               <p className="ui-label">Part labels</p>
-              <p className="mt-1 text-xs text-ink-muted">
+              <p className="max-sm:hidden mt-1 text-xs text-ink-muted">
                 Order and garment labels always print. Part labels are optional (wrist, body, lower body).
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

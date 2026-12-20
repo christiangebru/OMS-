@@ -132,7 +132,7 @@ export function PricingPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Pricing" description="What the price estimate is built from. Orders already saved keep their price." />
+      <PageHeader title="Pricing" hint="What the price estimate is built from. Orders already saved keep their price." />
       {error ? <ErrorState message={error} /> : !data ? <Skeleton className="h-40" /> : (
         <form onSubmit={save} className="space-y-8">
           {!data.hasPayPrices && (
@@ -148,13 +148,13 @@ export function PricingPage() {
             <label className="block">
               <span className="ui-label">General amount per piece (ETB)</span>
               {number(general, setGeneral, "General amount per piece")}
-              <span className="mt-1 block text-xs text-ink-muted">Small materials, rent, power, salaries and other costs.</span>
+              <span className="max-sm:hidden mt-1 block text-xs text-ink-muted">Small materials, rent, power, salaries and other costs.</span>
             </label>
           </div>
 
           <section>
             <h2 className="text-base font-semibold text-ink">Price per meter (ETB)</h2>
-            <p className="text-xs text-ink-muted">150 cm rolls. Change these when a new roll costs more.</p>
+            <p className="max-sm:hidden text-xs text-ink-muted">150 cm rolls. Change these when a new roll costs more.</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
               {[...data.fabricNames, "lining"].map((f) => labelled(`price|${f}`, f === "lining" ? "Geber" : f))}
             </div>
@@ -163,7 +163,7 @@ export function PricingPage() {
           <section className="space-y-4">
             <div>
               <h2 className="text-base font-semibold text-ink">Cut sizes</h2>
-              <p className="text-xs text-ink-muted">
+              <p className="max-sm:hidden text-xs text-ink-muted">
                 A customer gets the smallest size that fits every measurement. Bigger than XL is a custom cut.
               </p>
             </div>
@@ -195,7 +195,7 @@ export function PricingPage() {
 
           <section>
             <h2 className="text-base font-semibold text-ink">Bought ready (ETB each)</h2>
-            <p className="text-xs text-ink-muted">What you pay for one before it is embroidered or finished.</p>
+            <p className="max-sm:hidden text-xs text-ink-muted">What you pay for one before it is embroidered or finished.</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               {data.bought.map((b) => labelled(`bought|${b.key}`, b.label))}
             </div>

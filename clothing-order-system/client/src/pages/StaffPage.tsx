@@ -124,7 +124,7 @@ export function StaffPage() {
     <div className="space-y-6">
       <PageHeader
         title="Workforce"
-        description="Who can take work right now, what they are holding, and where they are strongest."
+        hint="Who can take work right now, what they are holding, and where they are strongest."
         actions={
           canManage ? (
             <Button type="button" onClick={() => setShowForm((v) => !v)}>

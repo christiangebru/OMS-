@@ -19,6 +19,7 @@ import pricingRoutes from "../src/routes/pricing.js";
 import customerRoutes from "../src/routes/customers.js";
 import orderRoutes from "../src/routes/orders.js";
 import uploadRoutes from "../src/routes/upload.js";
+import undoRoutes from "../src/routes/undo.js";
 import { versionHandler } from "../src/routes/health.js";
 
 export { prisma };
@@ -57,6 +58,7 @@ export function createTestApp() {
   app.use("/api/orders", orderRoutes);
   app.use("/api/upload", uploadRoutes);
   app.use("/api/users", userRoutes);
+  app.use("/api/undo", undoRoutes);
   app.use("/api/off-site", offSiteRoutes);
   app.use("/api/payments", paymentRoutes);
   app.use("/api/payroll", payrollRoutes);

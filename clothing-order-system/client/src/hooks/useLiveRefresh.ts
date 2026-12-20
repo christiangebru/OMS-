@@ -18,7 +18,9 @@ export function useLiveRefresh(load: () => void | Promise<unknown>, ms = 20000) 
       if (!document.hidden) tick();
     };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("loom:changed", tick);
     return () => {
+      window.removeEventListener("loom:changed", tick);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };
