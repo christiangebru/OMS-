@@ -59,7 +59,7 @@ export async function buildOverview(now = new Date()) {
         forStock: true,
         batchName: true,
         customer: { select: { id: true, name: true, phone: true, trusted: true } },
-        items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true } }
+        items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true, wearerName: true } }
       }
     }),
     prisma.payment.findMany({

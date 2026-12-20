@@ -279,6 +279,7 @@ export function OrderEditPage() {
         fabricType: it.fabricType,
         color: it.color,
         innerFabricColor: it.innerFabricColor || "",
+        wearerName: it.wearerName || "",
         quantity: Number(it.quantity) || 1,
         notes: it.notes,
         neckType: it.neckType,
@@ -741,6 +742,15 @@ export function OrderEditPage() {
                     <EmbroiderySpecsFields value={it} netela={isNetelaItem(it)} onChange={(patch) => updateItem(index, patch)} />
                   </div>
                 )}
+
+                <Field label="Who wears it, if not the customer?" small className="sm:col-span-2 lg:col-span-3">
+                  <input
+                    value={it.wearerName || ""}
+                    maxLength={60}
+                    onChange={(e) => updateItem(index, { wearerName: e.target.value })}
+                    className="ui-input mt-0"
+                  />
+                </Field>
 
                 <Field label="Notes" small className="sm:col-span-2 lg:col-span-3">
                   <textarea

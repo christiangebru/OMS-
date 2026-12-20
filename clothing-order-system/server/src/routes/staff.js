@@ -181,7 +181,7 @@ router.get("/:id/workload", param("id").custom(isRecordId), async (req, res) => 
         orderId: a.orderItem.orderId
       },
       due: o?.requiredCompletionDate || null,
-      customerName: o ? orderDisplayName(o) || null : null,
+      customerName: o ? orderDisplayName(o, o.customer, a.orderItem.wearerName) || null : null,
       orderItemId: a.orderItem.id
     });
   });

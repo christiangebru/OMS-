@@ -14,6 +14,7 @@ import offSiteRoutes from "../src/routes/offSite.js";
 import paymentRoutes from "../src/routes/payments.js";
 import payrollRoutes from "../src/routes/payroll.js";
 import pricingRoutes from "../src/routes/pricing.js";
+import customerRoutes from "../src/routes/customers.js";
 import orderRoutes from "../src/routes/orders.js";
 import uploadRoutes from "../src/routes/upload.js";
 import { versionHandler } from "../src/routes/health.js";
@@ -50,6 +51,7 @@ export function createTestApp() {
   app.use("/api/staff", staffRoutes);
   app.use("/api/dashboard", dashboardRoutes);
   app.use("/api/order-groups", orderGroupRoutes);
+  app.use("/api/customers", customerRoutes);
   app.use("/api/orders", orderRoutes);
   app.use("/api/upload", uploadRoutes);
   app.use("/api/users", userRoutes);

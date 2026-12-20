@@ -7,7 +7,7 @@ import { isRecordId } from "../utils/recordId.js";
 import { generateOrderId, generateOrderIdFallback, computeEstimatedCompletion } from "../utils/orderId.js";
 import { refreshStatisticSnapshot } from "../utils/stats.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
-import { normalizePhone } from "../utils/migrateHelpers.js";
+import { normalizePhone, phoneVariants } from "../utils/migrateHelpers.js";
 import {
   ProductionStatus,
   OrderPriority,
@@ -182,6 +182,8 @@ function normalizeItemPayload(item) {
     length: ["full", "short"].includes(item.length) ? item.length : item.length === "" ? "" : undefined,
     quantity: qty,
     notes: item.notes ? String(item.notes) : "",
+    // Who wears it, when not the customer (undefined = not sent: an edit keeps it).
+    wearerName: item.wearerName !== undefined ? String(item.wearerName || "").trim().slice(0, 60) : undefined,
     neckType: item.neckType || "oval",
     handType: item.handType || "normal",
     size: item.size || "adult",
@@ -245,25 +247,21 @@ async function resolveCustomerId(reqBody, client) {
 
   if (reqBody.customerName && reqBody.customerPhone) {
     const phone = normalizePhone(reqBody.customerPhone);
-    let customer = await client.customer.findFirst({
-      where: { tenantId: DEFAULT_TENANT_ID, phone }
+    const customer = await client.customer.findFirst({
+      where: { tenantId: DEFAULT_TENANT_ID, phone: { in: phoneVariants(phone) } },
+      orderBy: { createdAt: "asc" }
     });
-    if (!customer) {
-      customer = await client.customer.create({
-        data: {
-          tenantId: DEFAULT_TENANT_ID,
-          name: String(reqBody.customerName).trim(),
-          phone,
-          secondaryPhone: reqBody.secondaryPhone ? normalizePhone(reqBody.secondaryPhone) : ""
-        }
-      });
-    } else if (reqBody.customerName) {
-      customer = await client.customer.update({
-        where: { id: customer.id },
-        data: { name: String(reqBody.customerName).trim() }
-      });
-    }
-    return customer.id;
+    // Families share phones: a known number never renames its customer.
+    if (customer) return customer.id;
+    const created = await client.customer.create({
+      data: {
+        tenantId: DEFAULT_TENANT_ID,
+        name: String(reqBody.customerName).trim(),
+        phone,
+        secondaryPhone: reqBody.secondaryPhone ? normalizePhone(reqBody.secondaryPhone) : ""
+      }
+    });
+    return created.id;
   }
 
   throw Object.assign(new Error("customerId or customerName+customerPhone required"), {
@@ -496,6 +494,14 @@ router.post(
         const customerId = forStock ? await stockCustomerId(tx) : await resolveCustomerId(req.body, tx);
         const group = await resolveGroup(req.body, tx);
         const itemPayloads = req.body.items.map(normalizeItemPayload);
+        // A different name on a known number: that person is who the garments are for.
+        const typed = String(req.body.customerName || "").trim();
+        if (!forStock && typed && !req.body.customerId) {
+          const owner = await tx.customer.findUnique({ where: { id: customerId }, select: { name: true } });
+          if (owner && owner.name.trim().toLowerCase() !== typed.toLowerCase()) {
+            for (const it of itemPayloads) it.wearerName ||= typed.slice(0, 60);
+          }
+        }
         let orderId = await generateOrderId(tx, idPrefix);
         const createdAt = new Date();
         const estimatedProductionCompletion = computeEstimatedCompletion(createdAt, itemPayloads);

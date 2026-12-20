@@ -50,6 +50,7 @@ async function createPartRows(order, parent, partCodes, client) {
         fabricType: parent.fabricType,
         color: parent.color,
         innerFabricColor: parent.innerFabricColor || "",
+        wearerName: parent.wearerName || "",
         quantity: 1,
         notes: `${partLabel(code)} of ${parent.clothingType}`,
         neckType: parent.neckType,
@@ -105,6 +106,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         fabricType: fields.fabricType,
         color: fields.color,
         innerFabricColor: fields.innerFabricColor || "",
+        wearerName: fields.wearerName || "",
         length: fields.length || "",
         quantity: fields.quantity,
         notes: fields.notes,
@@ -241,7 +243,11 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       }
       const size = await resizedCut(existingById.get(id), fields, client);
       if (size !== undefined) data.fabricSize = size;
+      if (fields.wearerName !== undefined) data.wearerName = fields.wearerName;
       await client.orderItem.update({ where: { id }, data });
+      if (fields.wearerName !== undefined) {
+        await client.orderItem.updateMany({ where: { parentItemId: id }, data: { wearerName: fields.wearerName } });
+      }
       continue;
     }
     maxIndex += 1;
