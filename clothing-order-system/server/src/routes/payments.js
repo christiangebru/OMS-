@@ -102,11 +102,25 @@ router.post(
     if (bad(req, res)) return;
     const order = await findOrder(req.params.orderId);
     if (!order) return res.status(404).json({ message: "Order not found" });
+    const requestId = String(req.body.clientRequestId || "").slice(0, 64) || null;
+    // A retry of a payment that was already saved is not taken again.
+    const replay = async () => {
+      const made = requestId && (await prisma.payment.findUnique({ where: { clientRequestId: requestId } }));
+      if (!made || made.orderId !== order.id) return false;
+      if (made.amount !== Number(req.body.amount)) {
+        res.status(409).json({ message: `A payment of ${made.amount} was already saved. Check the list before adding more.` });
+      } else {
+        res.status(200).json(await moneyState(await findOrder(order.orderId)));
+      }
+      return true;
+    };
+    if (await replay()) return;
     try {
-      await prisma.$transaction((tx) => recordPayment(order, { ...req.body, userId: req.user.id }, tx));
+      await prisma.$transaction((tx) => recordPayment(order, { ...req.body, clientRequestId: requestId, userId: req.user.id }, tx));
       const fresh = await findOrder(order.orderId);
       res.status(201).json(await moneyState(fresh));
     } catch (e) {
+      if (e.code === "P2002" && (await replay())) return;
       res.status(e.status || 500).json({ message: e.message || "Could not record the payment" });
     }
   }

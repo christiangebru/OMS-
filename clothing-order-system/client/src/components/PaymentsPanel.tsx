@@ -1,3 +1,4 @@
+import { newRequestId } from "@/lib/requestId";
 import { useEffect, useState } from "react";
 import { apiJson, ApiError } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -135,6 +136,8 @@ export function PaymentForm({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Kept until it saves, so pressing again after a time-out takes the money once.
+  const [requestId] = useState(newRequestId);
 
   async function save() {
     const value = Number(amount);
@@ -147,7 +150,7 @@ export function PaymentForm({
     try {
       const m = await apiJson<MoneyState>(`/api/payments/order/${encodeURIComponent(orderId)}`, {
         method: "POST",
-        body: JSON.stringify({ amount: value, method, paidAt: paidAtIso(paidAt), note })
+        body: JSON.stringify({ amount: value, method, paidAt: paidAtIso(paidAt), note, clientRequestId: requestId })
       });
       onSaved(m);
     } catch (e) {

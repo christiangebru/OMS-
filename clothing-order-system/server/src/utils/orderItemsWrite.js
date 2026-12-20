@@ -78,6 +78,16 @@ async function createPartRows(order, parent, partCodes, client) {
   }
 }
 
+/** Part labels carry a copy of their garment's specs: an edit has to reach them too. */
+const PART_FIELDS = [
+  "clothingType", "fabricType", "color", "innerFabricColor", "neckType", "handType", "size",
+  "measurements", "audience", "setChoice", "fabricSize", "difficultyLevel", "productionDays", "wearerName"
+];
+export async function syncParts(parentId, changed, client) {
+  const data = Object.fromEntries(PART_FIELDS.filter((k) => changed[k] !== undefined).map((k) => [k, changed[k]]));
+  if (Object.keys(data).length) await client.orderItem.updateMany({ where: { parentItemId: parentId }, data });
+}
+
 export async function createItemsForOrder(order, itemPayloads, client, { partLabelMode = "none" } = {}) {
   const existingTop = await client.orderItem.count({
     where: { order: order.id, parentItemId: null, itemKind: { not: "part" } }
@@ -245,9 +255,7 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       if (size !== undefined) data.fabricSize = size;
       if (fields.wearerName !== undefined) data.wearerName = fields.wearerName;
       await client.orderItem.update({ where: { id }, data });
-      if (fields.wearerName !== undefined) {
-        await client.orderItem.updateMany({ where: { parentItemId: id }, data: { wearerName: fields.wearerName } });
-      }
+      await syncParts(id, data, client);
       continue;
     }
     maxIndex += 1;

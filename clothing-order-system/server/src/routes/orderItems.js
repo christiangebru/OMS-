@@ -1,3 +1,4 @@
+import { syncParts } from "../utils/orderItemsWrite.js";
 import { resizedCut } from "../utils/cutSize.js";
 import { Router } from "express";
 import { param, body, validationResult } from "express-validator";
@@ -253,6 +254,7 @@ router.patch(
     }
     if (!Object.keys(data).length) return res.status(400).json({ message: "Nothing to change" });
     const updated = await prisma.orderItem.update({ where: { id: item.id }, data });
+    await syncParts(item.id, data, prisma);
     res.json({ ok: true, item: s(updated), message: "Saved. Reprint its label if the price or specs on it changed." });
   }
 );

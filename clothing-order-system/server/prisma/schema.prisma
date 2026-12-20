@@ -131,6 +131,8 @@ model Order {
   /// Ready-made batch name shown instead of a customer (typed, or built from the pieces).
   batchName                     String    @default("")
   barcodeValue                  String    @unique
+  /// One-time ID from the form that saved it: a repeat of the same save returns this order.
+  clientRequestId               String?   @unique
   barcodeGeneratedAt            DateTime
   /// Set when the order barcode is scanned to pack (all garments complete).
   packedAt                      DateTime?
@@ -164,6 +166,8 @@ model Payment {
   note       String   @default("")
   recordedBy String?
   createdAt  DateTime @default(now())
+  /// One-time ID from the payment form, so a retried save is not taken twice.
+  clientRequestId String? @unique
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
