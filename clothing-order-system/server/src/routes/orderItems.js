@@ -259,6 +259,17 @@ router.patch(
   }
 );
 
+/** "Waiting for shemma": a note the floor can see. It stops nothing. */
+router.patch("/:id/waiting", requireCapability("scan"), param("id").custom(isRecordId), body("note").isString(), async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  const item = await prisma.orderItem.findUnique({ where: { id: req.params.id } });
+  if (!item) return res.status(404).json({ message: "Garment not found" });
+  const waitingFor = String(req.body.note).trim().slice(0, 80);
+  await prisma.orderItem.update({ where: { id: item.id }, data: { waitingFor } });
+  res.json({ ok: true, waitingFor });
+});
+
 router.get("/:id/barcode-label", param("id").custom(isRecordId), async (req, res) => {
   const item = await prisma.orderItem.findUnique({ where: { id: req.params.id } });
   if (!item) return res.status(404).json({ message: "Order item not found" });

@@ -85,7 +85,7 @@ export async function estimateGarment(item, pricing, { owner = false, labourIncl
   const cloth = fabricFor(item, info, plan, { outsourced: isOutsourcedRoute(info.stageSequence, offSite), withDress });
   const listed = cloth.cost;
   const typed = item.fabricCost === undefined || item.fabricCost === null || item.fabricCost === "" ? null : Math.max(0, num(item.fabricCost));
-  const fabricCost = typed === null ? listed : owner || listed === null ? typed : Math.max(typed, listed);
+  const fabricCost = item.ownFabric ? 0 : typed === null ? listed : owner || listed === null ? typed : Math.max(typed, listed);
   // A typed cost stands in for whatever the fabric table is missing.
   if (fabricCost === null) missing.push(...cloth.missing);
   const cut = { size: cloth.size, sized: cloth.sized, meters: cloth.meters };

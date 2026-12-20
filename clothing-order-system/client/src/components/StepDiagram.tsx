@@ -36,7 +36,7 @@ export function StepDiagram({ steps, onPick }: { steps: PlanStep[]; onPick?: (st
   if (!steps.length) return <p className="text-xs text-ink-muted">No in-shop steps.</p>;
   return (
     <div className="-mx-1 overflow-x-auto px-1 pb-1">
-      <ol className="flex min-w-max items-start">
+      <ol className="flex items-start sm:min-w-max">
         {steps.map((step, i) => {
           const done = step.state === "done";
           const now = step.state === "now";
@@ -96,18 +96,25 @@ export function StepDiagram({ steps, onPick }: { steps: PlanStep[]; onPick?: (st
                   editable && "underline decoration-line-strong decoration-dotted underline-offset-2"
                 )}
               >
-                {who}
+                {step.staff && !step.offSite ? (
+                  <>
+                    <span className="sm:hidden">{who.split(" ")[0]}</span>
+                    <span className="hidden sm:inline">{who}</span>
+                  </>
+                ) : (
+                  who
+                )}
               </span>
             </>
           );
           return (
             <Fragment key={step.stage}>
               {i > 0 && (
-                <li aria-hidden className="mt-5 flex w-3 items-center sm:w-5">
+                <li aria-hidden className="mt-5 hidden w-5 items-center sm:flex">
                   <span className="h-px flex-1 bg-line-strong" />
                 </li>
               )}
-              <li className="w-[76px]">
+              <li className="min-w-0 flex-1 sm:w-[76px] sm:flex-none">
                 {editable ? (
                   <button
                     type="button"

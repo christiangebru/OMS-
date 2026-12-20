@@ -51,7 +51,7 @@ router.get("/", query("q").optional().isString(), async (req, res) => {
 
   const openOrders = ids.length
     ? await prisma.order.findMany({
-        where: { customerId: { in: ids }, productionStatus: { notIn: ["delivered"] } },
+        where: { customerId: { in: ids }, cancelledAt: null, productionStatus: { notIn: ["delivered"] } },
         select: {
           customerId: true,
           totalAgreedPrice: true,
@@ -118,6 +118,7 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
       _id: o.id,
       orderId: o.orderId,
       productionStatus: o.productionStatus,
+      cancelledAt: o.cancelledAt,
       priority: o.priority,
       totalAgreedPrice: o.totalAgreedPrice,
       depositPaid: o.depositPaid,
@@ -136,6 +137,7 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
         wearerName: it.wearerName || "",
         tiletColor: it.tiletColor || "",
         tiletPattern: it.tiletPattern || "",
+        ownFabric: Boolean(it.ownFabric),
         neckType: it.neckType,
         handType: it.handType,
         size: it.size,

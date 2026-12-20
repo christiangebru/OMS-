@@ -114,17 +114,16 @@ export function OffSitePage() {
   useEffect(() => {
     apiJson<Array<{ _id: string; name: string; phone: string }>>("/api/off-site/makers").then(setMakers).catch(() => {});
   }, []);
+  /** A new name is saved as a maker when sending, so it can be paid and called. */
+  const [saveMaker, setSaveMaker] = useState(true);
   const matchedMaker = makers.find((m) => m.name.trim().toLowerCase() === form.name.trim().toLowerCase()) || null;
   async function registerMaker() {
-    try {
-      const m = await apiJson<{ _id: string; name: string; phone: string }>("/api/off-site/makers", {
-        method: "POST",
-        body: JSON.stringify({ name: form.name.trim(), phone: form.phone.trim() })
-      });
-      setMakers((list) => [...list, m]);
-    } catch (e) {
-      setErr(describeApiError(e, "Could not register the maker"));
-    }
+    const m = await apiJson<{ _id: string; name: string; phone: string }>("/api/off-site/makers", {
+      method: "POST",
+      body: JSON.stringify({ name: form.name.trim(), phone: form.phone.trim() })
+    });
+    setMakers((list) => [...list, m]);
+    return m;
   }
   const [messageFor, setMessageFor] = useState<Row | null>(null);
   const [returned, setReturned] = useState<Label | null>(null);
@@ -204,13 +203,14 @@ export function OffSitePage() {
     setBusy(sending[0].itemId);
     try {
       const sent: Row[] = [];
+      const maker = matchedMaker || (saveMaker && form.name.trim() ? await registerMaker() : null);
       for (const r of sending) {
         const res = await apiJson<{ row: Row }>(`/api/off-site/items/${r.itemId}/send`, {
           method: "POST",
           body: JSON.stringify({
             offSiteHandlerName: form.name.trim(),
             offSiteHandlerPhone: form.phone.trim(),
-            offSiteMakerId: matchedMaker?._id || undefined,
+            offSiteMakerId: maker?._id || undefined,
             expectedReturnAt: form.due || undefined
           })
         });
@@ -333,11 +333,9 @@ export function OffSitePage() {
                               (matchedMaker ? (
                                 <span className="mt-1 block text-accent">Registered maker · goes in their pay log</span>
                               ) : (
-                                <span className="mt-1 block">
-                                  Not registered, so not in the pay log.{" "}
-                                  <button type="button" className="font-medium text-accent underline" onClick={() => void registerMaker()}>
-                                    Register {form.name.trim()}
-                                  </button>
+                                <span className="mt-1 flex min-h-11 items-center gap-2">
+                                  <input type="checkbox" checked={saveMaker} onChange={(e) => setSaveMaker(e.target.checked)} />
+                                  Save {form.name.trim()} as a maker, so they are in the pay log
                                 </span>
                               ))}
                           </label>

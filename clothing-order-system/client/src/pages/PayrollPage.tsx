@@ -536,7 +536,7 @@ function PayRun({ data, onClose }: { data: Summary; onClose: () => void }) {
         </ul>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:left-[232px]">
+      <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-[232px]">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
           {step === "confirm" ? (
             <>

@@ -11,12 +11,10 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-[1.375rem]">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-ink-muted">{description}</p>}
-      </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:items-end">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.375rem]">{title}</h1>
+      {actions ? <div className="flex flex-wrap items-center justify-end gap-2 sm:row-span-2">{actions}</div> : <span />}
+      {description && <p className="col-span-2 max-w-2xl text-sm text-ink-muted sm:col-span-1">{description}</p>}
     </div>
   );
 }

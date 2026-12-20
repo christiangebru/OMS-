@@ -38,7 +38,7 @@ function assignmentState(assignment) {
  */
 export async function buildProductionQueue({ includeRecommendations = true } = {}) {
   const orders = await prisma.order.findMany({
-    where: { productionStatus: { notIn: ["delivered", "ready_for_pickup"] } },
+    where: { cancelledAt: null, productionStatus: { notIn: ["delivered", "ready_for_pickup"] } },
     include: { customer: true, items: true, group: { select: { id: true, name: true } } }
   });
 
@@ -253,6 +253,7 @@ export async function buildProductionQueue({ includeRecommendations = true } = {
       clothingCode: item.clothingCode,
       fabricType: item.fabricType,
       color: item.color,
+      waitingFor: item.waitingFor || "",
       innerFabricColor: item.innerFabricColor || "",
       length: item.length || "",
       size: item.size,

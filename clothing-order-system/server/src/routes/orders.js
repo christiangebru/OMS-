@@ -182,6 +182,7 @@ function normalizeItemPayload(item) {
     length: ["full", "short"].includes(item.length) ? item.length : item.length === "" ? "" : undefined,
     quantity: qty,
     notes: item.notes ? String(item.notes) : "",
+    ownFabric: item.ownFabric !== undefined ? item.ownFabric === true || item.ownFabric === "true" : undefined,
     tiletColor: item.tiletColor !== undefined ? String(item.tiletColor || "").trim().slice(0, 60) : undefined,
     tiletPattern: item.tiletPattern !== undefined ? String(item.tiletPattern || "").trim().slice(0, 60) : undefined,
     // Who wears it, when not the customer (undefined = not sent: an edit keeps it).
@@ -352,7 +353,7 @@ router.get(
       endToday.setDate(endToday.getDate() + 1);
       const endWeek = new Date(start);
       endWeek.setDate(endWeek.getDate() + 7);
-      const open = { productionStatus: { notIn: ["delivered"] } };
+      const open = { cancelledAt: null, productionStatus: { notIn: ["delivered"] } };
       if (due === "overdue") {
         where.AND = [...(where.AND || []), { requiredCompletionDate: { lt: start } }, open];
       } else if (due === "today") {
@@ -445,7 +446,56 @@ router.get("/:orderId/barcode-labels/batch", param("orderId").notEmpty(), async 
 router.get("/:orderId", param("orderId").notEmpty(), async (req, res) => {
   const order = await prisma.order.findUnique({ where: { orderId: req.params.orderId } });
   if (!order) return res.status(404).json({ message: "Order not found" });
-  res.json(await hydrateOrder(order));
+  res.json({ ...(await hydrateOrder(order)), priceChanges: await priceChanges(order.id) });
+});
+
+async function priceChanges(orderDbId) {
+  const logs = await prisma.productionLog.findMany({
+    where: { mongoOrderId: orderDbId, action: "price_change" },
+    orderBy: { createdAt: "asc" },
+    include: { user: { select: { name: true } } }
+  });
+  return logs.map((l) => ({ at: l.createdAt, from: l.metadata?.from ?? 0, to: l.metadata?.to ?? 0, reason: l.notes, by: l.user?.name || "" }));
+}
+
+/** Call an order off. Nothing is deleted: payments and workers' pay stay on record. */
+router.post(
+  "/:orderId/cancel",
+  requireCapability("orders.delete"),
+  param("orderId").notEmpty(),
+  body("reason").trim().notEmpty().withMessage("Say why it is cancelled"),
+  body("refund").optional().isFloat({ min: 0 }),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+    const order = await prisma.order.findUnique({ where: { orderId: req.params.orderId } });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.cancelledAt) return res.status(400).json({ message: "This order is already cancelled." });
+    const refund = Number(req.body.refund) || 0;
+    if (refund > (order.depositPaid || 0)) {
+      return res.status(400).json({ message: `Only ${order.depositPaid || 0} has been paid on this order.` });
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { cancelledAt: new Date(), cancelReason: String(req.body.reason).trim().slice(0, 200), lastUpdatedBy: req.user.id }
+      });
+      if (refund) await recordPayment(order, { amount: -refund, note: "Refund (cancelled)", userId: req.user.id }, tx);
+      await logProduction(req.user.id, order, "cancelled", order.productionStatus, order.productionStatus, req.body.reason, tx);
+    });
+    await refreshStatisticSnapshot();
+    res.json(await hydrateOrder(await prisma.order.findUnique({ where: { id: order.id } })));
+  }
+);
+
+/** Cancelled by mistake: put it back on the work lists. A refund stays as recorded. */
+router.post("/:orderId/restore", requireCapability("orders.delete"), param("orderId").notEmpty(), async (req, res) => {
+  const order = await prisma.order.findUnique({ where: { orderId: req.params.orderId } });
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  const up = await prisma.order.update({ where: { id: order.id }, data: { cancelledAt: null, cancelReason: "", lastUpdatedBy: req.user.id } });
+  await logProduction(req.user.id, up, "restored", up.productionStatus, up.productionStatus, "");
+  await refreshStatisticSnapshot();
+  res.json(await hydrateOrder(up));
 });
 
 router.post(
@@ -469,6 +519,7 @@ router.post(
   body("partLabelMode").optional().isIn(PartLabelMode),
   body("notes").optional().isString(),
   body("forStock").optional().isBoolean(),
+  body("fittingDate").optional({ nullable: true, checkFalsy: true }).isISO8601(),
   body("batchName").optional().isString().isLength({ max: 60 }),
   async (req, res) => {
     const errors = validationResult(req);
@@ -575,6 +626,7 @@ router.post(
             groupId: group?.id || null,
             groupCode,
             requiredCompletionDate: due,
+            fittingDate: req.body.fittingDate ? new Date(req.body.fittingDate) : null,
             estimatedProductionCompletion,
             productionStatus: req.body.productionStatus || "pending",
             priority,
@@ -648,6 +700,8 @@ router.put(
   body("partLabelMode").optional().isIn(PartLabelMode),
   body("notes").optional().isString(),
   body("replaceItems").optional().isBoolean(),
+  body("fittingDate").optional({ nullable: true, checkFalsy: true }).isISO8601(),
+  body("priceReason").optional().isString(),
   async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -684,6 +738,7 @@ router.put(
           data.requiredCompletionDate = new Date(req.body.requiredCompletionDate);
         }
         if (req.body.priority) data.priority = req.body.priority;
+        if (req.body.fittingDate !== undefined) data.fittingDate = req.body.fittingDate ? new Date(req.body.fittingDate) : null;
         // Only the owner can take an order below the lowest prices it was quoted with.
         if (hasCapability(req.user.role, "money.view") && !hasCapability(req.user.role, "pricing")) {
           const kept = await tx.orderItem.findMany({ where: { order: order.id, parentItemId: null, lowestPrice: { not: null } } });
@@ -735,6 +790,18 @@ router.put(
 
         const prevStatus = order.productionStatus;
         const up = await tx.order.update({ where: { id: order.id }, data });
+        if (data.totalAgreedPrice !== undefined && data.totalAgreedPrice !== order.totalAgreedPrice) {
+          await tx.productionLog.create({
+            data: {
+              orderId: order.orderId,
+              mongoOrderId: order.id,
+              userId: req.user.id,
+              action: "price_change",
+              notes: String(req.body.priceReason || "").trim().slice(0, 200),
+              metadata: { from: order.totalAgreedPrice, to: data.totalAgreedPrice }
+            }
+          });
+        }
 
         if (prevStatus !== up.productionStatus) {
           await logProduction(

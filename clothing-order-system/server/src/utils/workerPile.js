@@ -26,7 +26,12 @@ export function pileOrder(a, b) {
 export async function workerPile(staffId, client = prisma) {
   if (!staffId) return { working: [], pile: [] };
   const cps = await client.stageCheckpoint.findMany({
-    where: { checkedInByStaffId: staffId, checkedOutAt: null, stage: { notIn: NOT_PILE_STAGES } },
+    where: {
+      checkedInByStaffId: staffId,
+      checkedOutAt: null,
+      stage: { notIn: NOT_PILE_STAGES },
+      orderItem: { orderRel: { cancelledAt: null } }
+    },
     include: { orderItem: { include: { orderRel: true } } }
   });
   const rows = cps.map((c) => ({ ...c, order: c.orderItem?.orderRel || null }));

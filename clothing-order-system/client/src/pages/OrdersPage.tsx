@@ -231,6 +231,7 @@ export function OrdersPage() {
                           <span>
                             <span className="font-mono text-xs font-semibold">{shortOrderId(o.orderId)}</span>
                             <span className="ml-2">{o.customerName || o.customer?.name}</span>
+                            {o.cancelledAt && <span className="ml-2 text-xs font-semibold text-red-700">Cancelled</span>}
                             <span className="ml-2 text-ink-muted">{o.items.filter((it) => it.itemKind !== "part").map((it) => typeName(it.clothingType)).join(" · ")}</span>
                           </span>
                           <span className="flex items-center gap-2 text-xs text-ink-muted">
@@ -277,6 +278,7 @@ export function OrdersPage() {
                 <div className="min-w-0">
                   <p className="truncate text-[15px] font-semibold text-ink">
                     {o.customerName || o.customer?.name || "—"}
+                    {o.cancelledAt && <span className="ml-2 text-xs font-semibold text-red-700">Cancelled</span>}
                     {rush && <span className="ml-2 text-[11px] font-bold text-amber-800">{o.priority}</span>}
                   </p>
                   <p className="mt-0.5 text-xs text-ink-muted">

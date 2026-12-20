@@ -249,7 +249,7 @@ export function CameraScanPane({ onDecoded }: { onDecoded: (code: string) => voi
             </Button>
           )}
         </div>
-        <div className="relative aspect-[4/3] max-h-[70vh] w-full overflow-hidden bg-black">
+        <div className="relative aspect-[16/10] max-h-[70vh] sm:aspect-[4/3] w-full overflow-hidden bg-black">
           {/* html5-qrcode owns this node; overlays are siblings, never children. */}
           <div
             ref={hostRef}

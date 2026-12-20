@@ -24,7 +24,7 @@ function serializeGroup(group, extra = {}) {
 
 async function groupProgress(groupId) {
   const orders = await prisma.order.findMany({
-    where: { groupId, tenantId: DEFAULT_TENANT_ID },
+    where: { groupId, tenantId: DEFAULT_TENANT_ID, cancelledAt: null },
     include: { customer: true, items: true }
   });
   const total = orders.length;

@@ -12,12 +12,12 @@ export default {
         surface: "#FFFdf8",
         ink: {
           DEFAULT: "#1C1916",
-          muted: "#6B645C",
-          faint: "#9A9389"
+          muted: "#524C45",
+          faint: "#6E675E"
         },
         line: {
-          DEFAULT: "#E4DDD2",
-          strong: "#D4CBBC"
+          DEFAULT: "#DBD3C6",
+          strong: "#C6BCAB"
         },
         brand: {
           50: "#E8EEEA",

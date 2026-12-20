@@ -73,6 +73,24 @@ describe("owner overview", () => {
     expect(res.body.money.newOrdersThisWeek).toBe(4);
   });
 
+  it("lists what to chase: late back from the maker, or still out close to the due date", async () => {
+    const send = async (due, expectedReturnAt, handler) => {
+      const o = await createOrder([trouser]);
+      await prisma.order.update({ where: { orderId: o.body.orderId }, data: { requiredCompletionDate: new Date(Date.now() + due * DAY) } });
+      await request(app)
+        .post(`/api/off-site/items/${o.body.items[0]._id}/send`)
+        .set(auth(token))
+        .send({ offSiteHandlerName: handler, expectedReturnAt: new Date(Date.now() + expectedReturnAt * DAY).toISOString() });
+    };
+    await send(30, 10, "On time");
+    await send(30, -2, "Late");
+    await send(3, 2, "Tight");
+    await send(30, 0, "Due back today");
+
+    const { makers } = (await overview()).body.workshop;
+    expect(makers.map((m) => [m.handlerName, m.overdue])).toEqual([["Late", true], ["Tight", false]]);
+  });
+
   it("is empty but well-formed with no orders", async () => {
     const res = await overview();
     expect(res.status).toBe(200);

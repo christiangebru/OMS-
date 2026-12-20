@@ -1,5 +1,6 @@
 import { canonicalStage, findCheckpoint, aliasesForStage, routeForCheckpoints } from "./productionModel.js";
 import { OFF_SITE_ONLY_STAGES } from "../constants/production.js";
+import { shopDate } from "./shopDate.js";
 
 export const OFF_SITE_STAGE = "OFF_SITE";
 
@@ -251,9 +252,8 @@ export function offSiteTripSummary(cp) {
     makerId: cp.offSiteMakerId || null,
     expectedReturnAt: cp.expectedReturnAt || null,
     coveredStages: cp.coveredStages || [],
-    overdue: Boolean(
-      !cp.checkedOutAt && cp.expectedReturnAt && new Date(cp.expectedReturnAt).getTime() < Date.now()
-    )
+    // Late from the day after it was due back, by the workshop's calendar.
+    overdue: Boolean(!cp.checkedOutAt && cp.expectedReturnAt && shopDate(cp.expectedReturnAt) < shopDate())
   };
 }
 
@@ -344,7 +344,7 @@ export function buildMakerMessage({
   const d = design && typeof design === "object" ? design : {};
   const designLine = [
     d.length && `Length: ${d.length === "full" ? "Full length" : d.length === "short" ? "Short" : d.length}`,
-    d.fabric && `Fabric: ${d.fabric}`,
+    d.fabric && `Fabric: ${d.fabric}${d.ownFabric ? " (customer's own)" : ""}`,
     d.color && `Colour: ${d.color}`,
     d.innerFabricColor && `Inner fabric: ${d.innerFabricColor}`,
     d.tiletColor && `Tilet colour: ${d.tiletColor}`,

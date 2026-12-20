@@ -1,3 +1,4 @@
+import { GarmentActions } from "@/components/GarmentActions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiJson, ApiError, apiBaseUrl, authToken } from "@/lib/api";
@@ -294,6 +295,8 @@ export function GarmentPage() {
         ))}
       </div>
 
+      <GarmentActions details={details} onChange={setDetails} />
+
       {tab === "make" && (
         <section className="ui-card p-4 sm:p-5">
           <SpecSheet item={details.item} />
@@ -325,7 +328,7 @@ export function GarmentPage() {
         </section>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 p-3 backdrop-blur sm:hidden">
+      <div className="fixed inset-x-0 bottom-16 z-10 border-t border-line bg-surface/95 p-3 backdrop-blur sm:hidden">
         <Link to={scanTo}>
           <Button size="lg" className="min-h-12 w-full">
             {next?.code === "done" ? "Open scanner" : next?.label || "Scan garment"}

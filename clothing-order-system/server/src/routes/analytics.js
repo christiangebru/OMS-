@@ -13,6 +13,7 @@ router.use(requireAuth, requireCapability("money.totals"));
 /** Revenue by month (from order creation month, using totalRevenue) */
 router.get("/revenue-trend", async (_req, res) => {
   const orders = await prisma.order.findMany({
+    where: { cancelledAt: null },
     select: { createdAt: true, totalRevenue: true }
   });
   const map = new Map();
@@ -63,7 +64,7 @@ router.get("/top-clothing-types", async (_req, res) => {
 
 /** Item counts by current production stage */
 router.get("/stage-distribution", async (_req, res) => {
-  const items = await prisma.orderItem.findMany({ select: { id: true, clothingType: true, clothingCode: true, skipStages: true, offSiteStages: true, offSiteRouteCustom: true } });
+  const items = await prisma.orderItem.findMany({ where: { orderRel: { cancelledAt: null } }, select: { id: true, clothingType: true, clothingCode: true, skipStages: true, offSiteStages: true, offSiteRouteCustom: true } });
   const itemIds = items.map((i) => i.id);
   const checkpoints = itemIds.length
     ? await prisma.stageCheckpoint.findMany({ where: { orderItemId: { in: itemIds } } })

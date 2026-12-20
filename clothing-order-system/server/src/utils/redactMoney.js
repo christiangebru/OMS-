@@ -38,7 +38,8 @@ const MONEY_KEYS = new Set([
   "lowestPrice",
   "discountAmount",
   "discountPercent",
-  "discountReasons"
+  "discountReasons",
+  "priceChanges"
 ]);
 
 /** Money only when the value is a number ("paid" / "outstanding" are also used as counts or flags elsewhere). */

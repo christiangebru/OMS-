@@ -105,7 +105,8 @@ export function fabricFor(item, info, plan, { outsourced = false, withDress = fa
   const sized = !outsourced && Boolean(chartFor(info.key, item.size));
   const none = { cost: 0, size: "", sized, meters: null, missing: [] };
   const fail = (why, extra = {}) => ({ ...none, ...extra, cost: null, missing: [why] });
-  if (outsourced) return none;
+  // Nor is the customer's own cloth charged.
+  if (outsourced || item.ownFabric) return { ...none, sized: sized && !outsourced };
   const bought = BOUGHT_AS[info.key] ?? info.key;
   if (withDress && bought === "netela_tilet") return none;
   if (BOUGHT.includes(bought)) {

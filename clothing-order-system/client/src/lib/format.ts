@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 /** Customer orders are ORD-1001; ready-made batches for the shop are RMD-1002. */
 export function shortOrderId(id?: string | null) {
   if (!id) return "—";
@@ -48,9 +49,9 @@ export function formatMoney(n?: number | null) {
 
 export function daysLabel(daysRemaining?: number | null, overdue?: boolean) {
   if (daysRemaining == null) return "—";
-  if (overdue || daysRemaining < 0) return `${Math.abs(Math.ceil(daysRemaining))}d overdue`;
-  if (daysRemaining < 1) return "Due today";
-  return `${Math.ceil(daysRemaining)}d left`;
+  if (overdue || daysRemaining < 0) return t("{n}d overdue", { n: Math.abs(Math.ceil(daysRemaining)) });
+  if (daysRemaining < 1) return t("Due today");
+  return t("{n}d left", { n: Math.ceil(daysRemaining) });
 }
 
 export function boardStatusLabel(status?: string | null) {
@@ -116,7 +117,7 @@ export function stageLabel(stage: string) {
     PACKAGING: "Packing",
     DELIVERED: "Pickup / delivery"
   };
-  if (map[stage]) return map[stage];
+  if (map[stage]) return t(map[stage]);
   return String(stage || "")
     .toLowerCase()
     .replace(/_/g, " ");
@@ -149,5 +150,5 @@ const TYPE_NAMES: Record<string, string> = {
 };
 export function typeName(name?: string | null) {
   if (!name) return "";
-  return TYPE_NAMES[name.trim().toLowerCase()] || name;
+  return t(TYPE_NAMES[name.trim().toLowerCase()] || name);
 }

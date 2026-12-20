@@ -76,6 +76,7 @@ type Draft = {
   fabricType: string;
   color: string;
   innerFabricColor: string;
+  ownFabric?: boolean;
   tiletColor?: string;
   tiletPattern?: string;
   /** Netela only: full length or short. */
@@ -290,6 +291,7 @@ function toPayloadItem(d: Draft) {
     innerFabricColor:
       d.itemKind === "accessory" || d.setChoice === "shirt" || d.setChoice === "trouser" ? "" : d.innerFabricColor || "",
     length: isNetela(d) ? d.length : "",
+    ownFabric: Boolean(d.ownFabric),
     tiletColor: canHaveTilet(d) ? d.tiletColor || "" : "",
     tiletPattern: canHaveTilet(d) ? d.tiletPattern || "" : "",
     quantity: Math.max(1, Number(d.pieces) || 1),
@@ -372,6 +374,7 @@ export function NewOrderPage() {
   const [deposit, setDeposit] = useState(0);
   const [depositMethod, setDepositMethod] = useState<PaymentMethod>("cash");
   const [due, setDue] = useState("");
+  const [fittingDate, setFittingDate] = useState("");
   const [priority, setPriority] = useState<OrderPriority>("NORMAL");
   const [orderKind, setOrderKind] = useState<"individual" | "group" | "stock">(
     params.get("for") === "stock" ? "stock" : "individual"
@@ -576,7 +579,7 @@ export function NewOrderPage() {
   const kept = useRef(false);
   const [restored, setRestored] = useState(false);
   const snapshot = {
-    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, reuseMode, deposit, depositMethod, due, priority, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
+    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, reuseMode, deposit, depositMethod, due, priority, fittingDate, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
   };
 
   useEffect(() => {
@@ -596,6 +599,7 @@ export function NewOrderPage() {
     setDepositMethod(saved.depositMethod);
     setDue(saved.due);
     setPriority(saved.priority);
+    setFittingDate(saved.fittingDate || "");
     setOrderKind(saved.orderKind);
     setBatchName(saved.batchName);
     setGroupMode(saved.groupMode);
@@ -662,12 +666,16 @@ export function NewOrderPage() {
 
   function draftsForCurrentSelection(): Draft[] | null {
     if (!pendingAudience) return null;
+    const extras = pendingAccessories.map((key) =>
+      draftFromType(types, key, pendingAudience, key === "belt" ? "belt" : "netela")
+    );
     if (isMaleAudience(pendingAudience)) {
       if (!pendingMaleSet) return null;
       if (pendingMaleSet === "both") {
         return [
           draftFromType(types, "shirt", pendingAudience, "both"),
-          draftFromType(types, "pants", pendingAudience, "both")
+          draftFromType(types, "pants", pendingAudience, "both"),
+          ...extras
         ];
       }
       return [
@@ -676,7 +684,8 @@ export function NewOrderPage() {
           pendingMaleSet === "shirt" ? "shirt" : "pants",
           pendingAudience,
           pendingMaleSet
-        )
+        ),
+        ...extras
       ];
     }
     const picked = femaleTypes.find((t) => t.key === pendingFemaleType);
@@ -691,9 +700,6 @@ export function NewOrderPage() {
       measureScope: "all",
       itemKind: "garment"
     };
-    const extras = pendingAccessories.map((key) =>
-      draftFromType(types, key, pendingAudience, key === "belt" ? "belt" : "netela")
-    );
     return [main, ...extras];
   }
 
@@ -840,6 +846,7 @@ export function NewOrderPage() {
           customerPhone: forStock || customerId ? undefined : customerPhone,
           requiredCompletionDate: dueDate.toISOString(),
           priority,
+          fittingDate: !forStock && fittingDate ? new Date(fittingDate).toISOString() : undefined,
           totalAgreedPrice: Number(agreed),
           applyDiscount: (discountOn && Boolean(offer)) || undefined,
           depositPaid: Number(deposit),
@@ -899,6 +906,7 @@ export function NewOrderPage() {
           setDrafts([]);
           setEditing(null);
           setDeposit(0);
+          setFittingDate("");
           resetAddSession();
           setGarmentWizard("category");
           setPersonKey((k) => k + 1);
@@ -1308,6 +1316,23 @@ export function NewOrderPage() {
                     ) : (
                       <p className="mt-2 text-xs text-ink-muted">Pick one option, then continue to measurements.</p>
                     )}
+                    <p className="mt-4 text-xs font-semibold text-ink">Netela (optional)</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                      {FEMALE_ACCESSORY_OPTIONS.filter((opt) => NETELA_KEYS.includes(opt.id)).map((opt) => {
+                        const on = pendingAccessories.includes(opt.id);
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={on}
+                            className={clsx("min-h-14 rounded-control px-3 text-left text-sm font-medium", on ? "bg-accent text-white" : "bg-canvas text-ink-muted")}
+                            onClick={() => setPendingAccessories(on ? [] : [opt.id])}
+                          >
+                            {typeName(types.find((t) => t.key === opt.id)?.label || opt.label)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -1643,6 +1668,12 @@ export function NewOrderPage() {
                     onPick={(v) => setEditing((d) => (d ? { ...d, fabricType: v } : d))}
                   />
                 </Labeled>
+                {!forStock && (
+                  <label className="flex min-h-11 items-center gap-2 self-end text-sm text-ink">
+                    <input type="checkbox" checked={Boolean(editing.ownFabric)} onChange={(e) => setEditing((d) => (d ? { ...d, ownFabric: e.target.checked } : d))} />
+                    Customer brought the fabric
+                  </label>
+                )}
                 <Labeled label="Fabric color">
                   <ColorPick
                     key={editing.key}
@@ -1919,6 +1950,11 @@ export function NewOrderPage() {
             <Labeled label={forStock ? "Ready by" : "Due date"}>
               <input className="ui-input" type="date" required value={due} onChange={(e) => setDue(e.target.value)} />
             </Labeled>
+            {!forStock && (
+              <Labeled label="Fitting date (optional)">
+                <input className="ui-input" type="date" value={fittingDate} max={due || undefined} onChange={(e) => setFittingDate(e.target.value)} />
+              </Labeled>
+            )}
             <Labeled label="Priority">
               <select className="ui-input" value={priority} onChange={(e) => setPriority(e.target.value as OrderPriority)}>
                 <option value="NORMAL">Normal</option>
