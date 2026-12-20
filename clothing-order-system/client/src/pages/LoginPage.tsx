@@ -125,7 +125,10 @@ export function LoginPage() {
               </p>
             )}
 
-            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            <Button type="submit" size="lg" className="w-full gap-2.5" disabled={busy} aria-busy={busy}>
+              {busy && (
+                <span aria-hidden className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              )}
               {busy ? "Signing in…" : "Sign in"}
             </Button>
             {slow && (
