@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { TibebBand } from "@/components/TibebBand";
 import wordmark from "@/assets/hirco-dynamics.png";
-import loomLogo from "@/assets/loom-logo-light.png";
+import { Logo } from "@/components/Logo";
 import symbol from "@/assets/hirco-symbol.png";
 
 /** "from Hirco Dynamics", in one quiet tone (the pictures are painted black, or white with invert). */
@@ -64,7 +64,7 @@ export function LoginPage() {
         <div className="flex flex-1 flex-col items-center px-8 py-8">
           <div className="flex flex-1 items-center py-4">
             <h1>
-              <img src={loomLogo} alt="LOOM" width={862} height={262} className="h-auto w-64 max-w-full lg:w-96" />
+              <Logo onDark className="w-64 max-w-full lg:w-80" />
             </h1>
           </div>
           <FromHirco className="hidden text-white opacity-70 lg:flex [&_img]:invert" />

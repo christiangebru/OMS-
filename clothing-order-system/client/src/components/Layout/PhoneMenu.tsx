@@ -1,4 +1,4 @@
-import loomLogo from "@/assets/loom-logo-dark.png";
+import { Logo } from "@/components/Logo";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { navForRole, roleLabel } from "@/lib/roles";
@@ -59,7 +59,7 @@ export function PhoneMenu({ open, setOpen }: { open: boolean; setOpen: (v: boole
         className={`absolute inset-y-0 left-0 flex w-[280px] max-w-[82vw] flex-col bg-surface shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
-          <img src={loomLogo} alt="HIRCO LOOM" width={502} height={154} className="h-10 w-auto" />
+          <Logo className="w-36" />
           <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="-mr-2 flex h-11 w-11 items-center justify-center text-ink-muted">
             <NavIcon name="close" />
           </button>

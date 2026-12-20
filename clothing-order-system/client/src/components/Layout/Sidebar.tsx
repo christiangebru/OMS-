@@ -1,4 +1,4 @@
-import loomLogo from "@/assets/loom-logo-dark.png";
+import { Logo } from "@/components/Logo";
 import { t } from "@/lib/i18n";
 import { NavLink } from "react-router-dom";
 import clsx from "clsx";
@@ -16,7 +16,7 @@ export function Sidebar() {
   return (
     <aside className="hidden w-[232px] shrink-0 border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
       <div className="flex h-14 shrink-0 items-center border-b border-line px-5">
-        <img src={loomLogo} alt="HIRCO LOOM" width={502} height={154} className="h-10 w-auto" />
+        <Logo className="w-36" />
       </div>
       <nav className="flex-1 space-y-6 overflow-y-auto p-3" aria-label="Main">
         <NavGroup label="" items={main} />
