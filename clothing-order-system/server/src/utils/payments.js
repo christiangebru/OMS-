@@ -27,7 +27,7 @@ export async function ensurePaymentHistory(order, client = prisma) {
 }
 
 /** Record one payment and update the order's paid total. */
-export async function recordPayment(order, { amount, method = "cash", paidAt, note = "", userId }, client = prisma) {
+export async function recordPayment(order, { amount, method = "cash", paidAt, note = "", userId, clientRequestId }, client = prisma) {
   await ensurePaymentHistory(order, client);
   const value = Number(amount);
   if (!Number.isFinite(value) || value === 0) {
@@ -40,7 +40,8 @@ export async function recordPayment(order, { amount, method = "cash", paidAt, no
       method: PAYMENT_METHODS.includes(method) ? method : "other",
       paidAt: paidAt ? new Date(paidAt) : new Date(),
       note: String(note || "").slice(0, 200),
-      recordedBy: userId || null
+      recordedBy: userId || null,
+      clientRequestId: clientRequestId || null
     }
   });
   const paid = await syncPaidTotal(order.id, client);

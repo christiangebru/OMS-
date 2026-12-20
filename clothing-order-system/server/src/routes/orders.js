@@ -4,7 +4,7 @@ import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
-import { generateOrderId, generateOrderIdFallback, computeEstimatedCompletion } from "../utils/orderId.js";
+import { generateOrderId, computeEstimatedCompletion } from "../utils/orderId.js";
 import { refreshStatisticSnapshot } from "../utils/stats.js";
 import { DEFAULT_TENANT_ID } from "../config/tenant.js";
 import { normalizePhone, phoneVariants } from "../utils/migrateHelpers.js";
@@ -472,6 +472,15 @@ router.post(
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
+    // A retry of a save that already worked (weak connection) gets the same order back.
+    const requestId = String(req.body.clientRequestId || "").slice(0, 64) || null;
+    const replay = async () => {
+      const made = requestId && (await prisma.order.findUnique({ where: { clientRequestId: requestId } }));
+      if (made) res.status(200).json({ ...(await hydrateOrder(made)), replayed: true });
+      return Boolean(made);
+    };
+    if (await replay()) return;
+
     // Ready-made stock: no customer, no deposit, one garment (and label) per piece.
     const forStock = req.body.forStock === true || req.body.forStock === "true";
     if (forStock) {
@@ -490,7 +499,7 @@ router.post(
     if (!setCheck.ok) return res.status(400).json({ message: setCheck.message });
 
     try {
-      const created = await prisma.$transaction(async (tx) => {
+      const build = async (tx) => {
         const customerId = forStock ? await stockCustomerId(tx) : await resolveCustomerId(req.body, tx);
         const group = await resolveGroup(req.body, tx);
         const itemPayloads = req.body.items.map(normalizeItemPayload);
@@ -555,62 +564,32 @@ router.post(
             : req.body.priority || "NORMAL";
         const groupCode = group ? group.name : req.body.groupCode || "";
 
-        let doc;
-        try {
-          doc = await tx.order.create({
-            data: {
-              tenantId: DEFAULT_TENANT_ID,
-              orderId,
-              customerId,
-              groupId: group?.id || null,
-              groupCode,
-              requiredCompletionDate: due,
-              estimatedProductionCompletion,
-              productionStatus: req.body.productionStatus || "pending",
-              priority,
-              totalAgreedPrice,
-              depositPaid: 0, // set from the deposit payment below
-              totalRevenue,
-              ...discountData,
-              notes: req.body.notes ? String(req.body.notes) : "",
-              partLabelMode: req.body.partLabelMode || "none",
-              forStock,
-              batchName,
-              barcodeValue: generateOrderBarcodeValue(orderId),
-              barcodeGeneratedAt: createdAt,
-              createdBy: req.user.id,
-              lastUpdatedBy: req.user.id
-            }
-          });
-        } catch (dup) {
-          if (dup.code !== "P2002") throw dup;
-          orderId = await generateOrderIdFallback(tx, idPrefix);
-          doc = await tx.order.create({
-            data: {
-              tenantId: DEFAULT_TENANT_ID,
-              orderId,
-              customerId,
-              groupId: group?.id || null,
-              groupCode,
-              requiredCompletionDate: due,
-              estimatedProductionCompletion,
-              productionStatus: req.body.productionStatus || "pending",
-              priority,
-              totalAgreedPrice,
-              depositPaid: 0, // set from the deposit payment below
-              totalRevenue,
-              ...discountData,
-              notes: req.body.notes ? String(req.body.notes) : "",
-              partLabelMode: req.body.partLabelMode || "none",
-              forStock,
-              batchName,
-              barcodeValue: generateOrderBarcodeValue(orderId),
-              barcodeGeneratedAt: createdAt,
-              createdBy: req.user.id,
-              lastUpdatedBy: req.user.id
-            }
-          });
-        }
+        const doc = await tx.order.create({
+          data: {
+            tenantId: DEFAULT_TENANT_ID,
+            orderId,
+            clientRequestId: requestId,
+            customerId,
+            groupId: group?.id || null,
+            groupCode,
+            requiredCompletionDate: due,
+            estimatedProductionCompletion,
+            productionStatus: req.body.productionStatus || "pending",
+            priority,
+            totalAgreedPrice,
+            depositPaid: 0, // set from the deposit payment below
+            totalRevenue,
+            ...discountData,
+            notes: req.body.notes ? String(req.body.notes) : "",
+            partLabelMode: req.body.partLabelMode || "none",
+            forStock,
+            batchName,
+            barcodeValue: generateOrderBarcodeValue(orderId),
+            barcodeGeneratedAt: createdAt,
+            createdBy: req.user.id,
+            lastUpdatedBy: req.user.id
+          }
+        });
 
         await createItemsForOrder(doc, itemPayloads, tx, {
           partLabelMode: req.body.partLabelMode || "none"
@@ -624,7 +603,17 @@ router.post(
         }
         await logProduction(req.user.id, doc, "order_created", null, doc.productionStatus, "", tx);
         return doc;
-      });
+      };
+      let created;
+      // Two saves at once can pick the same order number: start that one again.
+      for (let attempt = 1; !created; attempt += 1) {
+        try {
+          created = await prisma.$transaction(build);
+        } catch (e) {
+          if (e.code !== "P2002" || attempt > 3) throw e;
+          if (await replay()) return;
+        }
+      }
 
       await refreshStatisticSnapshot();
       await autoPlanOrder(created.id);

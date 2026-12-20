@@ -2,6 +2,8 @@ import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
+import { newRequestId } from "@/lib/requestId";
+import { clearOrderDraft, loadOrderDraft, saveOrderDraft } from "@/lib/orderDraft";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining } from "@/lib/api";
@@ -559,6 +561,74 @@ export function NewOrderPage() {
     // drafts is covered by quoteBody
   }, [quoteBody]);
 
+  // The unfinished order survives a reload or a dropped connection.
+  const userId = user?.id || "";
+  const fromLink = ["customerId", "groupId", "reuseItem", "for"].some((k) => params.get(k));
+  const requestId = useRef(newRequestId());
+  const kept = useRef(false);
+  const [restored, setRestored] = useState(false);
+  const snapshot = {
+    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, reuseMode, deposit, depositMethod, due, priority, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
+  };
+
+  useEffect(() => {
+    if (fromLink) return;
+    const saved = loadOrderDraft<typeof snapshot & { requestId: string }>(userId);
+    if (!saved) return;
+    setPhase(saved.phase);
+    setEditStep(saved.editStep);
+    setForWhom(saved.forWhom);
+    setCustomerId(saved.customerId);
+    setCustomerName(saved.customerName);
+    setCustomerPhone(saved.customerPhone);
+    setDrafts(saved.drafts);
+    setEditing(saved.editing);
+    setReuseMode(saved.reuseMode);
+    setDeposit(saved.deposit);
+    setDepositMethod(saved.depositMethod);
+    setDue(saved.due);
+    setPriority(saved.priority);
+    setOrderKind(saved.orderKind);
+    setBatchName(saved.batchName);
+    setGroupMode(saved.groupMode);
+    setGroupId(saved.groupId);
+    setNewGroupName(saved.newGroupName);
+    setNewGroupPerson(saved.newGroupPerson);
+    setNewGroupPhone(saved.newGroupPhone);
+    setNewGroupNotes(saved.newGroupNotes);
+    setUseGroupDue(saved.useGroupDue);
+    setUseGroupPriority(saved.useGroupPriority);
+    setGarmentWizard(saved.garmentWizard);
+    setPendingAudience(saved.pendingAudience);
+    setPendingMaleSet(saved.pendingMaleSet);
+    setPendingAccessories(saved.pendingAccessories);
+    setCollectQueue(saved.collectQueue);
+    setCollectTotal(saved.collectTotal);
+    setPendingFemaleType(saved.pendingFemaleType);
+    setPartLabelMode(saved.partLabelMode);
+    setSavedThisVisit(saved.savedThisVisit);
+    setDesignFrom(saved.designFrom);
+    setDiscountOn(saved.discountOn);
+    requestId.current = saved.requestId;
+    kept.current = true;
+    setRestored(true);
+    if (saved.customerId) {
+      apiJson<Customer>(`/api/customers/${saved.customerId}`).then(setCustomer).catch(() => {});
+    }
+  }, []);
+
+  const snapshotJson = JSON.stringify({ ...snapshot, requestId: requestId.current });
+  const worthKeeping = Boolean(drafts.length || editing || (!fromLink && customerName.trim() && customerPhone.trim()));
+  useEffect(() => {
+    if (worthKeeping) {
+      kept.current = true;
+      saveOrderDraft(userId, snapshotJson);
+    } else if (kept.current) {
+      kept.current = false;
+      clearOrderDraft(userId);
+    }
+  }, [snapshotJson]);
+
   function resetAddSession() {
     setPendingAudience(null);
     setPendingMaleSet("");
@@ -754,6 +824,7 @@ export function NewOrderPage() {
       const created = await apiJson<Order>("/api/orders", {
         method: "POST",
         body: JSON.stringify({
+          clientRequestId: requestId.current,
           forStock: forStock || undefined,
           batchName: forStock && batchName.trim() ? batchName.trim() : undefined,
           customerId: forStock ? undefined : customerId || undefined,
@@ -782,6 +853,13 @@ export function NewOrderPage() {
           useGroupPriority: orderKind === "group" && useGroupPriority
         })
       });
+      clearOrderDraft(userId);
+      kept.current = false;
+      if (created.replayed) {
+        push(`This order was already saved as ${created.orderId}. Edit it if anything has changed.`, "ok");
+        navigate(`/orders/${encodeURIComponent(created.orderId)}`, { replace: true });
+        return;
+      }
       const cid = created.customer?._id || customerId;
       const first = drafts.find((d) => !wearerOf(d) && Object.values(d.measureValues).some(Boolean));
       if (!forStock && cid && first) {
@@ -800,6 +878,8 @@ export function NewOrderPage() {
         if (nextPerson) {
           // Stay in the group: same due date and priority, next person.
           push(`${who} saved · ${created.orderId}. Now the next person.`, "ok");
+          requestId.current = newRequestId();
+          setRestored(false);
           setSavedThisVisit((list) => [...list, created._id]);
           setDesignFrom(created._id);
           setGroupRefresh((n) => n + 1);
@@ -876,6 +956,24 @@ export function NewOrderPage() {
           );
         })}
       </ol>
+
+      {restored && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2">
+          <p className="text-sm text-ink">Your unfinished order is back.</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              if (!window.confirm("Throw away this unfinished order?")) return;
+              clearOrderDraft(userId);
+              window.location.assign("/orders/new");
+            }}
+          >
+            Start over
+          </Button>
+        </div>
+      )}
 
       {err && <ErrorState message={err} />}
 

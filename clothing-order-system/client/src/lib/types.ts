@@ -175,6 +175,8 @@ export interface CustomerSummary {
 }
 
 export interface Order {
+  /** Set on a repeated save: the order the first one made. */
+  replayed?: boolean;
   /** Made for ready-made stock (no customer). */
   forStock?: boolean;
   /** Ready-made batch name, shown instead of a customer. */
