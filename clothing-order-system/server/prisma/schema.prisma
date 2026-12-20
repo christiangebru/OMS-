@@ -119,6 +119,11 @@ model Order {
   depositPaid                   Float     @default(0)
   totalRevenue                  Float     @default(0)
   notes                         String    @default("")
+  /// Cancelled orders are kept (pay and payment history) but leave every work list.
+  cancelledAt                   DateTime?
+  cancelReason                  String    @default("")
+  /// When the customer is due to try it on.
+  fittingDate                   DateTime?
   /// none | all | selected — part labels chosen at the last ordering step
   partLabelMode                 String    @default("none")
   /// Made in the workshop for ready-made stock (no customer); each piece is its own garment with its sale price in unitPrice.
@@ -188,6 +193,10 @@ model OrderItem {
   innerFabricColor   String    @default("")
   /// Who wears it, when not the customer (a family member on the same phone).
   wearerName         String    @default("")
+  /// The customer brought the cloth: no fabric charge.
+  ownFabric          Boolean   @default(false)
+  /// What it is waiting for ("shemma"); "" = nothing. A note only, it blocks nothing.
+  waitingFor         String    @default("")
   /// The woven border: colour and pattern name or number.
   tiletColor         String    @default("")
   tiletPattern       String    @default("")

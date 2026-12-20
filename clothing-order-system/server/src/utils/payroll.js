@@ -29,6 +29,9 @@ import { canonicalStage, expandSkipStages } from "./productionModel.js";
 import { resolveStageSequence } from "./stageSequence.js";
 import { operationalItemBarcode, operationalPartBarcode } from "./barcode.js";
 import { stepDone } from "./partPhase.js";
+import { shopDate } from "./shopDate.js";
+
+export { shopDate };
 
 export const EMBROIDERY_TYPES = [
   { key: "neck_wrists", label: "Neck + wrists" },
@@ -54,13 +57,6 @@ export const RATE_KINDS = ["embroidery", "design", "sewing", "offsite"];
 /** Lines the owner writes by hand. Payments and advances lower the balance. */
 export const OWNER_LINE_TYPES = ["payment", "advance", "correction", "salary"];
 export const PAY_METHODS = ["cash", "bank", "telebirr", "cbe_birr", "other"];
-
-/** The workshop's day: Addis Ababa is UTC+3 all year. */
-const SHOP_OFFSET_MS = 3 * 60 * 60 * 1000;
-
-export function shopDate(at = new Date()) {
-  return new Date(new Date(new Date(at).getTime() + SHOP_OFFSET_MS).toISOString().slice(0, 10));
-}
 
 export function widthBand(cm) {
   const n = Number(cm);

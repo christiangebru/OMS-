@@ -104,6 +104,7 @@ function rowFor(item, order, customer, cps, route, neededBy) {
         innerFabricColor: item.innerFabricColor,
         tiletColor: item.tiletColor,
         tiletPattern: item.tiletPattern,
+        ownFabric: item.ownFabric,
         // Neck and sleeve only mean something on a top (not a netela or a trouser).
         neckType: hasNeckAndSleeve(item) ? item.neckType : "",
         handType: hasNeckAndSleeve(item) ? item.handType : ""
@@ -176,7 +177,7 @@ router.get("/", async (_req, res) => {
     where: {
       // Parts already joined into their garment travel with it.
       NOT: { itemKind: "part", assembledAt: { not: null } },
-      orderRel: { productionStatus: { notIn: ["delivered", "ready_for_pickup"] } }
+      orderRel: { cancelledAt: null, productionStatus: { notIn: ["delivered", "ready_for_pickup"] } }
     },
     include: { checkpoints: true, images: true, orderRel: { include: { customer: true } } }
   });
@@ -225,6 +226,7 @@ router.post(
       include: { checkpoints: true, images: true, orderRel: { include: { customer: true } } }
     });
     if (!item) return res.status(404).json({ message: "Garment not found" });
+    if (item.orderRel.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
     const route = await routeFor(item);
     const cps = item.checkpoints;
     if (openOffSiteCheckpoint(cps)) {

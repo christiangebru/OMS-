@@ -116,7 +116,7 @@ router.get("/:id/workload", param("id").custom(isRecordId), async (req, res) => 
   if (!staff) return res.status(404).json({ message: "Staff not found" });
 
   const active = await prisma.staffAssignment.findMany({
-    where: { staffId: staff.id, completedAt: null },
+    where: { staffId: staff.id, completedAt: null, orderItem: { orderRel: { cancelledAt: null } } },
     include: { orderItem: true }
   });
   const activeCount = active.length;
@@ -167,7 +167,7 @@ router.get("/:id/workload", param("id").custom(isRecordId), async (req, res) => 
     : null;
 
   const openNow = await prisma.stageCheckpoint.findMany({
-    where: { checkedInByStaffId: staff.id, checkedOutAt: null, stage: { notIn: ["RECEIVED", "OFF_SITE"] } },
+    where: { checkedInByStaffId: staff.id, checkedOutAt: null, stage: { notIn: ["RECEIVED", "OFF_SITE"] }, orderItem: { orderRel: { cancelledAt: null } } },
     include: { orderItem: true }
   });
 

@@ -36,6 +36,7 @@ async function moneyState(order) {
 /** Everyone who still owes money (delivered orders included), oldest order first. */
 router.get("/owed", requireCapability("money.view"), async (req, res) => {
   const orders = await prisma.order.findMany({
+    where: { cancelledAt: null },
     orderBy: { createdAt: "asc" },
     include: {
       customer: { select: { id: true, name: true, phone: true, trusted: true } },
@@ -148,6 +149,7 @@ router.post(
     if (bad(req, res)) return;
     const order = await findOrder(req.params.orderId);
     if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
     try {
       const r = await prisma.$transaction((tx) =>
         handOverItems(order, { itemIds: req.body.itemIds.map(String), userId: req.user.id, notes: req.body.notes }, tx)

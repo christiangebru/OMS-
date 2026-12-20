@@ -1,4 +1,4 @@
-import { FormEvent, type ReactNode, useEffect, useState } from "react";
+import { FormEvent, type ReactNode, useEffect, useState, useRef } from "react";
 import { ColorPick } from "@/components/ColorPick";
 import { TiletFields, canHaveTilet } from "@/components/TiletFields";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
@@ -139,6 +139,9 @@ export function OrderEditPage() {
   const [depositPaid, setDepositPaid] = useState(0);
   const [notes, setNotes] = useState("");
   const [barcodeValue, setBarcodeValue] = useState("");
+  const [fittingDate, setFittingDate] = useState("");
+  const [priceReason, setPriceReason] = useState("");
+  const savedPrice = useRef<number | null>(null);
   const [items, setItems] = useState<OrderItem[]>([emptyItem()]);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -173,6 +176,8 @@ export function OrderEditPage() {
         setProductionStatus(o.productionStatus);
         setPriority(o.priority || "NORMAL");
         setTotalAgreedPrice(o.totalAgreedPrice ?? o.totalRevenue ?? 0);
+        savedPrice.current = o.totalAgreedPrice ?? o.totalRevenue ?? 0;
+        setFittingDate(o.fittingDate?.slice(0, 10) || "");
         setDepositPaid(o.depositPaid ?? 0);
         setNotes(o.notes || "");
         setBarcodeValue(o.barcodeValue || "");
@@ -274,6 +279,8 @@ export function OrderEditPage() {
       requiredCompletionDate: new Date(requiredDate).toISOString(),
       priority,
       totalAgreedPrice: Number(totalAgreedPrice),
+      fittingDate: fittingDate || null,
+      priceReason: priceReason.trim() || undefined,
       notes,
       items: items.map((it) => ({
         _id: it._id,
@@ -284,6 +291,7 @@ export function OrderEditPage() {
         color: it.color || "unspecified",
         innerFabricColor: it.innerFabricColor || "",
         wearerName: it.wearerName || "",
+        ownFabric: Boolean(it.ownFabric),
         tiletColor: it.tiletColor || "",
         tiletPattern: it.tiletPattern || "",
         quantity: Number(it.quantity) || 1,
@@ -322,6 +330,8 @@ export function OrderEditPage() {
           body: JSON.stringify(payload)
         });
         setMsg("Order updated.");
+        savedPrice.current = updated.totalAgreedPrice ?? 0;
+        setPriceReason("");
         setBarcodeValue(updated.barcodeValue || "");
         setItems(
           updated.items.map((it) => ({
@@ -419,7 +429,7 @@ export function OrderEditPage() {
       </div>
 
       {!isCreate && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="ui-card px-4 py-3">
             <p className="ui-label">Customer</p>
             {customerId ? (
@@ -532,6 +542,14 @@ export function OrderEditPage() {
               className="ui-input"
             />
           </div>
+          {!isCreate && savedPrice.current !== null && savedPrice.current !== totalAgreedPrice && (
+            <div>
+              <label className="ui-label" htmlFor="price-reason">
+                Why did the price change?
+              </label>
+              <input id="price-reason" required maxLength={200} placeholder="e.g. extra embroidery" value={priceReason} onChange={(e) => setPriceReason(e.target.value)} className="ui-input" />
+            </div>
+          )}
           <div>
             <p className="ui-label">Paid so far</p>
             <p className="mt-2 text-sm font-semibold tabular text-ink">{formatMoney(depositPaid)}</p>
@@ -539,6 +557,12 @@ export function OrderEditPage() {
           </div>
           </>
           )}
+          <div>
+            <label className="ui-label" htmlFor="fitting-date">
+              Fitting date
+            </label>
+            <input id="fitting-date" type="date" value={fittingDate} onChange={(e) => setFittingDate(e.target.value)} className="ui-input" />
+          </div>
           <div>
             <label className="ui-label" htmlFor="order-notes">
               Notes
@@ -638,6 +662,10 @@ export function OrderEditPage() {
                     onPick={(v) => updateItem(index, { color: v })}
                   />
                 </Field>
+                <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+                  <input type="checkbox" checked={Boolean(it.ownFabric)} onChange={(e) => updateItem(index, { ownFabric: e.target.checked })} />
+                  Customer brought the fabric
+                </label>
                 <Field label="Geber (inner) color" small>
                   <ChoiceSelect
                     options={GEBER_OPTIONS}

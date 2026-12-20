@@ -47,11 +47,13 @@ export async function buildOverview(now = new Date()) {
   const windowStart = firstWeek < monthStart ? firstWeek : monthStart;
   const [orders, payments, board] = await Promise.all([
     prisma.order.findMany({
+      where: { cancelledAt: null },
       select: {
         id: true,
         orderId: true,
         createdAt: true,
         requiredCompletionDate: true,
+        fittingDate: true,
         productionStatus: true,
         priority: true,
         totalAgreedPrice: true,
@@ -59,7 +61,7 @@ export async function buildOverview(now = new Date()) {
         forStock: true,
         batchName: true,
         customer: { select: { id: true, name: true, phone: true, trusted: true } },
-        items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true, wearerName: true } }
+        items: { select: { id: true, itemKind: true, parentItemId: true, handedOverAt: true, wearerName: true, clothingType: true, waitingFor: true } }
       }
     }),
     prisma.payment.findMany({
@@ -198,7 +200,65 @@ export async function buildOverview(now = new Date()) {
     }
   }
 
+  // ---- Makers: what is late coming back, or still out with the order nearly due.
+  const stockOrders = new Set(orders.filter((o) => o.forStock).map((o) => o.orderId));
+  const watch = new Map();
+  for (const r of board.items) {
+    if (r.boardStatus !== "off_site") continue;
+    const overdue = Boolean(r.offSiteTrip?.overdue);
+    const orderDue = r.requiredCompletionDate ? new Date(r.requiredCompletionDate) : null;
+    const dueSoon = !stockOrders.has(r.orderId) && orderDue && orderDue < addDays(today, DUE_SOON_DAYS);
+    if (!overdue && !dueSoon) continue;
+    // A garment's parts out with the same person are one line.
+    const key = `${r.parentItemId || r.itemId}|${r.offSiteTrip?.handlerName || ""}`;
+    if (watch.has(key) && !overdue) continue;
+    watch.set(key, {
+      key,
+      orderId: r.orderId,
+      customerName: r.customer?.name || "",
+      clothingType: r.clothingType,
+      handlerName: r.offSiteTrip?.handlerName || "",
+      handlerPhone: r.offSiteTrip?.handlerPhone || "",
+      expectedReturnAt: r.offSiteTrip?.expectedReturnAt || null,
+      orderDue,
+      overdue
+    });
+  }
+  // Late from the maker first, then the soonest order.
+  const makers = [...watch.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.orderDue ?? 0) - (b.orderDue ?? 0));
+
+  // ---- Fittings in the next week, and garments someone noted as waiting.
+  const openOrders = orders.filter((o) => o.productionStatus !== "delivered" && !o.forStock);
+  const fittings = openOrders
+    .filter((o) => o.fittingDate && o.fittingDate >= today && o.fittingDate < addDays(today, DUE_SOON_DAYS))
+    .sort((a, b) => a.fittingDate - b.fittingDate)
+    .map((o) => ({ orderId: o.orderId, customerName: orderDisplayName(o), phone: o.customer?.phone || "", date: o.fittingDate }));
+  const waiting = openOrders.flatMap((o) =>
+    o.items
+      .filter((i) => i.waitingFor && !i.handedOverAt && isTopLevelItem(i))
+      .map((i) => ({ itemId: i.id, orderId: o.orderId, customerName: orderDisplayName(o, o.customer, i.wearerName), clothingType: i.clothingType, waitingFor: i.waitingFor }))
+  );
+
+  // ---- Coming up: garments due each week against what the shop has been finishing.
+  const unfinished = new Map(open.filter((o) => o.state !== "ready").map((o) => [o.orderId, o.garments - o.done]));
+  const coming = Array.from({ length: 6 }, (_, i) => ({ weekStart: addDays(thisWeek, 7 * i), garments: 0 }));
+  for (const o of open) {
+    if (!unfinished.has(o.orderId) || !o.dueDate) continue;
+    // Anything already late counts against this week.
+    const i = Math.max(0, Math.floor((startOfDay(o.dueDate) - thisWeek) / (7 * DAY)));
+    if (i < coming.length) coming[i].garments += unfinished.get(o.orderId);
+  }
+  const finished = await prisma.stageCheckpoint.findMany({
+    where: { stage: "SHOWROOM", checkedInAt: { gte: addDays(today, -28) } },
+    distinct: ["orderItemId"],
+    select: { orderItemId: true }
+  });
+  const perWeek = Math.round(finished.length / 4);
+
   return {
+    fittings,
+    waiting,
+    workload: { weeks: coming, perWeek },
     generatedAt: now,
     orders: {
       open: open.length,
@@ -217,6 +277,7 @@ export async function buildOverview(now = new Date()) {
       toSend: board.items.filter((r) => r.boardStatus === "to_send").length,
       away: board.items.filter((r) => r.boardStatus === "off_site").length,
       needsWorker: board.items.filter((r) => r.boardStatus === "waiting").length,
+      makers,
       workers: [...workers.values()].sort((a, b) => b.working + b.next - (a.working + a.next) || a.name.localeCompare(b.name))
     }
   };

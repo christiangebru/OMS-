@@ -183,7 +183,7 @@ export function CustomerDetailPage() {
   if (!customer) return <ErrorState message={err || "Not found"} />;
 
   const paid = (customer.orders || []).reduce((s, o) => s + (o.depositPaid || 0), 0);
-  const agreed = (customer.orders || []).reduce((s, o) => s + (o.totalAgreedPrice || 0), 0);
+  const agreed = (customer.orders || []).reduce((s, o) => s + ((o.cancelledAt ? o.depositPaid : o.totalAgreedPrice) || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -234,7 +234,7 @@ export function CustomerDetailPage() {
             </span>
           </label>
           )}
-          <div className={money ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
+          <div className={money ? "grid grid-cols-3 gap-2 sm:gap-3" : "grid grid-cols-2 gap-3"}>
             {money && (
               <div className="border border-line bg-surface px-4 py-3">
                 <p className="ui-label">Outstanding</p>
@@ -296,10 +296,10 @@ export function CustomerDetailPage() {
                           {shortOrderId(o.orderId)}
                         </Link>
                       </td>
-                      <td className="capitalize text-xs text-ink-muted">{o.productionStatus}</td>
+                      <td className="capitalize text-xs text-ink-muted">{o.cancelledAt ? "Cancelled" : o.productionStatus}</td>
                       {money && (
                         <td className="tabular text-xs text-ink-muted">
-                          {formatMoney(Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0)))}
+                          {formatMoney(Math.max(0, (o.cancelledAt ? 0 : (o.totalAgreedPrice || 0) - (o.depositPaid || 0))))}
                         </td>
                       )}
                     </tr>
@@ -344,7 +344,7 @@ export function CustomerDetailPage() {
                     </td>
                     <td className="text-xs text-ink-muted">{formatDate(o.createdAt)}</td>
                     <td>
-                      <Badge tone="neutral">{o.productionStatus}</Badge>
+                      <Badge tone="neutral">{o.cancelledAt ? "cancelled" : o.productionStatus}</Badge>
                     </td>
                     {money && (
                       <td className="tabular text-xs text-ink-muted">

@@ -85,6 +85,10 @@ export interface OrderItem {
   fabricType: string;
   color: string;
   innerFabricColor?: string;
+  ownFabric?: boolean;
+  waitingFor?: string;
+  /** "Alteration: …" while the garment is back for one. */
+  alteration?: string;
   tiletColor?: string;
   tiletPattern?: string;
   /** Who wears it, when not the customer. */
@@ -177,6 +181,10 @@ export interface CustomerSummary {
 }
 
 export interface Order {
+  cancelledAt?: string | null;
+  cancelReason?: string;
+  fittingDate?: string | null;
+  priceChanges?: Array<{ at: string; from: number; to: number; reason: string; by: string }>;
   /** Set on a repeated save: the order the first one made. */
   replayed?: boolean;
   /** Made for ready-made stock (no customer). */
@@ -248,6 +256,7 @@ export interface Customer extends CustomerSummary {
   orders?: Array<{
     _id: string;
     orderId: string;
+    cancelledAt?: string | null;
     productionStatus: ProductionStatus;
     priority?: OrderPriority;
     totalAgreedPrice?: number;
@@ -369,6 +378,10 @@ export interface ScanDetails {
   scanKind?: "item" | "order";
   customer: CustomerSummary | null;
   item: {
+    itemKind?: string;
+    waitingFor?: string;
+    alteration?: string;
+    ownFabric?: boolean;
     _id: string;
     clothingCode: string;
     clothingType: string;
@@ -404,6 +417,7 @@ export interface ScanDetails {
     otherItemsSharingGroup: number;
   };
   order: {
+    cancelled?: boolean;
     orderId: string;
     _id: string;
     /** Ready-made piece for the shop (no customer). */
@@ -727,6 +741,7 @@ export interface DashboardBusiness {
 }
 
 export interface QueueItem {
+  waitingFor?: string;
   itemId: string;
   /** Group order this person's order belongs to. */
   group?: { _id: string; name: string } | null;

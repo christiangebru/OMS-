@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { QueueItem, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
 import { partName } from "@/lib/labels";
@@ -35,10 +36,10 @@ export const STATIONS = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING
 export const PLACES = ["new", "storage", "ready", ...STATIONS, "OFF_SITE"];
 
 export function placeLabel(place: string) {
-  if (place === "new") return "Not arrived";
-  if (place === "storage") return "In storage";
-  if (place === "ready") return "Waiting for the next step";
-  if (place === "done") return "Finished";
+  if (place === "new") return t("Not arrived");
+  if (place === "storage") return t("In storage");
+  if (place === "ready") return t("Waiting for the next step");
+  if (place === "done") return t("Finished");
   return stageLabel(place);
 }
 

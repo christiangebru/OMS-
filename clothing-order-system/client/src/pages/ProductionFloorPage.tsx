@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
@@ -93,11 +94,11 @@ export function ProductionFloorPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Floor"
-        description="Where every garment is. Tap one to see its whole order."
+        title={t("Floor")}
+        description={t("Where every garment is. Tap one to see its whole order.")}
         actions={
           <Link to="/scan">
-            <Button size="lg">Scan</Button>
+            <Button size="lg">{t("Scan")}</Button>
           </Link>
         }
       />
@@ -122,7 +123,7 @@ export function ProductionFloorPage() {
               view === key ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-ink-muted"
             )}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       {lateCount > 0 && (
@@ -135,7 +136,7 @@ export function ProductionFloorPage() {
             lateOnly ? "border-red-300 bg-red-50 text-red-800" : "border-line bg-surface text-ink-muted"
           )}
         >
-          {lateOnly ? "Showing late only · show all" : `${lateCount} late`}
+          {lateOnly ? t("Showing late only · show all") : t("{n} late", { n: lateCount })}
         </button>
       )}
       </div>
@@ -159,19 +160,19 @@ export function ProductionFloorPage() {
       )}
 
       {groups.length === 0 ? (
-        <EmptyState title="Nothing in production" body="New orders appear here once they are created." />
+        <EmptyState title={t("Nothing in production")} body="New orders appear here once they are created." />
       ) : view === "workers" ? (
         <WorkersView groups={groups} items={items} onOpen={setDetail} />
       ) : (
         <div className="-mx-4 overflow-x-auto px-4 pb-2">
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-5 sm:flex-row sm:gap-3">
             {places.map((place) => {
               const cards = stackGroups(groups.filter((g) => g.place === place));
               const ready = place === "ready";
               return (
                 <section
                   key={place}
-                  className={clsx("shrink-0", cards.length ? "w-[232px] lg:min-w-[232px] lg:flex-1" : "w-[132px]")}
+                  className={clsx("shrink-0", cards.length ? "sm:w-[232px] lg:min-w-[232px] lg:flex-1" : "hidden sm:block sm:w-[132px]")}
                 >
                   <div
                     className={clsx(
@@ -191,7 +192,7 @@ export function ProductionFloorPage() {
                     </span>
                   </div>
                   {PLACE_HINT[place] && cards.length > 0 && (
-                    <p className="mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{PLACE_HINT[place]}</p>
+                    <p className="mb-2 px-0.5 text-[11px] leading-snug text-ink-muted">{t(PLACE_HINT[place])}</p>
                   )}
                   <ul className="space-y-2">
                     {cards.map(({ g, count }) => (
@@ -207,7 +208,7 @@ export function ProductionFloorPage() {
                         />
                       </li>
                     ))}
-                    {!cards.length && <li className="px-0.5 text-xs text-ink-faint">Empty</li>}
+                    {!cards.length && <li className="px-0.5 text-xs text-ink-faint">{t("Empty")}</li>}
                   </ul>
                 </section>
               );
@@ -241,18 +242,18 @@ function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent"
     const back = trip?.expectedReturnAt ? ` · back ${formatDate(trip.expectedReturnAt)}` : "";
     return { icon: "↗", text: `With ${trip?.handlerName || "outside"}${back}`, tone: "plain" };
   }
-  if (g.place === "new") return { icon: "○", text: "Not arrived yet", tone: "muted" };
+  if (g.place === "new") return { icon: "○", text: t("Not arrived yet"), tone: "muted" };
   if (g.place === "storage" || g.place === "ready") {
     const next = row.nextStage;
     const planned = (g.lead.plan || []).find((st) => st.stage === next)?.staff?.name;
-    const to = !next ? "next step" : next === "OFF_SITE" ? "send off-site" : stageLabel(next);
-    const done = g.place === "ready" ? (row.lastDone === "OFF_SITE" ? `${lastDoneLabel(row.lastDone)} · ` : `${lastDoneLabel(row.lastDone)} done · `) : "";
-    return { icon: g.place === "ready" ? "✓" : "→", text: `${done}next: ${to}${planned ? ` · ${planned}` : ""}`, tone: g.place === "ready" ? "accent" : "plain" };
+    const to = !next ? t("Next step") : next === "OFF_SITE" ? t("Off-site") : stageLabel(next);
+    const done = g.place === "ready" ? (row.lastDone === "OFF_SITE" ? `${lastDoneLabel(row.lastDone)} · ` : `${t("{step} done", { step: lastDoneLabel(row.lastDone) })} · `) : "";
+    return { icon: g.place === "ready" ? "✓" : "→", text: `${done}${t("Next: {to}", { to })}${planned ? ` · ${planned}` : ""}`, tone: g.place === "ready" ? "accent" : "plain" };
   }
   const piled = g.rows.find((r) => r.started === false);
   if (piled?.holder) return { icon: "◷", text: `In ${piled.holder.name}'s pile · #${piled.pilePosition || "?"}`, tone: "muted" };
   const who = workerOf(g);
-  return { icon: "●", text: who ? `${who} working on it` : "At the station", tone: "accent" };
+  return { icon: "●", text: who ? t("{name} working on it", { name: who }) : "At the station", tone: "accent" };
 }
 
 /**
@@ -331,6 +332,11 @@ function FloorCard({
           {typeName(g.title)}
           {accessory && <span className="ml-1 text-[10px] uppercase tracking-wide text-ink-faint">· accessory</span>}
         </p>
+        {lead.waitingFor && (
+          <p className="mt-1 truncate text-xs font-semibold text-amber-800">
+            {t("Waiting for")} {lead.waitingFor}
+          </p>
+        )}
         {g.isParts && family.length > 0 && (
           <ul className="mt-2 space-y-0.5 rounded bg-canvas px-2 py-1.5" aria-label="Where each part is">
             {family.map((r) => {
@@ -373,7 +379,7 @@ function FloorCard({
           className="w-full border-t border-line px-3 py-1.5 text-left text-xs font-semibold text-ink-muted hover:bg-canvas hover:text-accent"
           aria-pressed={lit && Boolean(linked?.pinned)}
         >
-          {lit && linked?.pinned ? "✕ Stop showing the order" : `⛓ Show the whole order (${onFloor} on the floor)`}
+          {lit && linked?.pinned ? t("✕ Stop showing the order") : `⛓ ${t("Show the whole order ({n})", { n: onFloor })}`}
         </button>
       )}
     </div>
@@ -542,14 +548,14 @@ function WorkersView({ groups, items, onOpen }: { groups: BoardGroup[]; items: Q
           <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
             <h2 className="font-semibold text-ink">{c.name}</h2>
             <span className="text-xs text-ink-muted">
-              {c.working.length ? "Working" : "Free"} · {c.pile.length} in pile
+              {c.working.length ? t("Working") : t("Free")} · {c.pile.length} in pile
             </span>
           </div>
-          <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Working on</p>
+          <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">{t("Working on")}</p>
           {c.working.length ? (
             c.working.map((g) => <WorkerRow key={g.key} g={g} onOpen={onOpen} />)
           ) : (
-            <p className="text-xs text-ink-faint">Nothing right now</p>
+            <p className="text-xs text-ink-faint">{t("Nothing right now")}</p>
           )}
           {c.pile.length > 0 && (
             <>

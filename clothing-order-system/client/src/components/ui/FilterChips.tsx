@@ -14,7 +14,7 @@ export function FilterChips<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label={ariaLabel}>
+    <div className="-mx-1 flex flex-wrap gap-1.5 px-1 pb-1" role="tablist" aria-label={ariaLabel}>
       {options.map((opt) => {
         const on = value === opt.id;
         return (

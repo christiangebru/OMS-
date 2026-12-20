@@ -1,0 +1,5 @@
+ALTER TABLE "orders" ADD COLUMN "cancelledAt" TIMESTAMP(3);
+ALTER TABLE "orders" ADD COLUMN "cancelReason" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "orders" ADD COLUMN "fittingDate" TIMESTAMP(3);
+ALTER TABLE "order_items" ADD COLUMN "ownFabric" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "order_items" ADD COLUMN "waitingFor" TEXT NOT NULL DEFAULT '';

@@ -50,7 +50,7 @@ router.get("/summary", requireCapability("money.totals"), async (_req, res) => {
 
 router.get("/notifications", async (_req, res) => {
   const orders = await prisma.order.findMany({
-    where: { productionStatus: { notIn: ["completed", "ready_to_pack", "ready_for_pickup", "delivered"] } }
+    where: { cancelledAt: null, productionStatus: { notIn: ["completed", "ready_to_pack", "ready_for_pickup", "delivered"] } }
   });
 
   const customerIds = [...new Set(orders.map((o) => o.customerId).filter(Boolean))];
@@ -102,7 +102,7 @@ router.get("/overview", requireCapability("dashboard"), async (req, res) => {
     if (!hasCapability(role, "money.totals")) data.money = null;
     // The front desk gets no workshop internals: no workers, no what-goes-to-makers counts.
     if (!hasCapability(role, "staff.read")) {
-      data.workshop = { stages: data.workshop.stages, toSend: 0, away: 0, needsWorker: 0, workers: [] };
+      data.workshop = { stages: data.workshop.stages, toSend: 0, away: 0, needsWorker: 0, makers: [], workers: [] };
     }
     res.json(data);
   } catch (err) {
@@ -279,11 +279,12 @@ router.get("/business", requireCapability("money.totals"), async (req, res) => {
     const [ordersInRange, allOpen, customersInRange, customerCount, logs, checkpointsToday, paymentsInRange] =
       await Promise.all([
         prisma.order.findMany({
-          where: { createdAt: { gte: from, lte: to } },
+          where: { cancelledAt: null, createdAt: { gte: from, lte: to } },
           include: { customer: true, items: true }
         }),
         // Every order, delivered ones too: money can still be owed after handover.
         prisma.order.findMany({
+          where: { cancelledAt: null },
           select: {
             totalAgreedPrice: true,
             depositPaid: true,

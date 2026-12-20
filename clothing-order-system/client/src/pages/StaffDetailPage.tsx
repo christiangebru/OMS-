@@ -164,7 +164,7 @@ export function StaffDetailPage() {
       />
       {err && <ErrorState message={err} />}
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Metric label="Active" value={work?.activeAssignmentCount ?? "—"} />
         <Metric label="Completed" value={work?.completedAssignmentCount ?? "—"} />
         <Metric label="Overdue" value={work?.overdueAssignmentCount ?? "—"} warn={(work?.overdueAssignmentCount || 0) > 0} />

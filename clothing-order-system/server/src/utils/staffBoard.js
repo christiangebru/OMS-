@@ -9,7 +9,7 @@ export async function attachStaffBoard(prisma, staffList) {
 
   const [activeAsg, completedGroups, openCheckpoints] = await Promise.all([
     prisma.staffAssignment.findMany({
-      where: { staffId: { in: ids }, completedAt: null },
+      where: { staffId: { in: ids }, completedAt: null, orderItem: { orderRel: { cancelledAt: null } } },
       include: { orderItem: true },
       orderBy: { assignedAt: "desc" }
     }),
@@ -19,7 +19,7 @@ export async function attachStaffBoard(prisma, staffList) {
       _count: { _all: true }
     }),
     prisma.stageCheckpoint.findMany({
-      where: { checkedInByStaffId: { in: ids }, checkedOutAt: null, stage: { notIn: ["RECEIVED", "OFF_SITE"] } },
+      where: { checkedInByStaffId: { in: ids }, checkedOutAt: null, stage: { notIn: ["RECEIVED", "OFF_SITE"] }, orderItem: { orderRel: { cancelledAt: null } } },
       include: { orderItem: true }
     })
   ]);

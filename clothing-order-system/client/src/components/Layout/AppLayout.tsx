@@ -13,8 +13,8 @@ export function AppLayout() {
         <div className="print:hidden">
           <Header />
         </div>
-        <main className="flex-1 overflow-auto bg-canvas p-4 sm:p-6 lg:p-8 print:overflow-visible print:bg-white print:p-0">
-          <div className="mx-auto max-w-7xl animate-fade-in print:max-w-none print:bg-white">
+        <main className="flex-1 overflow-auto bg-canvas p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 print:overflow-visible print:bg-white print:p-0">
+          <div className="mx-auto max-w-7xl print:max-w-none print:bg-white">
             <PageErrorBoundary>
               <Outlet />
             </PageErrorBoundary>

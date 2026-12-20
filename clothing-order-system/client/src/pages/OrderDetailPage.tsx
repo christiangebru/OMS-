@@ -13,6 +13,7 @@ import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
 import { canWriteOrders, canSee, canDeleteOrders, canSeeMoney } from "@/lib/roles";
 import { RowActions } from "@/components/RowActions";
+import { CancelOrder } from "@/components/CancelOrder";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HandOverPanel } from "@/components/HandOverPanel";
 import { typeName } from "@/lib/format";
@@ -119,7 +120,7 @@ export function OrderDetailPage() {
         }
       />
 
-      <section className={clsx("grid gap-px overflow-hidden border border-line bg-line sm:grid-cols-2", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+      <section className={clsx("grid grid-cols-2 gap-px overflow-hidden border border-line bg-line", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <Fact
           label={order.forStock ? "For" : "Customer"}
           value={
@@ -169,6 +170,22 @@ export function OrderDetailPage() {
           />
         )}
       </section>
+
+      {(canDelete || order.cancelledAt) && !order.forStock && <CancelOrder order={order} onDone={reload} />}
+
+      {order.fittingDate && !order.cancelledAt && <p className="text-sm text-ink">Fitting on {formatDate(order.fittingDate)}</p>}
+
+      {money && Boolean(order.priceChanges?.length) && (
+        <ul className="space-y-1 text-sm text-ink-muted">
+          {order.priceChanges!.map((c) => (
+            <li key={c.at}>
+              Price {formatMoney(c.from)} to {formatMoney(c.to)} on {formatDate(c.at)}
+              {c.reason ? `: ${c.reason}` : ""}
+              {c.by ? ` (${c.by})` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {money && Boolean(order.discountAmount) && (
         <p className="text-sm text-ink-muted">

@@ -29,7 +29,7 @@ import {
 import { resolveRequestedStage } from "../utils/stageSequence.js";
 import { OFF_SITE_STAGE, openOffSiteCheckpoint, pendingOffSiteWindow, offSiteWindows } from "../utils/offSite.js";
 import { packOrder, deliverPackedOrder, packagingMessage } from "../utils/orderPack.js";
-import { itemOffSiteStages } from "../utils/offSite.js";
+import { itemOffSiteStages, isOutsourcedRoute } from "../utils/offSite.js";
 import { joinPartsForTrip, partWaitsFor } from "../utils/partPhase.js";
 import { recordPayForCheckpoint } from "../utils/payroll.js";
 
@@ -203,6 +203,10 @@ router.post(
       const adminOverride = Boolean(req.body.adminOverride);
       const userRole = req.user?.role;
       const staffId = req.body.staffId || null;
+
+      const orderDbId = target.kind === "order" ? target.order.id : target.item.order;
+      const scanned = await prisma.order.findUnique({ where: { id: orderDbId }, select: { cancelledAt: true } });
+      if (scanned?.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
 
       if (adminOverride && !["owner", "admin", "manager"].includes(userRole)) {
         return res.status(403).json({ message: "Only admin/manager can override stage sequence" });
@@ -550,6 +554,84 @@ router.post(
  * offSite=true sends that stage out, offSite=false keeps it in the shop.
  * The clothing type's off-site stages stay a default only.
  */
+/** Steps a shop worker can redo on a garment (a maker's trip is sent from Off-site). */
+const REDO_STAGES = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"];
+
+/**
+ * After a fitting: put a finished step back on a worker's pile. The history
+ * stays, and a step already paid is not paid again (see payroll "redone").
+ */
+router.post(
+  "/items/:id/send-back",
+  requireCapability("scan"),
+  param("id").custom(isRecordId),
+  body("stage").isIn(REDO_STAGES),
+  body("staffId").custom(isRecordId),
+  body("reason").trim().notEmpty(),
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ message: "Choose the step and the worker, and say what to change." });
+    const item = await prisma.orderItem.findUnique({ where: { id: req.params.id }, include: { orderRel: true, checkpoints: true } });
+    if (!item || item.parentItemId) return res.status(404).json({ message: "Garment not found" });
+    const order = item.orderRel;
+    if (order.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
+    const { stage, staffId } = req.body;
+    const { stageSequence, offSiteStages } = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
+    const finished = item.checkpoints.some((c) => c.stage === "SHOWROOM") || Boolean(item.handedOverAt);
+    const doneHere = item.checkpoints.some((c) => c.checkedOutAt && stageAliases(stage).includes(c.stage));
+    // An outside-made garment can still be altered by a worker in the shop.
+    const outsideMade = finished && isOutsourcedRoute(stageSequence, itemOffSiteStages(item, offSiteStages));
+    if (!outsideMade && !(doneHere || (finished && stageSequence.includes(stage)))) {
+      return res.status(400).json({ message: "That step has not been done on this garment." });
+    }
+    if (item.checkpoints.some((c) => !c.checkedOutAt && c.stage !== "SHOWROOM" && c.stage !== "RECEIVED")) {
+      return res.status(400).json({ message: "Scan it out of where it is now first." });
+    }
+    try {
+      await assertStaffForStage(staffId, stage, { requireOnDuty: true });
+      const { working } = await workerPile(staffId);
+      await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        await tx.stageCheckpoint.updateMany({
+          where: { orderItemId: item.id, stage: { in: ["SHOWROOM", "RECEIVED"] }, checkedOutAt: null },
+          data: { checkedOutAt: now }
+        });
+        await tx.stageCheckpoint.create({
+          data: {
+            orderItemId: item.id,
+            stage,
+            checkedInAt: now,
+            checkedInByStaffId: staffId,
+            startedAt: working.length ? null : now,
+            notes: `Alteration: ${String(req.body.reason).trim().slice(0, 200)}`
+          }
+        });
+        await upsertAssignment(tx, { staffId, orderItemId: item.id, stage });
+        // Back in the workshop: no longer handed over or packed.
+        await tx.orderItem.updateMany({ where: { OR: [{ id: item.id }, { parentItemId: item.id }] }, data: { handedOverAt: null } });
+        await tx.order.update({ where: { id: order.id }, data: { packedAt: null, productionStatus: "pending" } });
+        await syncOrderStatusFromItems(order.id, req.user.id, tx);
+        await tx.productionLog.create({
+          data: {
+            orderId: order.orderId,
+            mongoOrderId: order.id,
+            userId: req.user.id,
+            action: "send_back",
+            toStatus: stage,
+            notes: String(req.body.reason).trim().slice(0, 200),
+            metadata: { itemId: item.id, stage, staffId }
+          }
+        });
+      });
+      await refreshStaffPresence(staffId);
+      res.json({ ok: true, scanDetails: await buildScanDetails(item.id) });
+    } catch (e) {
+      if (e.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  }
+);
+
 /**
  * First scan: the garment (with its label) arrived at the manager. It is a
  * mark, not a station: it goes to storage until it is given to a worker.

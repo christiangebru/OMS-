@@ -3,13 +3,14 @@ import { Link } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
 import type { QueueItem } from "@/lib/types";
 import { PRODUCTION_STAGES } from "@/lib/types";
-import { formatMoney, shortOrderId, stageLabel } from "@/lib/format";
+import { formatDate, formatMoney, shortOrderId, stageLabel, typeName } from "@/lib/format";
 import { ErrorState, Skeleton, EmptyState } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { isFloorRole, canWriteOrders, isManagerRole } from "@/lib/roles";
 import { useAuth } from "@/context/AuthContext";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import clsx from "clsx";
+import { StageIcon } from "@/components/StageIcon";
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -48,11 +49,26 @@ interface Overview {
     balance: number;
     at: string | null;
   }>;
+  fittings?: Array<{ orderId: string; customerName: string; phone: string; date: string }>;
+  waiting?: Array<{ itemId: string; orderId: string; customerName: string; clothingType: string; waitingFor: string }>;
+  workload?: { weeks: Array<{ weekStart: string; garments: number }>; perWeek: number };
   workshop: {
     stages: Array<{ stage: string; count: number; late: number }>;
     toSend: number;
     away: number;
     needsWorker: number;
+    /** Out with a maker and late back, or with the order nearly due. */
+    makers?: Array<{
+      key: string;
+      orderId: string;
+      customerName: string;
+      clothingType: string;
+      handlerName: string;
+      handlerPhone: string;
+      expectedReturnAt: string | null;
+      orderDue: string | null;
+      overdue: boolean;
+    }>;
     workers: Array<{ _id: string; name: string; working: number; next: number; late: number }>;
   };
 }
@@ -112,9 +128,6 @@ function OfficeDashboard() {
           <h1 className="text-2xl font-semibold tracking-tight text-ink">{greeting(user?.name)}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {today}
-            {data &&
-              ` · ${plural(data.orders.open, "open order")} · ${data.orders.inProduction} in production · ${data.orders.notStarted} not started` +
-                (data.orders.newToday ? ` · ${data.orders.newToday} new today` : "")}
           </p>
         </div>
         <div className="flex gap-2">
@@ -133,252 +146,363 @@ function OfficeDashboard() {
         <ErrorState title="Overview unavailable" message={err} onRetry={load} />
       ) : !data ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
-            ))}
-          </div>
           <Skeleton className="h-72" />
+          <Skeleton className="h-52" />
         </div>
       ) : (
         <>
-          <Pulse data={data} kind={kind} />
-          {kind === "workshop" ? (
-            <>
-              <Workshop workshop={data.workshop} crew />
-              <Attention rows={data.attention} />
-            </>
-          ) : kind === "front" ? (
-            <Attention rows={data.attention} readyFirst />
-          ) : (
-            <>
-              {data.money ? (
-                <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-                  <Attention rows={data.attention} />
-                  <Money money={data.money} />
-                </div>
-              ) : (
-                <Attention rows={data.attention} />
-              )}
-              <Workshop workshop={data.workshop} crew={isManagerRole(user?.role)} />
-            </>
-          )}
+          <Health data={data} readyFirst={kind === "front"} />
+          {kind !== "front" && <Pipeline workshop={data.workshop} />}
+          <div className={clsx("grid items-start gap-4", data.money && "xl:grid-cols-[1.6fr_1fr]")}>
+            <Workload workload={data.workload} />
+            {data.money && <Money money={data.money} />}
+          </div>
+          {(kind === "workshop" || isManagerRole(user?.role)) && <Crew workers={data.workshop.workers} />}
         </>
       )}
     </div>
   );
 }
 
-/** Tiles that answer "are we OK?" at a glance (money only for the owner). */
-function Pulse({ data, kind }: { data: Overview; kind: HomeKind }) {
-  const { orders, money, workshop } = data;
-  if (kind === "workshop") {
-    return (
-      <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile
-          to="/production"
-          tone={orders.late ? "bad" : "good"}
-          label="Late"
-          value={orders.late ? plural(orders.late, "order") : "Nothing late"}
-          note={orders.late ? "Past the due date, not finished" : "Every order is on time"}
-        />
-        <Tile
-          to="/distribution"
-          tone={workshop.needsWorker ? "warn" : "good"}
-          label="Need a worker"
-          value={workshop.needsWorker ? String(workshop.needsWorker) : "All covered"}
-          note={workshop.needsWorker ? "garments waiting for a worker" : "Every garment has a worker"}
-        />
-        <Tile
-          to="/off-site"
-          tone={workshop.toSend ? "warn" : "neutral"}
-          label="To send to makers"
-          value={workshop.toSend ? String(workshop.toSend) : "Nothing to send"}
-          note={workshop.toSend ? "garments to send — pick the maker" : "Nothing waiting to go out"}
-        />
-        <Tile
-          to="/off-site"
-          tone="neutral"
-          label="Away at makers"
-          value={workshop.away ? String(workshop.away) : "None away"}
-          note={workshop.away ? "garments waiting to come back" : "Everything is in the workshop"}
-        />
-      </section>
-    );
-  }
-  if (kind === "front") {
-    return (
-      <section aria-label="At a glance" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Tile
-          to="/orders?lane=ready"
-          tone={orders.ready ? "good" : "neutral"}
-          label="Ready to hand over"
-          value={plural(orders.ready, "order")}
-          note={orders.ready ? "Finished — call the customer" : "Nothing waiting for pickup"}
-        />
-        <Tile
-          to="/orders?lane=week"
-          tone={orders.due ? "warn" : "neutral"}
-          label="Due this week"
-          value={plural(orders.due, "order")}
-          note={orders.due ? "Customers coming soon" : "Nothing else due in the next 7 days"}
-        />
-        <Tile
-          to="/orders?lane=overdue"
-          tone={orders.late ? "bad" : "good"}
-          label="Late"
-          value={orders.late ? plural(orders.late, "order") : "Nothing late"}
-          note={orders.late ? "Past the due date — let the customer know" : "Every order is on time"}
-        />
-      </section>
-    );
-  }
+type Row = {
+  key: string;
+  to: string;
+  title: string;
+  detail: string;
+  tag?: string;
+  tone?: "bad" | "warn" | "good";
+  phone?: string;
+  /** Share of the order's garments that are done. */
+  progress?: number;
+};
+
+const TAG = {
+  bad: "bg-red-50 text-red-800 ring-red-200",
+  warn: "bg-amber-50 text-amber-900 ring-amber-200",
+  good: "bg-accent-soft text-accent ring-accent/20"
+} as const;
+
+function orderRow(r: Overview["attention"][number]): Row {
+  const days = Math.abs(r.daysLeft ?? 0);
+  const made = r.state === "ready" ? `${plural(r.garments, "garment")} finished` : `${r.done} of ${r.garments} done${r.at ? `, now at ${stageLabel(r.at).toLowerCase()}` : ""}`;
+  const rush = r.priority && r.priority.toLowerCase() !== "normal" ? `${r.priority.charAt(0)}${r.priority.slice(1).toLowerCase()}. ` : "";
+  return {
+    key: r.orderId,
+    to: `/orders/${encodeURIComponent(r.orderId)}`,
+    title: r.customer?.name || shortOrderId(r.orderId),
+    detail: `${rush}${made}${r.balance > 0 ? `. ${formatMoney(r.balance)} to pay` : ""}`,
+    tag:
+      r.state === "ready"
+        ? "Ready"
+        : r.state === "late"
+          ? days ? `${plural(days, "day")} late` : "Due today"
+          : (r.daysLeft ?? 0) <= 0 ? "Due today" : r.daysLeft === 1 ? "Tomorrow" : `In ${r.daysLeft} days`,
+    tone: r.state === "ready" ? "good" : r.state === "late" ? "bad" : "warn",
+    phone: r.customer?.phone,
+    progress: r.state === "ready" ? 1 : r.done / Math.max(1, r.garments)
+  };
+}
+
+const CARD = "rounded-2xl border border-line bg-surface p-5";
+
+type Slice = { id: string; label: string; n: number; color: string };
+
+/** The open orders as one ring: how much of the work is in trouble, at a glance. */
+function Ring({ slices, total, picked, onPick }: { slices: Slice[]; total: number; picked: string; onPick: (id: string) => void }) {
+  const R = 70;
+  const C = 2 * Math.PI * R;
+  const shown = slices.filter((x) => x.n > 0);
+  const gap = shown.length > 1 ? 3 : 0;
+  let at = 0;
   return (
-    <section aria-label="At a glance" className={clsx("grid gap-3", money ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
-      <Tile
-        to="/orders?lane=overdue"
-        tone={orders.late ? "bad" : "good"}
-        label="Late"
-        value={orders.late ? plural(orders.late, "order") : "Nothing late"}
-        note={orders.late ? "Past the due date, not finished" : "Every order is on time"}
-      />
-      <Tile
-        to="/orders?lane=week"
-        tone={orders.due ? "warn" : "neutral"}
-        label="Due this week"
-        value={plural(orders.due, "order")}
-        note={orders.due ? "Not finished yet — keep them moving" : "Nothing else due in the next 7 days"}
-      />
-      <Tile
-        to="/orders?lane=ready"
-        tone={orders.ready ? "good" : "neutral"}
-        label="Ready to hand over"
-        value={plural(orders.ready, "order")}
-        note={orders.ready ? "Finished — call the customer" : "Nothing waiting for pickup"}
-      />
-      {money && (
-      <Tile
-        to="/owed"
-        tone={money.owed ? "warn" : "good"}
-        label="To collect"
-        value={formatMoney(money.owed)}
-        note={
-          money.owed
-            ? `${plural(money.owedOrders, "order")}${money.owedAfterHandover ? ` · ${formatMoney(money.owedAfterHandover)} already handed over` : ""}`
-            : "Everyone has paid"
-        }
-      />
-      )}
+    <div className="relative mx-auto h-48 w-48 shrink-0">
+      <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" role="img" aria-label={slices.map((x) => `${x.n} ${x.label}`).join(", ")}>
+        <circle cx="90" cy="90" r={R} fill="none" strokeWidth="22" className="stroke-canvas" />
+        {shown.map((x) => {
+          const len = (x.n / Math.max(1, total)) * C;
+          const start = at;
+          at += len;
+          return (
+            <circle
+              key={x.id}
+              cx="90"
+              cy="90"
+              r={R}
+              fill="none"
+              stroke={x.color}
+              strokeWidth={picked === x.id ? 28 : 22}
+              strokeDasharray={`${Math.max(1, len - gap)} ${C}`}
+              strokeDashoffset={-start}
+              className="cursor-pointer transition-all"
+              onClick={() => onPick(x.id)}
+            >
+              <title>{`${x.label}: ${x.n}`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-4xl font-semibold text-ink">{total}</span>
+        <span className="text-sm text-ink-muted">open orders</span>
+      </div>
+    </div>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w.charAt(0))
+    .join("")
+    .toUpperCase();
+
+/** The ring says how things stand; tapping a part of it shows who is in that part. */
+function Health({ data, readyFirst }: { data: Overview; readyFirst?: boolean }) {
+  const orders = (state: OrderState) => data.attention.filter((r) => r.state === state).map(orderRow);
+  const late = {
+    id: "late", label: "Late orders", hint: "Past the due date. Finish these first and tell the customer.",
+    empty: "No order is late.", rows: orders("late"), tone: "text-red-800"
+  };
+  const ready = {
+    id: "ready", label: "Ready to collect", hint: "Finished. Call the customer to pick up.",
+    empty: "Nothing is waiting for pickup.", rows: orders("ready"), tone: "text-accent"
+  };
+  const tabs = [
+    ...(readyFirst ? [ready, late] : [late, ready]),
+    {
+      id: "due", label: "Due this week", hint: "Due in the next 7 days and not finished.",
+      empty: "Nothing else is due this week.", rows: orders("due"), tone: "text-ink"
+    },
+    {
+      id: "makers", label: "Call the maker", hint: "Late coming back, or still out when the order is nearly due.",
+      empty: "", tone: "text-red-800",
+      rows: (data.workshop.makers || []).map((m): Row => ({
+        key: m.key,
+        to: `/orders/${encodeURIComponent(m.orderId)}`,
+        title: m.handlerName || "Maker not named",
+        detail: `Has the ${typeName(m.clothingType).toLowerCase()} for ${m.customerName || "the shop"}. ${m.expectedReturnAt ? `Due back ${formatDate(m.expectedReturnAt)}` : "No return date"}${m.orderDue ? `, order due ${formatDate(m.orderDue)}` : ""}.`,
+        tag: m.overdue ? "Late back" : "At risk",
+        tone: m.overdue ? "bad" : "warn",
+        phone: m.handlerPhone
+      }))
+    },
+    {
+      id: "fittings", label: "Fittings", hint: "Customers coming to try on in the next 7 days.",
+      empty: "", tone: "text-ink",
+      rows: (data.fittings || []).map((f): Row => ({
+        key: f.orderId, to: `/orders/${encodeURIComponent(f.orderId)}`, title: f.customerName, detail: `Fitting on ${formatDate(f.date)}`, phone: f.phone
+      }))
+    },
+    {
+      id: "waiting", label: "Waiting for material", hint: "Held up until something arrives.",
+      empty: "", tone: "text-ink",
+      rows: (data.waiting || []).map((w): Row => ({
+        key: w.itemId, to: `/garments/${encodeURIComponent(w.itemId)}`, title: w.customerName,
+        detail: `${typeName(w.clothingType)} needs ${w.waitingFor}`
+      }))
+    }
+  ].filter((t) => t.rows.length || t.empty);
+
+  const count = (id: string) => tabs.find((x) => x.id === id)?.rows.length || 0;
+  const total = data.orders.open;
+  const slices: Slice[] = [
+    { id: "late", label: "Late", n: count("late"), color: "#B42318" },
+    { id: "due", label: "Due this week", n: count("due"), color: "#D08A1E" },
+    { id: "ready", label: "Ready to collect", n: count("ready"), color: "#3E5C48" },
+    { id: "rest", label: "On time", n: Math.max(0, total - count("late") - count("due") - count("ready")), color: "#D4CBBC" }
+  ];
+  const extras = tabs.filter((x) => ["makers", "fittings", "waiting"].includes(x.id));
+
+  const [picked, setPicked] = useState("");
+  const [all, setAll] = useState(false);
+  const open = tabs.find((x) => x.id === picked) || tabs.find((x) => x.rows.length) || tabs[0];
+  const pick = (id: string) => {
+    if (id === "rest") return;
+    setPicked(id);
+    setAll(false);
+  };
+  const LIMIT = 4;
+
+  return (
+    <section aria-label="How the orders stand" className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className={clsx(CARD, "space-y-5")}>
+        <div className="flex flex-col items-center gap-5 sm:flex-row lg:flex-col 2xl:flex-row">
+          <Ring slices={slices} total={total} picked={open.id} onPick={pick} />
+          <ul className="w-full space-y-1">
+            {slices.map((x) => (
+              <li key={x.id}>
+                <button
+                  type="button"
+                  disabled={x.id === "rest"}
+                  aria-pressed={open.id === x.id}
+                  onClick={() => pick(x.id)}
+                  className={clsx("flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left", open.id === x.id ? "bg-canvas" : x.id !== "rest" && "hover:bg-canvas")}
+                >
+                  <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: x.color }} />
+                  <span className="min-w-0 flex-1 text-sm text-ink">{x.label}</span>
+                  <span className="text-lg font-semibold tabular text-ink">{x.n}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {extras.length > 0 && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2 border-t border-line pt-4">
+            {extras.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={open.id === x.id}
+                onClick={() => pick(x.id)}
+                className={clsx("rounded-xl px-3 py-3 text-left", open.id === x.id ? "bg-accent-soft ring-1 ring-accent" : "bg-canvas hover:bg-accent-soft")}
+              >
+                <span className="flex items-center gap-2 text-ink">
+                  <StageIcon stage={x.id === "makers" ? "OFF_SITE" : x.id === "fittings" ? "FINAL_SEWING" : "DESIGN"} className="h-5 w-5" />
+                  <span className="text-2xl font-semibold tabular">{x.rows.length}</span>
+                </span>
+                <span className="mt-1 block text-xs text-ink-muted">{x.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={CARD}>
+        <h2 className="text-base font-semibold text-ink">{open.label}</h2>
+        <p className="text-sm text-ink-muted">{open.hint}</p>
+        {open.rows.length === 0 ? (
+          <p className="py-10 text-center text-sm text-ink-muted">{open.empty}</p>
+        ) : (
+          <ul className="mt-3 space-y-1">
+            {(all ? open.rows : open.rows.slice(0, LIMIT)).map((r) => (
+              <li key={r.key} className="flex items-center gap-3">
+                <Link to={r.to} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 hover:bg-canvas">
+                  <span aria-hidden className={clsx("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-1", TAG[r.tone || "good"])}>
+                    {initials(r.title)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center justify-between gap-x-2">
+                      <span className="truncate text-sm font-semibold text-ink">{r.title}</span>
+                      {r.tag && <span className="text-xs font-semibold text-ink">{r.tag}</span>}
+                    </span>
+                    {r.progress !== undefined && (
+                      <span aria-hidden className="my-1 block h-1.5 overflow-hidden rounded-full bg-canvas">
+                        <span className="block h-full rounded-full bg-accent" style={{ width: `${r.progress * 100}%` }} />
+                      </span>
+                    )}
+                    <span className="block text-xs text-ink-muted">{r.detail}</span>
+                  </span>
+                </Link>
+                {r.phone && (
+                  <a href={`tel:${r.phone}`} aria-label={`Call ${r.title}`} className="inline-flex min-h-11 shrink-0 items-center rounded-control border border-line px-3 text-sm font-semibold text-accent hover:bg-accent-soft">
+                    Call
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {open.rows.length > LIMIT && (
+          <button type="button" onClick={() => setAll((v) => !v)} className="mt-2 min-h-11 w-full rounded-control text-sm font-semibold text-accent hover:bg-canvas">
+            {all ? "Show fewer" : `Show all ${open.rows.length}`}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
 
-const TONE = {
-  bad: { bar: "bg-red-700", value: "text-red-800", bg: "bg-red-50/60" },
-  warn: { bar: "bg-urgent", value: "text-ink", bg: "bg-amber-50/50" },
-  good: { bar: "bg-accent", value: "text-ink", bg: "bg-surface" },
-  neutral: { bar: "bg-line-strong", value: "text-ink", bg: "bg-surface" }
-} as const;
-
-function Tile({
-  to,
-  tone,
-  label,
-  value,
-  note
-}: {
-  to: string;
-  tone: keyof typeof TONE;
-  label: string;
-  value: string;
-  note: string;
-}) {
-  const t = TONE[tone];
+/** The workshop as the path a garment takes: how many are standing at each step. */
+function Pipeline({ workshop }: { workshop: Overview["workshop"] }) {
+  const order = PRODUCTION_STAGES as readonly string[];
+  const at = new Map(workshop.stages.map((x) => [x.stage, x]));
+  const steps = ["SEWING_CUTTING", "DESIGN", "EMBROIDERY", "FINAL_SEWING", "FINISHING"];
+  for (const x of workshop.stages) if (!steps.includes(x.stage) && x.stage !== "OFF_SITE") steps.push(x.stage);
+  steps.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const most = Math.max(1, ...steps.map((x) => at.get(x)?.count || 0));
   return (
-    <Link
-      to={to}
-      className={clsx("relative block overflow-hidden rounded-control border border-line px-4 py-3.5 transition hover:shadow-card", t.bg)}
-    >
-      <span className={clsx("absolute inset-y-0 left-0 w-1", t.bar)} aria-hidden />
-      <p className="ui-label">{label}</p>
-      <p className={clsx("mt-1 text-xl font-semibold tabular sm:text-2xl", t.value)}>{value}</p>
-      <p className="mt-1 text-xs text-ink-muted">{note}</p>
-    </Link>
+    <section className={CARD}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold text-ink">Where the garments are</h2>
+        <Link to="/production" className="text-sm font-semibold text-accent">
+          Open floor
+        </Link>
+      </div>
+      <p className="text-sm text-ink-muted">A bigger circle holds more work. Red is the part that is late.</p>
+      <ol className="mt-4 flex items-start overflow-x-auto pb-1">
+        {steps.map((step, i) => {
+          const n = at.get(step)?.count || 0;
+          const late = at.get(step)?.late || 0;
+          const size = n ? 56 + Math.round((n / most) * 32) : 48;
+          return (
+            <li key={step} className="relative flex min-w-[6.5rem] flex-1 flex-col items-center text-center">
+              {i > 0 && <span aria-hidden className="absolute right-1/2 top-11 h-0.5 w-full bg-line" />}
+              <div className="relative z-10 flex h-[5.5rem] items-center">
+                <div
+                  className="flex items-center justify-center rounded-full p-[5px]"
+                  style={{ width: size, height: size, background: n ? `conic-gradient(#B42318 ${(late / n) * 360}deg, #3E5C48 0deg)` : "#E4DDD2" }}
+                >
+                  <span className={clsx("flex h-full w-full items-center justify-center rounded-full bg-surface", n ? "text-ink" : "text-ink-faint")}>
+                    <StageIcon stage={step} className="h-6 w-6" />
+                  </span>
+                </div>
+              </div>
+              <span className={clsx("text-2xl font-semibold tabular", n ? "text-ink" : "text-ink-faint")}>{n}</span>
+              <span className="text-xs text-ink-muted">{stageLabel(step)}</span>
+              {late > 0 && <span className="text-xs font-semibold text-red-800">{late} late</span>}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-3">
+        {[
+          { to: "/distribution", n: workshop.needsWorker, text: "need a worker", stage: "RECEIVED" },
+          { to: "/off-site", n: workshop.toSend, text: "to send to makers", stage: "OFF_SITE" },
+          { to: "/off-site", n: workshop.away, text: "away at makers", stage: "OFF_SITE" }
+        ].map((x) => (
+          <Link key={x.text} to={x.to} className="flex items-center gap-3 rounded-xl bg-canvas px-3 py-2.5 hover:bg-accent-soft">
+            <StageIcon stage={x.stage} className="h-5 w-5 text-ink-muted" />
+            <span className="text-xl font-semibold tabular text-ink">{x.n}</span>
+            <span className="text-sm text-ink-muted">{x.text}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 
-const STATE_TEXT: Record<string, string> = { late: "Late", ready: "Ready to hand over", due: "Due this week" };
-
-function stateChip(r: Overview["attention"][number]) {
-  if (r.state === "late") {
-    const d = Math.abs(r.daysLeft ?? 0);
-    return { text: d === 0 ? "Due today" : `${plural(d, "day")} late`, cls: "bg-red-50 text-red-800 ring-red-200" };
-  }
-  if (r.state === "ready") return { text: "Ready", cls: "bg-accent-soft text-accent ring-accent/20" };
-  const d = r.daysLeft ?? 0;
-  return {
-    text: d <= 0 ? "Due today" : d === 1 ? "Due tomorrow" : `Due in ${d} days`,
-    cls: "bg-amber-50 text-amber-900 ring-amber-200"
-  };
-}
-
-/** One row per order: late first, then ready to hand over, then due soon. */
-function Attention({ rows: all, readyFirst }: { rows: Overview["attention"]; readyFirst?: boolean }) {
-  const LIMIT = 8;
-  // The front desk starts with who can be handed their order.
-  const rows = readyFirst ? [...all].sort((a, b) => Number(b.state === "ready") - Number(a.state === "ready")) : all;
-  const shown = rows.slice(0, LIMIT);
+/** Columns of what is due each week, against the line of what the shop usually finishes. */
+function Workload({ workload }: { workload: Overview["workload"] }) {
+  if (!workload) return null;
+  const { weeks, perWeek } = workload;
+  const max = Math.max(1, perWeek, ...weeks.map((w) => w.garments));
+  const H = 140;
   return (
-    <section className="rounded-control border border-line bg-surface">
-      <div className="flex items-baseline justify-between border-b border-line px-4 py-3">
-        <h2 className="text-sm font-semibold text-ink">Needs attention</h2>
-        <span className="text-xs text-ink-muted">{rows.length ? plural(rows.length, "order") : ""}</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-10 text-center text-sm text-ink-muted">All clear — nothing late, due this week, or waiting for pickup.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {shown.map((r, i) => {
-            const chip = stateChip(r);
-            const head = i === 0 || shown[i - 1].state !== r.state;
+    <section className={CARD}>
+      <h2 className="text-base font-semibold text-ink">Coming up</h2>
+      <p className="text-sm text-ink-muted">
+        {perWeek ? `Garments due each week. The dashed line is what you usually finish (${perWeek}).` : "Garments due each week."}
+      </p>
+      <div className="relative mt-4">
+        {perWeek > 0 && <div aria-hidden className="absolute inset-x-0 z-10 border-t-2 border-dashed border-ink-faint" style={{ top: 20 + H - (perWeek / max) * H }} />}
+        <ul className="grid grid-cols-6 gap-2">
+          {weeks.map((w, i) => {
+            const heavy = perWeek > 0 && w.garments > perWeek;
+            const label = i === 0 ? "Now" : new Date(w.weekStart).toLocaleDateString(undefined, { month: "short", day: "numeric" });
             return (
-              <li key={r.orderId}>
-                {head && (
-                  <p className="bg-canvas/60 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                    {STATE_TEXT[r.state]}
-                  </p>
-                )}
-                <Link to={`/orders/${encodeURIComponent(r.orderId)}`} className="flex items-center gap-3 px-4 py-3 hover:bg-canvas">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-ink">
-                      {r.customer?.name || "—"}
-                      <span className="ml-2 font-mono text-xs font-normal text-ink-muted">{shortOrderId(r.orderId)}</span>
-                      {r.priority && r.priority.toLowerCase() !== "normal" && (
-                        <span className="ml-2 text-[11px] font-semibold uppercase text-urgent">{r.priority}</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-ink-muted sm:truncate">
-                      {r.state === "ready"
-                        ? `${plural(r.garments, "garment")} finished`
-                        : `${r.done} of ${plural(r.garments, "garment")} done${r.at ? ` · at ${stageLabel(r.at)}` : ""}`}
-                      {r.balance > 0 && (
-                        <span className={r.state === "ready" ? "font-medium text-urgent" : ""}> · {formatMoney(r.balance)} to pay</span>
-                      )}
-                      {r.state === "ready" && r.customer?.phone ? ` · ${r.customer.phone}` : ""}
-                    </p>
-                  </div>
-                  <span className={clsx("shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1", chip.cls)}>{chip.text}</span>
-                </Link>
+              <li key={w.weekStart} title={`Week of ${formatDate(w.weekStart)}: ${w.garments} due${heavy ? ", more than usual" : ""}`} className="flex flex-col items-center">
+                <div className="flex flex-col items-center justify-end" style={{ height: 20 + H }}>
+                  <span className={clsx("h-5 text-sm font-semibold tabular", heavy ? "text-red-800" : "text-ink")}>{w.garments}</span>
+                  <span className={clsx("w-6 rounded-t", heavy ? "bg-[#B42318]" : "bg-accent")} style={{ height: (w.garments / max) * H }} />
+                </div>
+                <span className="mt-1.5 w-full border-t border-line pt-1 text-center text-xs text-ink-muted">{label}</span>
               </li>
             );
           })}
         </ul>
-      )}
-      {rows.length > LIMIT && (
-        <Link to="/orders" className="block border-t border-line px-4 py-2.5 text-center text-xs font-semibold text-accent hover:bg-canvas">
-          See all {rows.length} orders
-        </Link>
-      )}
+      </div>
+      {perWeek > 0 && weeks.some((w) => w.garments > perWeek) && <p className="mt-2 text-xs font-semibold text-red-800">Red weeks hold more than you usually finish.</p>}
     </section>
   );
 }
@@ -388,7 +512,7 @@ function Money({ money }: { money: NonNullable<Overview["money"]> }) {
   const diff = money.receivedThisWeek - money.receivedLastWeek;
   const pct = money.receivedLastWeek ? Math.round((diff / money.receivedLastWeek) * 100) : null;
   return (
-    <section className="rounded-control border border-line bg-surface p-4">
+    <section className={CARD}>
       <div className="flex items-baseline justify-between">
         <h2 className="text-sm font-semibold text-ink">Money in</h2>
         <Link to="/owed" className="text-xs font-semibold text-accent">
@@ -465,105 +589,42 @@ function Money({ money }: { money: NonNullable<Overview["money"]> }) {
   );
 }
 
-/** `crew` = owner, admin or manager: they get the links, chips and worker load. */
-function Workshop({ workshop, crew }: { workshop: Overview["workshop"]; crew: boolean }) {
-  const max = Math.max(1, ...workshop.stages.map((s) => s.count));
-  const busiest = [...workshop.stages].sort((a, b) => b.count - a.count)[0];
-  const order = PRODUCTION_STAGES as readonly string[];
-  const stages = [...workshop.stages].sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
-  const workers = workshop.workers.filter((w) => w.working + w.next > 0);
-  const idle = workshop.workers.filter((w) => w.working + w.next === 0);
+/** Each person's pile as a bar, so a heavy or empty pile stands out. */
+function Crew({ workers }: { workers: Overview["workshop"]["workers"] }) {
+  if (!workers.length) return null;
+  const max = Math.max(1, ...workers.map((w) => w.working + w.next));
   return (
-    <section className={clsx("grid gap-4", crew && "lg:grid-cols-[1.35fr_1fr]")}>
-      <div className="rounded-control border border-line bg-surface p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold text-ink">Workshop</h2>
-          {crew && (
-            <Link to="/production" className="text-xs font-semibold text-accent">
-              Open floor
+    <section className={CARD}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold text-ink">Who has how much</h2>
+        <Link to="/distribution" className="text-sm font-semibold text-accent">
+          Assign
+        </Link>
+      </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <span><span aria-hidden className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-accent" />In hand</span>
+        <span><span aria-hidden className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-[#9DB3A4]" />Next</span>
+      </p>
+      <ul className="mt-3 grid gap-x-8 gap-y-2 md:grid-cols-2">
+        {workers.map((w) => (
+          <li key={w._id}>
+            <Link to={`/staff/${w._id}`} className="flex min-h-9 items-center gap-3 hover:text-accent">
+              <span className="w-28 shrink-0 truncate text-sm text-ink">{w.name}</span>
+              <span className="flex h-3 flex-1 gap-0.5" aria-hidden>
+                <span className="rounded-sm bg-accent" style={{ width: `${(w.working / max) * 100}%` }} />
+                <span className="rounded-sm bg-[#9DB3A4]" style={{ width: `${(w.next / max) * 100}%` }} />
+              </span>
+              <span className="w-28 shrink-0 text-right text-xs tabular text-ink-muted">
+                {w.working + w.next ? `${w.working} + ${w.next}` : "Free"}
+                {w.late ? <span className="font-semibold text-red-800"> · {w.late} late</span> : null}
+              </span>
             </Link>
-          )}
-        </div>
-        <p className="mt-0.5 text-xs text-ink-muted">
-          Garments at each step{busiest && busiest.count ? ` — most are at ${stageLabel(busiest.stage)}` : ""}.
-        </p>
-        {stages.length === 0 ? (
-          <p className="mt-6 text-sm text-ink-muted">No garments in the workshop.</p>
-        ) : (
-          <ul className="mt-4 space-y-2.5">
-            {stages.map((s) => (
-              <li key={s.stage} className="flex items-center gap-3">
-                <span className="w-32 shrink-0 truncate text-sm text-ink">{stageLabel(s.stage)}</span>
-                <div className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-canvas">
-                  <div className="h-full bg-red-700/80" style={{ width: `${(s.late / max) * 100}%` }} />
-                  <div className="h-full bg-accent" style={{ width: `${((s.count - s.late) / max) * 100}%` }} />
-                </div>
-                <span className="w-16 shrink-0 text-right text-xs tabular text-ink-muted">
-                  {s.count}
-                  {s.late ? <span className="text-red-800"> · {s.late} late</span> : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {crew && (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-            <Chip to="/off-site" n={workshop.toSend} text="to send to makers" strong={workshop.toSend > 0} />
-            <Chip to="/off-site" n={workshop.away} text="away at makers" />
-            <Chip to="/distribution" n={workshop.needsWorker} text="need a worker" strong={workshop.needsWorker > 0} />
-          </div>
-        )}
-      </div>
-
-      {crew && (
-      <div className="rounded-control border border-line bg-surface p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold text-ink">Workers</h2>
-          <Link to="/distribution" className="text-xs font-semibold text-accent">
-            Assign
-          </Link>
-        </div>
-        <p className="mt-0.5 text-xs text-ink-muted">What each person has in hand and what comes to them next.</p>
-        {workers.length === 0 ? (
-          <p className="mt-6 text-sm text-ink-muted">Nobody has work right now.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line">
-            {workers.slice(0, 8).map((w) => (
-              <li key={w._id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <Link to={`/staff/${w._id}`} className="truncate font-medium text-ink hover:text-accent">
-                  {w.name}
-                </Link>
-                <span className="shrink-0 text-xs tabular text-ink-muted">
-                  {w.working ? `${w.working} in hand` : "nothing in hand"} · {w.next} next
-                  {w.late ? <span className="font-semibold text-red-800"> · {w.late} late</span> : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {idle.length > 0 && (
-          <p className="mt-3 text-xs text-ink-muted">Free: {idle.map((w) => w.name).join(", ")}</p>
-        )}
-      </div>
-      )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
-
-function Chip({ to, n, text, strong }: { to: string; n: number; text: string; strong?: boolean }) {
-  return (
-    <Link
-      to={to}
-      className={clsx(
-        "rounded-full px-3 py-1 text-xs ring-1",
-        strong ? "bg-amber-50 font-semibold text-amber-900 ring-amber-200" : "bg-canvas text-ink-muted ring-line"
-      )}
-    >
-      {n} {text}
-    </Link>
-  );
-}
-
 
 function FloorDashboard() {
   const [items, setItems] = useState<QueueItem[] | null>(null);

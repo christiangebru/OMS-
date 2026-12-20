@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import { GarmentActions } from "@/components/GarmentActions";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { apiJson, ApiError, describeApiError } from "@/lib/api";
@@ -268,7 +270,7 @@ export function ScanPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:items-start">
         <CameraScanPane onDecoded={onDecoded} />
 
-        <aside className="space-y-3">
+        <aside className={clsx("space-y-3", details && "order-first lg:order-none")}>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -281,13 +283,13 @@ export function ScanPage() {
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
               className="ui-input mt-0 font-mono text-base"
-              placeholder="Type a code: 1001-1"
+              placeholder={t("Type a code: 1001-1")}
               aria-label="Barcode"
               autoComplete="off"
               autoFocus
             />
             <Button type="submit" variant="secondary">
-              Find
+              {t("Find")}
             </Button>
           </form>
 
@@ -305,7 +307,7 @@ export function ScanPage() {
 
           {!details ? (
             <div className="border border-line bg-surface px-4 py-10 text-center text-sm text-ink-muted">
-              Scan a label to see what to do with it.
+              {t("Scan a label to see what to do with it.")}
             </div>
           ) : isOrderScan ? (
             <OrderScan details={details} code={code} canCheck={canCheck} onDone={(d, msg) => { setDetails(d); setFeedback({ ok: true, message: msg }); }} onError={(msg) => setFeedback({ ok: false, message: msg })} />
@@ -317,7 +319,7 @@ export function ScanPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-xl font-semibold text-ink">
-                      {details.customer?.name || (details.order.forStock ? "Ready-made" : "—")}
+                      {details.customer?.name || (details.order.forStock ? t("Ready-made") : "—")}
                     </p>
                     <p className="text-sm text-ink-muted">
                       {typeName(details.item?.clothingType)}
@@ -331,7 +333,7 @@ export function ScanPage() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
                   {details.order.productionStatus === "delivered" ? (
-                    <Chip tone="plain">Delivered</Chip>
+                    <Chip tone="plain">{t("Delivered")}</Chip>
                   ) : (
                     <Chip tone={details.timing.overdue ? "red" : "plain"}>
                       {daysLabel(details.timing.daysRemaining, details.timing.overdue)} · {formatDate(details.timing.requiredCompletionDate)}
@@ -357,7 +359,7 @@ export function ScanPage() {
                       ).dot
                     )}
                   />
-                  <span className="text-ink-muted">Now: </span>
+                  <span className="text-ink-muted">{t("Now:")} </span>
                   <span className="font-semibold">{whereNow(details)}</span>
                 </p>
               </section>
@@ -391,14 +393,14 @@ export function ScanPage() {
                             onClick={() => setPicking(true)}
                             className="text-xs font-semibold text-accent underline"
                           >
-                            Change
+                            {t("Change")}
                           </button>
                         </p>
                       ) : workers.length ? (
                         <label className="block">
-                          <span className="ui-label">{stageLabel(toStage)} worker</span>
+                          <span className="ui-label">{t("{step} worker", { step: stageLabel(toStage) })}</span>
                           <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="ui-input text-base">
-                            <option value="">Choose…</option>
+                            <option value="">{t("Choose…")}</option>
                             {move.worker && !workers.some((w) => w._id === move.worker!._id) && (
                               <option value={move.worker._id}>{move.worker.name} (planned) · no skill on record</option>
                             )}
@@ -461,7 +463,7 @@ export function ScanPage() {
                       disabled={busy || (!scanOutMode && move.needsWorker && !workerId)}
                       onClick={() => void doMove(move, scanOutMode)}
                     >
-                      {busy ? "Working…" : scanOutMode ? scanOutLabel(move) : moveButtonLabel(move, workerName())}
+                      {busy ? t("Working…") : scanOutMode ? scanOutLabel(move) : moveButtonLabel(move, workerName())}
                     </Button>
                   )}
                   {(move.kind === "transfer" || move.kind === "back") && !move.partDone && (
@@ -472,8 +474,8 @@ export function ScanPage() {
                       className="w-full text-center text-sm font-semibold text-accent disabled:opacity-50"
                     >
                       {direct
-                        ? "Scan it out to the manager instead"
-                        : `Or give it straight to ${move.toOffSite ? "off-site" : stageLabel(move.toStage || "")}`}
+                        ? t("Scan it out to the manager instead")
+                        : t("Or give it straight to {step}", { step: move.toOffSite ? t("Off-site") : stageLabel(move.toStage || "") })}
                     </button>
                   )}
                   {move.holder && !move.holder.started && (
@@ -483,7 +485,7 @@ export function ScanPage() {
                       onClick={() => void startNow()}
                       className="w-full text-center text-sm font-semibold text-accent disabled:opacity-50"
                     >
-                      {move.holder.name} starts this one now
+                      {t("{name} starts this one now", { name: move.holder.name })}
                     </button>
                   )}
                 </section>
@@ -491,7 +493,7 @@ export function ScanPage() {
 
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="secondary" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>
-                  {showDetails ? "Hide details" : "Details"}
+                  {showDetails ? t("Hide details") : t("Details")}
                 </Button>
                 {canEditPiece && (
                   <Button type="button" variant="secondary" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
@@ -500,7 +502,7 @@ export function ScanPage() {
                 )}
                 {canLabels && (
                   <Link to="/labels" className="inline-flex min-h-10 items-center rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-surface">
-                    Print label
+                    {t("Print label")}
                   </Link>
                 )}
                 {details.item?._id && (
@@ -508,11 +510,12 @@ export function ScanPage() {
                     to={`/garments/${encodeURIComponent(details.item._id)}`}
                     className="inline-flex min-h-10 items-center rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-surface"
                   >
-                    Garment page
+                    {t("Garment page")}
                   </Link>
                 )}
               </div>
 
+              <GarmentActions key={details.item?._id} details={details} onChange={setDetails} />
               {editing && canEditPiece && details.item && (
                 <EditReadyMade
                   item={details.item}
@@ -545,8 +548,8 @@ function whereNow(d: ScanDetails) {
   const p = d.production;
   const m = p?.move;
   if (p?.offSiteTrip && !p.offSiteTrip.returnedAt) {
-    const t = p.offSiteTrip;
-    return `Off-site${t.handlerName ? ` with ${t.handlerName}` : ""}${t.expectedReturnAt ? ` · back ${formatDate(t.expectedReturnAt)}` : ""}`;
+    const trip = p.offSiteTrip;
+    return `${t("Off-site")}${trip.handlerName ? ` · ${trip.handlerName}` : ""}${trip.expectedReturnAt ? ` · ${formatDate(trip.expectedReturnAt)}` : ""}`;
   }
   if (m?.kind === "transfer" && m.fromStage) {
     const h = m.holder;
@@ -556,21 +559,21 @@ function whereNow(d: ScanDetails) {
     const who = h?.name || p?.currentWorker?.name;
     return `${stageLabel(m.fromStage)}${who ? ` · ${who} working on it` : ""}`;
   }
-  if (d.order.productionStatus === "delivered") return "Delivered";
+  if (d.order.productionStatus === "delivered") return t("Delivered");
   if (m?.waitsForWhole?.length) return `Waiting for the whole garment (${m.waitsForWhole.map((s) => stageLabel(s)).join(", ")})`;
   if (m?.kind === "none") return stageLabel(d.timing.currentStage || "SHOWROOM");
-  if (m && !m.received && (m.kind === "receive")) return "Not arrived yet";
-  return `With the manager${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
+  if (m && !m.received && (m.kind === "receive")) return t("Not arrived yet");
+  return `${t("With the manager")}${m?.toStage && m.kind !== "receive" ? ` · next: ${m.toOffSite ? "off-site" : stageLabel(m.toStage)}` : ""}`;
 }
 
 function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut?: boolean; delivered?: boolean; stock?: boolean }) {
-  const to = move.toOffSite ? "Off-site" : stageLabel(move.toStage || "");
+  const to = move.toOffSite ? t("Off-site") : stageLabel(move.toStage || "");
   if (scanOut) {
     return (
       <div>
-        <p className="ui-label">{move.kind === "back" ? "Came back?" : `Finished at ${stageLabel(move.fromStage || "")}?`}</p>
-        <p className="text-lg font-semibold text-ink">Scan it out — back with the manager</p>
-        <p className="text-xs text-ink-muted">Then it waits on the Floor under “Waiting for the next step”. Next: {to}.</p>
+        <p className="ui-label">{move.kind === "back" ? t("Came back?") : t("Finished at {step}?", { step: stageLabel(move.fromStage || "") })}</p>
+        <p className="text-lg font-semibold text-ink">{t("Scan it out — back with the manager")}</p>
+        <p className="text-xs text-ink-muted">{t("Then it waits on the Floor under “Waiting for the next step”. Next: {to}.", { to })}</p>
       </div>
     );
   }
@@ -578,28 +581,28 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
     case "receive":
       return (
         <div>
-          <p className="ui-label">First scan</p>
-          <p className="text-lg font-semibold text-ink">It arrived at the manager</p>
+          <p className="ui-label">{t("First scan")}</p>
+          <p className="text-lg font-semibold text-ink">{t("It arrived at the manager")}</p>
         </div>
       );
     case "transfer":
       return (
         <div>
-          <p className="ui-label">Finished at {stageLabel(move.fromStage || "")}?</p>
+          <p className="ui-label">{t("Finished at {step}?", { step: stageLabel(move.fromStage || "") })}</p>
           <p className="text-lg font-semibold text-ink">
-            {move.partDone ? "Back to the manager — waits for the other parts" : `Next: ${to}`}
+            {move.partDone ? t("Back to the manager — waits for the other parts") : t("Next: {to}", { to })}
           </p>
           {move.toOffSite && move.offSiteFor.length > 0 && (
-            <p className="text-xs text-ink-muted">For {move.offSiteFor.map((s) => stageLabel(s)).join(", ")}</p>
+            <p className="text-xs text-ink-muted">{t("For {steps}", { steps: move.offSiteFor.map((s) => stageLabel(s)).join(", ") })}</p>
           )}
         </div>
       );
     case "back":
       return (
         <div>
-          <p className="ui-label">Came back?</p>
+          <p className="ui-label">{t("Came back?")}</p>
           <p className="text-lg font-semibold text-ink">
-            {move.partDone ? "Back to the manager — waits for the other parts" : `Next: ${to}`}
+            {move.partDone ? t("Back to the manager — waits for the other parts") : t("Next: {to}", { to })}
           </p>
         </div>
       );
@@ -642,26 +645,26 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
       if (delivered) {
         return (
           <div>
-            <p className="ui-label">Complete</p>
+            <p className="ui-label">{t("Complete")}</p>
             <p className="text-lg font-semibold text-emerald-800">{stock ? "✓ Sent to the shop" : "✓ Delivered to the customer"}</p>
           </div>
         );
       }
       return (
         <div>
-          <p className="ui-label">Nothing to do</p>
+          <p className="ui-label">{t("Nothing to do")}</p>
           <p className="text-lg font-semibold text-ink">
-            {stock ? "Finished — scan the order label to send it to the shop" : "Finished — scan the order label to pack it"}
+            {stock ? t("Finished — scan the order label to send it to the shop") : t("Finished — scan the order label to pack it")}
           </p>
         </div>
       );
     default:
       return (
         <div>
-          <p className="ui-label">Next step</p>
+          <p className="ui-label">{t("Next step")}</p>
           <p className="text-lg font-semibold text-ink">{to}</p>
           {move.toOffSite && move.offSiteFor.length > 0 && (
-            <p className="text-xs text-ink-muted">For {move.offSiteFor.map((s) => stageLabel(s)).join(", ")}</p>
+            <p className="text-xs text-ink-muted">{t("For {steps}", { steps: move.offSiteFor.map((s) => stageLabel(s)).join(", ") })}</p>
           )}
         </div>
       );
@@ -669,26 +672,26 @@ function MoveBody({ move, scanOut, delivered, stock }: { move: NextMove; scanOut
 }
 
 function moveButtonLabel(m: NextMove, workerName?: string) {
-  const to = m.toOffSite ? "send off-site" : stageLabel(m.toStage || "");
+  const to = m.toOffSite ? t("Off-site") : stageLabel(m.toStage || "");
   const who = m.needsWorker && workerName ? ` · ${workerName}` : "";
-  if (m.partDone && m.kind === "transfer") return "Done → back to the manager";
-  if (m.partDone && m.kind === "back") return "Back → to the manager";
+  if (m.partDone && m.kind === "transfer") return t("Done → back to the manager");
+  if (m.partDone && m.kind === "back") return t("Back → to the manager");
   switch (m.kind) {
     case "receive":
-      return "Received at the shop";
+      return t("Received at the shop");
     case "send":
-      return "Send off-site →";
+      return t("Send off-site →");
     case "transfer":
-      return `Done → ${to}${who}`;
+      return `${t("Done → {to}", { to })}${who}`;
     case "back":
-      return `Back → ${to}${who}`;
+      return `${t("Back → {to}", { to })}${who}`;
     default:
-      return `Give to ${to}${who}`;
+      return `${t("Give to {to}", { to })}${who}`;
   }
 }
 
 function scanOutLabel(m: NextMove) {
-  return m.kind === "back" ? "Back → with the manager" : `Scan out — ${stageLabel(m.fromStage || "")} done`;
+  return m.kind === "back" ? t("Back → with the manager") : t("Scan out — {step} done", { step: stageLabel(m.fromStage || "") });
 }
 
 function scanOutMessage(m: NextMove) {
@@ -698,10 +701,10 @@ function scanOutMessage(m: NextMove) {
 }
 
 function moveDoneMessage(m: NextMove, workerName?: string, tripName?: string) {
-  if (m.kind === "receive") return "Received — put it in storage";
+  if (m.kind === "receive") return t("Received — put it in storage");
   if (m.partDone) return "Done — back to the manager, waiting for the other parts";
   if (m.toOffSite || m.kind === "send") return `Sent off-site${tripName ? ` with ${tripName}` : ""}`;
-  return `Now at ${stageLabel(m.toStage || "")}${workerName && m.needsWorker ? ` · ${workerName}` : ""}`;
+  return `${t("Now at {step}", { step: stageLabel(m.toStage || "") })}${workerName && m.needsWorker ? ` · ${workerName}` : ""}`;
 }
 
 function Chip({ tone, children }: { tone: "plain" | "red" | "amber"; children: React.ReactNode }) {

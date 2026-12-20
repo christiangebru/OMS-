@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { NavLink } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
@@ -45,7 +46,7 @@ export function NavGroup({
     <div>
       {label ? (
         <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
-          {label}
+          {t(label)}
         </p>
       ) : null}
       <div className="space-y-0.5">
@@ -64,7 +65,7 @@ export function NavGroup({
               )
             }
           >
-            {l.label}
+            {t(l.label)}
           </NavLink>
         ))}
       </div>

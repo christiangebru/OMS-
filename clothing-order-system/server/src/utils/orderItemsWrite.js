@@ -53,6 +53,7 @@ async function createPartRows(order, parent, partCodes, client) {
         wearerName: parent.wearerName || "",
         tiletColor: parent.tiletColor || "",
         tiletPattern: parent.tiletPattern || "",
+        ownFabric: Boolean(parent.ownFabric),
         quantity: 1,
         notes: `${partLabel(code)} of ${parent.clothingType}`,
         neckType: parent.neckType,
@@ -83,7 +84,7 @@ async function createPartRows(order, parent, partCodes, client) {
 /** Part labels carry a copy of their garment's specs: an edit has to reach them too. */
 const PART_FIELDS = [
   "clothingType", "fabricType", "color", "innerFabricColor", "neckType", "handType", "size",
-  "tiletColor", "tiletPattern", "measurements", "audience", "setChoice", "fabricSize", "difficultyLevel", "productionDays", "wearerName"
+  "tiletColor", "tiletPattern", "ownFabric", "measurements", "audience", "setChoice", "fabricSize", "difficultyLevel", "productionDays", "wearerName"
 ];
 export async function syncParts(parentId, changed, client) {
   const data = Object.fromEntries(PART_FIELDS.filter((k) => changed[k] !== undefined).map((k) => [k, changed[k]]));
@@ -121,6 +122,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         wearerName: fields.wearerName || "",
         tiletColor: fields.tiletColor || "",
         tiletPattern: fields.tiletPattern || "",
+        ownFabric: Boolean(fields.ownFabric),
         length: fields.length || "",
         quantity: fields.quantity,
         notes: fields.notes,
@@ -257,7 +259,7 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
       }
       const size = await resizedCut(existingById.get(id), fields, client);
       if (size !== undefined) data.fabricSize = size;
-      for (const f of ["tiletColor", "tiletPattern"]) if (fields[f] !== undefined) data[f] = fields[f];
+      for (const f of ["tiletColor", "tiletPattern", "ownFabric"]) if (fields[f] !== undefined) data[f] = fields[f];
       if (fields.wearerName !== undefined) data.wearerName = fields.wearerName;
       await client.orderItem.update({ where: { id }, data });
       await syncParts(id, data, client);

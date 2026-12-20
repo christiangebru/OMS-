@@ -5,7 +5,7 @@ import { isOrderDelayed } from "./orderId.js";
  * Recompute dashboard aggregates and persist a snapshot row.
  */
 export async function refreshStatisticSnapshot() {
-  const orders = await prisma.order.findMany();
+  const orders = await prisma.order.findMany({ where: { cancelledAt: null } });
   const byStatus = {};
   const byClothingType = {};
   let totalRevenue = 0;

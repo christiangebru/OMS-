@@ -42,6 +42,21 @@
   }
 }
 
+/* Phones: nothing smaller than 12px, and small text a step larger. */
+@media screen and (max-width: 640px) {
+  .ui-label,
+  .ui-table th,
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+  }
+  .text-xs {
+    font-size: 0.8125rem;
+    line-height: 1.2rem;
+  }
+}
+
 @layer utilities {
   .tabular {
     font-variant-numeric: tabular-nums;
