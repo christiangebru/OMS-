@@ -404,6 +404,8 @@ export async function buildScanDetails(orderItemIdOrDoc) {
       fabricType: item.fabricType,
       color: item.color,
       wearerName: item.wearerName || "",
+      tiletColor: item.tiletColor || "",
+      tiletPattern: item.tiletPattern || "",
       innerFabricColor: item.innerFabricColor || "",
       length: item.length || "",
       embroideryType: item.embroideryType || "",

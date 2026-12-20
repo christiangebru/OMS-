@@ -347,6 +347,8 @@ export function buildMakerMessage({
     d.fabric && `Fabric: ${d.fabric}`,
     d.color && `Colour: ${d.color}`,
     d.innerFabricColor && `Inner fabric: ${d.innerFabricColor}`,
+    d.tiletColor && `Tilet colour: ${d.tiletColor}`,
+    d.tiletPattern && `Tilet pattern: ${d.tiletPattern}`,
     d.neckType && `Neck style: ${d.neckType}`,
     d.handType && `Sleeve style: ${d.handType}`
   ]

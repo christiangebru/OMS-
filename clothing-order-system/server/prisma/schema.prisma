@@ -188,6 +188,9 @@ model OrderItem {
   innerFabricColor   String    @default("")
   /// Who wears it, when not the customer (a family member on the same phone).
   wearerName         String    @default("")
+  /// The woven border: colour and pattern name or number.
+  tiletColor         String    @default("")
+  tiletPattern       String    @default("")
   /// Netela length: full | short ("" = not a netela / not set).
   length             String    @default("")
   quantity           Int

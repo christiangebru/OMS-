@@ -185,6 +185,7 @@ export const IMAGE_CATEGORIES = [
   "sleeve",
   "collar",
   "embroidery",
+  "tilet",
   "fabric",
   "design",
   "customer",

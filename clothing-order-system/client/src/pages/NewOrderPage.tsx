@@ -1,4 +1,6 @@
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
+import { ColorPick } from "@/components/ColorPick";
+import { TiletFields, canHaveTilet } from "@/components/TiletFields";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
@@ -74,6 +76,8 @@ type Draft = {
   fabricType: string;
   color: string;
   innerFabricColor: string;
+  tiletColor?: string;
+  tiletPattern?: string;
   /** Netela only: full length or short. */
   length: "" | "full" | "short";
   notes: string;
@@ -209,6 +213,8 @@ function draftFromItem(src: OrderItem, category?: MeasurementCategory): Draft {
     fabricType: src.fabricType,
     color: src.color,
     innerFabricColor: src.innerFabricColor || "",
+    tiletColor: src.tiletColor || "",
+    tiletPattern: src.tiletPattern || "",
     length: src.length || "",
     notes: src.notes,
     neckType: src.neckType,
@@ -284,6 +290,8 @@ function toPayloadItem(d: Draft) {
     innerFabricColor:
       d.itemKind === "accessory" || d.setChoice === "shirt" || d.setChoice === "trouser" ? "" : d.innerFabricColor || "",
     length: isNetela(d) ? d.length : "",
+    tiletColor: canHaveTilet(d) ? d.tiletColor || "" : "",
+    tiletPattern: canHaveTilet(d) ? d.tiletPattern || "" : "",
     quantity: Math.max(1, Number(d.pieces) || 1),
     notes: d.notes,
     neckType: d.neckType,
@@ -1636,7 +1644,8 @@ export function NewOrderPage() {
                   />
                 </Labeled>
                 <Labeled label="Fabric color">
-                  <ChipRow
+                  <ColorPick
+                    key={editing.key}
                     options={COLOR_OPTIONS}
                     value={editing.color}
                     onPick={(v) => setEditing((d) => (d ? { ...d, color: v } : d))}
@@ -1675,6 +1684,15 @@ export function NewOrderPage() {
                   </select>
                 </Labeled>
                   </>
+                )}
+                {canHaveTilet(editing) && (
+                  <div className="sm:col-span-2">
+                    <TiletFields
+                      value={editing}
+                      onChange={(patch) => setEditing((d) => (d ? { ...d, ...patch } : d))}
+                      onError={setErr}
+                    />
+                  </div>
                 )}
                 {typeHasEmbroidery(types, editing) && (
                   <div className="sm:col-span-2">

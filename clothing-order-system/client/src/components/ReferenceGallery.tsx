@@ -11,6 +11,7 @@ const CATEGORY_ORDER = [
   "detail",
   "fabric",
   "embroidery",
+  "tilet",
   "inspiration",
   "reference",
   "design",

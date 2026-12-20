@@ -53,7 +53,7 @@ function partTripIsGarments(item, route, stages) {
   return Boolean(at) && stages.some((st) => route.stageSequence.indexOf(st) >= route.stageSequence.indexOf(at));
 }
 
-const DESIGN_IMAGE_KINDS = new Set(["design", "embroidery", "front", "back", "sleeve", "collar", "fabric"]);
+const DESIGN_IMAGE_KINDS = new Set(["design", "embroidery", "tilet", "front", "back", "sleeve", "collar", "fabric"]);
 
 /** Reference pictures the maker should see (design first), as public links. */
 function designPictures(item) {
@@ -102,6 +102,8 @@ function rowFor(item, order, customer, cps, route, neededBy) {
         fabric: item.fabricType,
         color: item.color,
         innerFabricColor: item.innerFabricColor,
+        tiletColor: item.tiletColor,
+        tiletPattern: item.tiletPattern,
         // Neck and sleeve only mean something on a top (not a netela or a trouser).
         neckType: hasNeckAndSleeve(item) ? item.neckType : "",
         handType: hasNeckAndSleeve(item) ? item.handType : ""

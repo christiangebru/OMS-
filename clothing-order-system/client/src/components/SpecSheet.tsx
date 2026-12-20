@@ -10,6 +10,8 @@ type SpecItem = Partial<OrderItem> & {
   fabricType?: string;
   innerFabricColor?: string;
   wearerName?: string;
+  tiletColor?: string;
+  tiletPattern?: string;
   color?: string;
   notes?: string;
   neckType?: string;
@@ -81,6 +83,8 @@ export function SpecSheet({ item }: { item: SpecItem }) {
         <Row k="Fabric" v={val(item.fabricType)} />
         <Row k="Color" v={val(item.color)} />
         {accessory ? null : <Row k="Geber (inner)" v={val(item.innerFabricColor)} />}
+        <Row k="Tilet colour" plain v={item.tiletColor || ""} />
+        <Row k="Tilet pattern" plain v={item.tiletPattern || ""} />
       </Block>
       <Block title="Embroidery">
         <Row k="Type" v={embroideryTypeLabel(item.embroideryType || "")} />

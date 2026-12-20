@@ -134,6 +134,8 @@ router.get("/:id", param("id").custom(isRecordId), async (req, res) => {
         quantity: it.quantity,
         notes: it.notes,
         wearerName: it.wearerName || "",
+        tiletColor: it.tiletColor || "",
+        tiletPattern: it.tiletPattern || "",
         neckType: it.neckType,
         handType: it.handType,
         size: it.size,
