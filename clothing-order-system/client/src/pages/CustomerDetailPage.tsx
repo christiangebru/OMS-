@@ -10,6 +10,7 @@ import {
   type MeasurementCategory as Cat
 } from "@/lib/measurementSchema";
 import { formatDate, formatMoney, shortOrderId } from "@/lib/format";
+import { MeasurementHistory } from "@/components/MeasurementHistory";
 import { PageHeader, ErrorState, EmptyState, Badge } from "@/components/ui/PageHeader";
 import { Tabs } from "@/components/ui/FilterChips";
 import { Button } from "@/components/ui/Button";
@@ -250,6 +251,7 @@ export function CustomerDetailPage() {
               <p className="mt-1 text-xl font-semibold tabular">{garments.length}</p>
             </div>
           </div>
+          <MeasurementHistory customer={customer} />
           <form onSubmit={saveIdentity} className="grid gap-3 border border-line bg-surface p-5 sm:grid-cols-2">
             <Labeled label="Name">
               <input className="ui-input" value={identity.name} onChange={(e) => setIdentity((s) => ({ ...s, name: e.target.value }))} />
