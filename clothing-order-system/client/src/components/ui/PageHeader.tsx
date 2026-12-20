@@ -1,5 +1,33 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import { NavIcon, type IconName } from "@/components/Layout/NavIcon";
+
+const ICON_BY_PATH: Record<string, IconName> = {
+  orders: "orders",
+  garments: "orders",
+  customers: "customers",
+  owed: "owed",
+  production: "production",
+  scan: "scan",
+  distribution: "distribution",
+  labels: "labels",
+  "off-site": "offsite",
+  payroll: "payroll",
+  staff: "staff",
+  settings: "settings",
+  "settings/reports": "reports",
+  "settings/staff": "staff",
+  "settings/prices": "prices",
+  "settings/logins": "logins",
+  "settings/system": "system"
+};
+
+/** The drawing of the menu section this page belongs to. */
+function sectionIcon(path: string) {
+  const [first, second] = path.split("/").filter(Boolean);
+  return ICON_BY_PATH[`${first}/${second}`] || ICON_BY_PATH[first] || null;
+}
 
 export function PageHeader({
   title,
@@ -10,9 +38,17 @@ export function PageHeader({
   description?: string;
   actions?: ReactNode;
 }) {
+  const icon = sectionIcon(useLocation().pathname);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:items-end">
-      <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.375rem]">{title}</h1>
+      <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink sm:text-[1.375rem]">
+        {icon && (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent print:hidden">
+            <NavIcon name={icon} />
+          </span>
+        )}
+        {title}
+      </h1>
       {actions ? <div className="flex flex-wrap items-center justify-end gap-2 sm:row-span-2">{actions}</div> : <span />}
       {description && <p className="col-span-2 max-w-2xl text-sm text-ink-muted sm:col-span-1">{description}</p>}
     </div>

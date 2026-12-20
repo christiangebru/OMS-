@@ -106,7 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const data = await apiJson<{ token: string; user: AuthUser }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password })
+      // "email" carries it too, so sign-in still works on a server not yet updated.
+      body: JSON.stringify({ login: email, email, password })
     });
     restoreGen.current += 1;
     localStorage.setItem(AUTH_TOKEN_KEY, data.token);

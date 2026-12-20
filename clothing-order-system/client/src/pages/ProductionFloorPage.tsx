@@ -38,6 +38,8 @@ export function ProductionFloorPage() {
   const [items, setItems] = useState<QueueItem[] | null>(null);
   const [roleStages, setRoleStages] = useState<string[] | null>(null);
   const [lateOnly, setLateOnly] = useState(false);
+  // Phones show one place at a time, chosen from the tiles.
+  const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<"places" | "workers">(
     () => (localStorage.getItem("floorView") as "places" | "workers") || "places"
   );
@@ -90,6 +92,7 @@ export function ProductionFloorPage() {
   const pinnedOrder = linked?.pinned ? items.filter((r) => r.orderId === linked.id) : [];
   const places = roleStages ? PLACES.filter((p) => roleStages.includes(p)) : PLACES;
   const lateCount = all.filter((g) => g.lead.overdue).length;
+  const shown = picked && places.includes(picked) ? picked : places.find((p) => groups.some((g) => g.place === p)) || places[0];
 
   return (
     <div className="space-y-4">
@@ -164,15 +167,48 @@ export function ProductionFloorPage() {
       ) : view === "workers" ? (
         <WorkersView groups={groups} items={items} onOpen={setDetail} />
       ) : (
-        <div className="-mx-4 overflow-x-auto px-4 pb-2">
+        <>
+        <nav aria-label="Places" className="grid grid-cols-3 gap-2 sm:hidden">
+          {places.map((place) => {
+            const here = groups.filter((g) => g.place === place);
+            const count = stackGroups(here).reduce((n, c) => n + c.count, 0);
+            const on = place === shown;
+            const late = here.some((g) => g.lead.overdue);
+            const holdsLinked = Boolean(linked && here.some((g) => g.lead.orderId === linked.id));
+            return (
+              <button
+                key={place}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setPicked(place)}
+                className={clsx(
+                  "flex min-h-[4.5rem] flex-col items-start justify-between rounded-control border p-2 text-left",
+                  on ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink",
+                  holdsLinked && "ring-2 ring-accent ring-offset-1"
+                )}
+              >
+                <span className={clsx("flex items-center gap-1.5 text-xl font-semibold tabular leading-none", !count && !on && "text-ink-faint")}>
+                  {count}
+                  {late && <span aria-label="Late" role="img" className="h-2 w-2 rounded-full bg-red-500" />}
+                </span>
+                <span className="text-xs font-medium leading-tight">{placeLabel(place)}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="sm:-mx-4 sm:overflow-x-auto sm:px-4 sm:pb-2">
           <div className="flex flex-col gap-5 sm:flex-row sm:gap-3">
             {places.map((place) => {
               const cards = stackGroups(groups.filter((g) => g.place === place));
-              const ready = place === "ready";
+              const ready = place === "manager";
               return (
                 <section
                   key={place}
-                  className={clsx("shrink-0", cards.length ? "sm:w-[232px] lg:min-w-[232px] lg:flex-1" : "hidden sm:block sm:w-[132px]")}
+                  className={clsx(
+                    "shrink-0",
+                    place !== shown && "hidden sm:block",
+                    cards.length ? "sm:w-[232px] lg:min-w-[232px] lg:flex-1" : "sm:w-[132px]"
+                  )}
                 >
                   <div
                     className={clsx(
@@ -215,6 +251,7 @@ export function ProductionFloorPage() {
             })}
           </div>
         </div>
+        </>
       )}
 
       {detail && <OrderDialog rows={items.filter((r) => r.orderId === detail)} onClose={() => setDetail(null)} onShow={(id) => {
@@ -226,8 +263,7 @@ export function ProductionFloorPage() {
 }
 
 const PLACE_HINT: Record<string, string> = {
-  storage: "Just received — nothing done yet.",
-  ready: "Scanned out of a step, with the manager, waiting for its next station."
+  manager: "Not at a work station or with a worker."
 };
 
 function DuePill({ g }: { g: BoardGroup }) {
@@ -242,13 +278,14 @@ function statusLine(g: BoardGroup): { icon: string; text: string; tone: "accent"
     const back = trip?.expectedReturnAt ? ` · back ${formatDate(trip.expectedReturnAt)}` : "";
     return { icon: "↗", text: `With ${trip?.handlerName || "outside"}${back}`, tone: "plain" };
   }
-  if (g.place === "new") return { icon: "○", text: t("Not arrived yet"), tone: "muted" };
-  if (g.place === "storage" || g.place === "ready") {
+  if (g.place === "manager") {
+    // Has some step been finished already, or is it still untouched?
+    const ready = Boolean(row.lastDone);
     const next = row.nextStage;
     const planned = (g.lead.plan || []).find((st) => st.stage === next)?.staff?.name;
     const to = !next ? t("Next step") : next === "OFF_SITE" ? t("Off-site") : stageLabel(next);
-    const done = g.place === "ready" ? (row.lastDone === "OFF_SITE" ? `${lastDoneLabel(row.lastDone)} · ` : `${t("{step} done", { step: lastDoneLabel(row.lastDone) })} · `) : "";
-    return { icon: g.place === "ready" ? "✓" : "→", text: `${done}${t("Next: {to}", { to })}${planned ? ` · ${planned}` : ""}`, tone: g.place === "ready" ? "accent" : "plain" };
+    const done = ready ? (row.lastDone === "OFF_SITE" ? `${lastDoneLabel(row.lastDone)} · ` : `${t("{step} done", { step: lastDoneLabel(row.lastDone) })} · `) : "";
+    return { icon: ready ? "✓" : "→", text: `${done}${t("Next: {to}", { to })}${planned ? ` · ${planned}` : ""}`, tone: ready ? "accent" : "plain" };
   }
   const piled = g.rows.find((r) => r.started === false);
   if (piled?.holder) return { icon: "◷", text: `In ${piled.holder.name}'s pile · #${piled.pilePosition || "?"}`, tone: "muted" };
@@ -342,7 +379,7 @@ function FloorCard({
             {family.map((r) => {
               const done = r.readyForAssembly || r.boardStatus === "ready_for_assembly";
               const isHere = here.has(r.itemId);
-              const where = done ? "Done ✓" : isHere ? "here" : placeLabel(r.place || "storage");
+              const where = done ? "Done ✓" : isHere ? "here" : placeLabel(r.place || "manager");
               return (
                 <li key={r.itemId} className="flex items-center gap-1.5 text-[11px]">
                   <span aria-hidden className={clsx("h-2 w-2 shrink-0 rounded-full", stageTone(done ? "done" : r.place).dot)} />
@@ -393,7 +430,7 @@ function whereText(r: QueueItem) {
   if (r.boardStatus === "waiting_parts") return "Made in parts";
   if (r.place === "OFF_SITE") return `Off-site${r.offSiteTrip?.handlerName ? ` · ${r.offSiteTrip.handlerName}` : ""}`;
   const who = r.holder?.name;
-  return `${placeLabel(r.place || "storage")}${who ? ` · ${who}` : ""}`;
+  return `${placeLabel(r.place || "manager")}${who ? ` · ${who}` : ""}`;
 }
 
 function PlaceDot({ r }: { r: QueueItem }) {

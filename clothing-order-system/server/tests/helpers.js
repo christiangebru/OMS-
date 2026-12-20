@@ -13,6 +13,8 @@ import userRoutes from "../src/routes/users.js";
 import offSiteRoutes from "../src/routes/offSite.js";
 import paymentRoutes from "../src/routes/payments.js";
 import payrollRoutes from "../src/routes/payroll.js";
+import reportRoutes from "../src/routes/reports.js";
+import authRoutes from "../src/routes/auth.js";
 import pricingRoutes from "../src/routes/pricing.js";
 import customerRoutes from "../src/routes/customers.js";
 import orderRoutes from "../src/routes/orders.js";
@@ -58,6 +60,8 @@ export function createTestApp() {
   app.use("/api/off-site", offSiteRoutes);
   app.use("/api/payments", paymentRoutes);
   app.use("/api/payroll", payrollRoutes);
+  app.use("/api/reports", reportRoutes);
+  app.use("/api/auth", authRoutes);
   app.use("/api/pricing", pricingRoutes);
   app.get("/version", versionHandler());
   app.get("/api/version", versionHandler());

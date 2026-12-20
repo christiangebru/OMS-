@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
@@ -83,6 +84,9 @@ function groupRows(rows: Row[]): Row[][] {
   }
   return [...groups.values()];
 }
+
+/** The maker reads it in the language the app is in. */
+const said = (m: string) => m.split("\n").map(tr).join("\n");
 
 /** One message for a stack of identical pieces: every code, one set of details. */
 function combinedRow(rows: Row[]): Row {
@@ -228,7 +232,7 @@ export function OffSitePage() {
 
   async function share(r: Row) {
     try {
-      await navigator.share({ text: r.message });
+      await navigator.share({ text: said(r.message) });
     } catch {
       /* closed the share menu */
     }
@@ -236,7 +240,7 @@ export function OffSitePage() {
 
   async function copy(r: Row) {
     try {
-      await navigator.clipboard.writeText(r.message);
+      await navigator.clipboard.writeText(said(r.message));
       push("Message copied", "ok");
     } catch {
       push("Could not copy — select the text and copy it", "err");
@@ -422,7 +426,7 @@ export function OffSitePage() {
       {messageFor && (
         <Dialog title={`Message for ${messageFor.trip?.handlerName || "the maker"}`} onClose={() => setMessageFor(null)}>
           <pre className="whitespace-pre-wrap rounded-control bg-canvas p-3 font-mono text-sm text-ink">
-            {messageFor.message}
+            {said(messageFor.message)}
           </pre>
           {messageFor.pictures && messageFor.pictures.length > 0 && (
             <div>
@@ -446,7 +450,7 @@ export function OffSitePage() {
               Copy message
             </Button>
             <a
-              href={telegramLink(messageFor.message)}
+              href={telegramLink(said(messageFor.message))}
               target="_blank"
               rel="noreferrer"
               className="inline-flex min-h-10 items-center rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-canvas"

@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
 import { navForRole } from "@/lib/roles";
+import { NavIcon, type IconName } from "./NavIcon";
 
 export function Sidebar() {
   const { user } = useAuth();
@@ -34,12 +35,14 @@ export function Sidebar() {
 export function NavGroup({
   label,
   items,
-  large = false
+  large = false,
+  onPick
 }: {
   label: string;
-  items: { to: string; label: string; end?: boolean }[];
+  items: { to: string; key: string; label: string; end?: boolean }[];
   /** Phone menu: taller rows so they are easy to tap. */
   large?: boolean;
+  onPick?: () => void;
 }) {
   if (!items.length) return null;
   return (
@@ -55,9 +58,10 @@ export function NavGroup({
             key={l.to}
             to={l.to}
             end={l.end}
+            onClick={onPick}
             className={({ isActive }) =>
               clsx(
-                "block rounded-control px-3 text-sm transition-colors",
+                "flex items-center gap-3 rounded-control px-3 text-sm transition-colors",
                 large ? "py-3 text-base" : "py-2",
                 isActive
                   ? "bg-accent-soft font-medium text-accent"
@@ -65,6 +69,7 @@ export function NavGroup({
               )
             }
           >
+            <NavIcon name={l.key as IconName} />
             {t(l.label)}
           </NavLink>
         ))}

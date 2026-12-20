@@ -5,6 +5,7 @@ import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
+import { USERNAME_RULE, cleanUsername, freeUsername, isUsername } from "../utils/username.js";
 
 /**
  * Logins. Owners, admins, managers and front-desk staff ("reception") log in;
@@ -20,6 +21,7 @@ function publicUser(u) {
   return {
     _id: u.id,
     email: u.email,
+    username: u.username,
     name: u.name,
     role: u.role,
     active: u.active !== false,
@@ -56,9 +58,15 @@ router.post(
     const email = String(req.body.email).toLowerCase().trim();
     const exists = await prisma.user.findUnique({ where: { email } });
     if (exists) return res.status(409).json({ message: "A login with this email already exists" });
+    const wanted = cleanUsername(req.body.username);
+    if (wanted && !isUsername(wanted)) return res.status(400).json({ message: USERNAME_RULE });
+    if (wanted && (await prisma.user.findUnique({ where: { username: wanted } }))) {
+      return res.status(409).json({ message: "That username is taken." });
+    }
     const user = await prisma.user.create({
       data: {
         email,
+        username: wanted || (await freeUsername(prisma, email)),
         name: req.body.name.trim(),
         role: req.body.role,
         passwordHash: await bcrypt.hash(req.body.password, SALT_ROUNDS)
@@ -72,6 +80,7 @@ router.patch(
   "/:id",
   param("id").custom(isRecordId),
   body("name").optional().trim().notEmpty(),
+  body("email").optional().isEmail(),
   body("role").optional().isIn(LOGIN_ROLES),
   body("password").optional().isLength({ min: 8 }),
   body("active").optional().isBoolean(),
@@ -86,6 +95,17 @@ router.patch(
     if (req.body.name !== undefined) data.name = req.body.name.trim();
     if (req.body.role !== undefined) data.role = req.body.role;
     if (req.body.active !== undefined) data.active = req.body.active === true || req.body.active === "true";
+    const username = cleanUsername(req.body.username);
+    if (username && username !== user.username) {
+      if (!isUsername(username)) return res.status(400).json({ message: USERNAME_RULE });
+      if (await prisma.user.findUnique({ where: { username } })) return res.status(409).json({ message: "That username is taken." });
+      data.username = username;
+    }
+    const email = req.body.email && String(req.body.email).toLowerCase().trim();
+    if (email && email !== user.email) {
+      if (await prisma.user.findUnique({ where: { email } })) return res.status(409).json({ message: "A login with this email already exists" });
+      data.email = email;
+    }
     if (req.body.password) data.passwordHash = await bcrypt.hash(req.body.password, SALT_ROUNDS);
 
     const self = user.id === req.user.id;

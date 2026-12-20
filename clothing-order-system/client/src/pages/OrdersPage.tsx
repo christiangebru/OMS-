@@ -9,22 +9,44 @@ import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { canWriteOrders, canDeleteOrders, canSee, canSeeMoney } from "@/lib/roles";
 import { FilterChips } from "@/components/ui/FilterChips";
+import { FilterPanel } from "@/components/FilterPanel";
 import { RowActions } from "@/components/RowActions";
 import clsx from "clsx";
 import { typeName } from "@/lib/format";
 
-const LANES = [
+/** Where an order stands, and what needs attention: two separate questions. */
+const STATUS_LANES = [
   { id: "all", label: "All" },
   { id: "active", label: "Active" },
   { id: "waiting", label: "Waiting" },
   { id: "in_production", label: "In production" },
   { id: "ready", label: "Ready" },
-  { id: "delivered", label: "Delivered" },
+  { id: "delivered", label: "Delivered" }
+] as const;
+const ATTENTION_LANES = [
   { id: "overdue", label: "Late" },
   { id: "week", label: "Due this week" },
   { id: "priority", label: "Priority" }
 ] as const;
+const LANES = [...STATUS_LANES, ...ATTENTION_LANES];
 type Lane = (typeof LANES)[number]["id"];
+
+const SORTS = [
+  { id: "due", label: "Due date, soonest first" },
+  { id: "new", label: "Newest first" },
+  { id: "name", label: "Customer name" },
+  { id: "owed", label: "Most owed first" }
+] as const;
+type Sort = (typeof SORTS)[number]["id"];
+
+const orderNumber = (o: Order) => Number(o.orderId.replace(/\D/g, "")) || 0;
+const owed = (o: Order) => Math.max(0, (o.totalAgreedPrice || 0) - (o.depositPaid || 0));
+const SORTERS: Record<Sort, (a: Order, b: Order) => number> = {
+  due: (a, b) => new Date(a.requiredCompletionDate).getTime() - new Date(b.requiredCompletionDate).getTime(),
+  new: (a, b) => orderNumber(b) - orderNumber(a),
+  name: (a, b) => (a.customerName || a.customer?.name || "").localeCompare(b.customerName || b.customer?.name || ""),
+  owed: (a, b) => owed(b) - owed(a)
+};
 
 type OrderGarment = Order["items"][number];
 
@@ -42,6 +64,34 @@ function groupGarments(garments: OrderGarment[], delivered: boolean) {
   return groups;
 }
 
+function inLane(o: Order, lane: Lane) {
+  if (lane === "active") return o.productionStatus !== "delivered";
+  if (lane === "waiting") return o.productionStatus === "pending";
+  if (lane === "in_production") return ["cutting", "stitching", "finishing"].includes(o.productionStatus);
+  if (lane === "ready")
+    return (
+      o.productionStatus === "completed" ||
+      o.productionStatus === "ready_to_pack" ||
+      o.productionStatus === "ready_for_pickup"
+    );
+  if (lane === "delivered") return o.productionStatus === "delivered";
+  if (lane === "overdue") {
+    return (
+      new Date(o.requiredCompletionDate).getTime() < Date.now() &&
+      !["completed", "delivered"].includes(o.productionStatus)
+    );
+  }
+  if (lane === "week") {
+    if (["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus)) return false;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const days = (new Date(o.requiredCompletionDate).getTime() - startOfToday.getTime()) / 86400000;
+    return days >= 0 && days < 7;
+  }
+  if (lane === "priority") return o.priority === "RUSH" || o.priority === "VIP";
+  return true;
+}
+
 export function OrdersPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -55,6 +105,7 @@ export function OrdersPage() {
   const [params] = useSearchParams();
   const fromLink = LANES.find((l) => l.id === params.get("lane"))?.id;
   const [lane, setLane] = useState<Lane>(fromLink ?? "active");
+  const [sort, setSort] = useState<Sort>("due");
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -96,35 +147,10 @@ export function OrdersPage() {
     }
   }
 
-  const visibleOrders = useMemo(() => {
-    return orders.filter((o) => {
-      if (lane === "active") return o.productionStatus !== "delivered";
-      if (lane === "waiting") return o.productionStatus === "pending";
-      if (lane === "in_production") return ["cutting", "stitching", "finishing"].includes(o.productionStatus);
-      if (lane === "ready")
-        return (
-          o.productionStatus === "completed" ||
-          o.productionStatus === "ready_to_pack" ||
-          o.productionStatus === "ready_for_pickup"
-        );
-      if (lane === "delivered") return o.productionStatus === "delivered";
-      if (lane === "overdue") {
-        return (
-          new Date(o.requiredCompletionDate).getTime() < Date.now() &&
-          !["completed", "delivered"].includes(o.productionStatus)
-        );
-      }
-      if (lane === "week") {
-        if (["completed", "ready_to_pack", "ready_for_pickup", "delivered"].includes(o.productionStatus)) return false;
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-        const days = (new Date(o.requiredCompletionDate).getTime() - startOfToday.getTime()) / 86400000;
-        return days >= 0 && days < 7;
-      }
-      if (lane === "priority") return o.priority === "RUSH" || o.priority === "VIP";
-      return true;
-    });
-  }, [orders, lane]);
+  const visibleOrders = useMemo(
+    () => orders.filter((o) => inLane(o, lane)).sort(SORTERS[sort]),
+    [orders, lane, sort]
+  );
 
   const groupedIds = useMemo(
     () => new Set(orders.filter((o) => o.groupId).map((o) => o.groupId as string)),
@@ -147,15 +173,51 @@ export function OrdersPage() {
         }
       />
 
-      <input
-        id="search-q"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Customer, batch, ORD-1042, RMD-1043, group…"
-        className="ui-input max-w-md"
-        aria-label="Search orders"
-      />
-      <FilterChips options={[...LANES]} value={lane} onChange={setLane} ariaLabel="Order filters" />
+      <div className="flex gap-2">
+        <input
+          id="search-q"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Customer, batch, ORD-1042, RMD-1043, group…"
+          className="ui-input mt-0 min-w-0 max-w-md flex-1"
+          aria-label="Search orders"
+        />
+        <FilterPanel
+          active={(lane !== "active" ? 1 : 0) + (sort !== "due" ? 1 : 0)}
+          onReset={() => {
+            setLane("active");
+            setSort("due");
+          }}
+        >
+          <label className="block">
+            <span className="ui-label">Sort by</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="ui-input">
+              {SORTS.filter((s) => money || s.id !== "owed").map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {[
+            { title: "Status", lanes: STATUS_LANES },
+            { title: "Needs attention", lanes: ATTENTION_LANES }
+          ].map((row) => (
+            <div key={row.title}>
+              <p className="ui-label mb-1">{row.title}</p>
+              <FilterChips
+                options={row.lanes.map((l) => ({ id: l.id as Lane, label: l.label, count: orders.filter((o) => inLane(o, l.id)).length }))}
+                value={lane}
+                onChange={setLane}
+                ariaLabel={row.title}
+              />
+            </div>
+          ))}
+        </FilterPanel>
+      </div>
+      <p className="text-sm text-ink-muted">
+        {LANES.find((l) => l.id === lane)?.label} · {SORTS.find((s) => s.id === sort)?.label}
+      </p>
 
       {err && <ErrorState title="Could not load orders" message={err} />}
 

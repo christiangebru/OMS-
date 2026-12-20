@@ -21,6 +21,7 @@ import paymentRoutes from "./routes/payments.js";
 import userRoutes from "./routes/users.js";
 import offSiteRoutes from "./routes/offSite.js";
 import payrollRoutes from "./routes/payroll.js";
+import reportRoutes from "./routes/reports.js";
 import pricingRoutes from "./routes/pricing.js";
 import { refreshStatisticSnapshot } from "./utils/stats.js";
 
@@ -65,6 +66,7 @@ app.use("/api/payroll", payrollRoutes);
 app.use("/api/pricing", pricingRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/analytics", analyticsRoutes);
+app.use("/api/reports", reportRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error("[error]", err);

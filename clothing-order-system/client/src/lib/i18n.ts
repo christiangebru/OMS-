@@ -1,6 +1,13 @@
+import core from "./am/core";
+import pages from "./am/pages";
+import more from "./am/more";
+import rest from "./am/rest";
+import server from "./am/server";
+
 /**
- * Amharic for the workshop screens (Scanner, Floor, steps). Anything missing
- * stays in English. Correct a word here and it changes everywhere.
+ * Amharic for the whole app. Screens are written in English; i18n-jsx/ looks
+ * each phrase up here as it is drawn (the wording lives in ./am/). Anything
+ * missing stays in English.
  */
 const AM: Record<string, string> = {
   "Overview": "አጠቃላይ እይታ",
@@ -65,7 +72,7 @@ const AM: Record<string, string> = {
   "Came back?": "ተመልሷል?",
   "Finished at {step}?": "{step} አልቋል?",
   "Scan it out — back with the manager": "ስካን አድርገው ለኃላፊው ይመልሱ",
-  "Then it waits on the Floor under “Waiting for the next step”. Next: {to}.": "ቀጣዩ፦ {to}።",
+  "Then it shows on the Floor under “With the manager”. Next: {to}.": "ቀጣዩ፦ {to}።",
   "First scan": "የመጀመሪያ ስካን",
   "It arrived at the manager": "ለኃላፊው ደርሷል",
   "Back to the manager — waits for the other parts": "ወደ ኃላፊው ይመለሳል፤ ሌሎቹን ክፍሎች ይጠብቃል",
@@ -126,7 +133,9 @@ const AM: Record<string, string> = {
   "Production": "ምርት",
   "People": "ሰዎች",
   "Home": "መነሻ",
-  "More": "ተጨማሪ"
+  "More": "ተጨማሪ",
+  "Reports": "ሪፖርቶች",
+  "Settings": "ቅንብሮች"
 };
 
 export const lang: "en" | "am" = typeof localStorage !== "undefined" && localStorage.getItem("loomLang") === "am" ? "am" : "en";
@@ -141,4 +150,110 @@ export function t(text: string, vars?: Record<string, string | number | undefine
 export function toggleLang() {
   localStorage.setItem("loomLang", lang === "am" ? "en" : "am");
   window.location.reload();
+}
+
+/** Month and day names follow the language; the calendar stays the one on the orders. */
+export const dateLocale = lang === "am" ? "am-ET-u-ca-gregory-nu-latn" : undefined;
+
+const exact = new Map<string, string>(Object.entries(AM));
+const patterns: Array<{ en: string; joined: boolean; re: RegExp; order: number[]; out: string; weight: number }> = [];
+for (const line of [core, pages, more, rest, server].join("\n").split("\n")) {
+  const at = line.indexOf(" => ");
+  if (at < 0) continue;
+  // The joining dot is handled by itself, so wordings are kept without it.
+  const en = line.slice(0, at).trim().replace(/^· /, "");
+  const am = line.slice(at + 4).trim().replace(/^· /, "");
+  const parts = en.split(/\{(\d)\}/);
+  if (parts.length === 1) {
+    exact.set(en, am);
+    continue;
+  }
+  const source = parts.map((p, i) => (i % 2 ? "(.*?)" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("");
+  patterns.push({
+    en,
+    joined: /[·—]/.test(en),
+    re: new RegExp(`^${source}$`),
+    order: parts.filter((_, i) => i % 2).map(Number),
+    out: am,
+    weight: parts.filter((_, i) => !(i % 2)).join("").length
+  });
+}
+// The most specific wording wins.
+patterns.sort((a, b) => b.weight - a.weight);
+
+const seen = new Map<string, string>();
+
+/** Short wordings that would swallow ordinary sentences: only for numbers. */
+const NUMBERS_ONLY = new Set(["{0} to {1}", "to {0} {1}", "of {0}", "{0} ETB"]);
+
+function fill(p: (typeof patterns)[number], text: string, depth: number) {
+  const m = p.re.exec(text);
+  if (!m) return undefined;
+  if (NUMBERS_ONLY.has(p.en) && !m.slice(1).every((v) => /\d/.test(v))) return undefined;
+  const values: string[] = [];
+  p.order.forEach((n, i) => {
+    const got = m[i + 1];
+    const bare = got.trim();
+    const said = bare && depth < 4 ? find(bare, depth + 1) : undefined;
+    values[n] = said === undefined ? got : got.replace(bare, () => said);
+  });
+  return p.out.replace(/\{(\d)\}/g, (_, n) => values[Number(n)] ?? "");
+}
+
+/** Sentences joined on screen by " · " or " — " are translated one by one. */
+function pieces(text: string, depth: number) {
+  if (depth >= 4) return undefined;
+  for (const mark of [" · ", " — "]) {
+    if (!text.includes(mark)) continue;
+    const bits = text.split(mark);
+    const out = bits.map((b) => find(b.trim(), depth + 1) ?? b);
+    if (out.some((b, i) => b !== bits[i])) return out.join(mark);
+  }
+  return undefined;
+}
+
+function find(text: string, depth: number): string | undefined {
+  const known = exact.get(text);
+  if (known !== undefined) return known;
+  // Wordings that contain the joining dot themselves come first, then the pieces.
+  for (const p of patterns) {
+    if (!p.joined) continue;
+    const out = fill(p, text, depth);
+    if (out !== undefined) return out;
+  }
+  const split = pieces(text, depth);
+  if (split !== undefined) return split;
+  const lead = /^([·✓✕←→+] )(.+)$/.exec(text);
+  if (lead) {
+    const tail = find(lead[2], depth + 1);
+    if (tail !== undefined) return lead[1] + tail;
+  }
+  for (const p of patterns) {
+    const out = fill(p, text, depth);
+    if (out !== undefined) return out;
+  }
+  // "rush", "final sewing", "TAILOR": the same word in another case.
+  const cased = text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+  return cased === text ? undefined : exact.get(cased);
+}
+
+/** Translate a phrase as it appears on screen. Returns it unchanged in English. */
+export function tr(text: string): string {
+  if (lang !== "am" || !/[A-Za-z]{2}/.test(text)) return text;
+  const cached = seen.get(text);
+  if (cached !== undefined) return cached;
+  const key = text.replace(/\s+/g, " ").trim();
+  const found = find(key, 0);
+  const out = found === undefined ? text : `${/^\s/.test(text) ? " " : ""}${found}${/\s$/.test(text) ? " " : ""}`;
+  if (seen.size > 3000) seen.clear();
+  seen.set(text, out);
+  return out;
+}
+
+if (lang === "am" && typeof window !== "undefined") {
+  document.documentElement.lang = "am";
+  const ask = window.confirm.bind(window);
+  const tell = window.alert.bind(window);
+  window.confirm = (message?: string) => ask(tr(String(message ?? "")));
+  window.alert = (message?: string) => tell(tr(String(message ?? "")));
 }
