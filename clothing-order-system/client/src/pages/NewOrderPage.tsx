@@ -1,7 +1,9 @@
+import { GarmentIcon } from "@/components/GarmentIcon";
+import { askConfirm } from "@/components/ui/Confirm";
 import { ReuseMeasurements } from "@/components/ReuseMeasurements";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { ColorPick } from "@/components/ColorPick";
-import { TiletFields, canHaveTilet } from "@/components/TiletFields";
+import { canHaveTilet } from "@/components/TiletFields";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
@@ -104,6 +106,8 @@ type Draft = {
   /** The price was typed by hand, so the estimate no longer replaces it. */
   priceTouched?: boolean;
   copiedFromPrevious?: boolean;
+  /** Key of the other cloth in this order whose design (fabric, colour, photos) this one follows. */
+  sameAs?: string;
   /** Copied from another person's order in the same group (same design). */
   fromGroup?: boolean;
   selectedPartCodes?: string[];
@@ -329,12 +333,14 @@ function toPayloadItem(d: Draft) {
  * Type: only when not chosen yet (or when editing a saved garment).
  * Reuse: only when the customer has earlier garments. Fit: only with measurements.
  */
-function editStepsFor(d: Draft, _hasPrevious: boolean, includeType = false): EditStep[] {
+function editStepsFor(d: Draft, _hasPrevious: boolean, includeType = false, stock = false): EditStep[] {
   const accessory = d.itemKind === "accessory";
   const steps: EditStep[] = [];
   if (!d.clothingType.trim() || (includeType && !accessory)) steps.push(0);
   if (!accessory && d.measureScope !== "none") steps.push(2);
-  steps.push(3, 4);
+  steps.push(3);
+  // Following another cloth: its photos come with the design.
+  if (!d.sameAs || stock) steps.push(4);
   return steps;
 }
 
@@ -343,7 +349,8 @@ function firstEditStep(d: Draft, hasPrevious: boolean, includeType = false): Edi
 }
 
 function nextEditStep(d: Draft, step: EditStep, hasPrevious: boolean, includeType = false): EditStep {
-  return editStepsFor(d, hasPrevious, includeType).find((s) => s > step) ?? LAST_EDIT_STEP;
+  const steps = editStepsFor(d, hasPrevious, includeType);
+  return steps.find((s) => s > step) ?? steps[steps.length - 1] ?? LAST_EDIT_STEP;
 }
 
 function prevEditStep(d: Draft, step: EditStep, hasPrevious: boolean, includeType = false): EditStep | "cancel" {
@@ -501,6 +508,11 @@ export function NewOrderPage() {
 
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
+  /** Other garments in this order whose design this one can follow. */
+  const others = editing ? drafts.filter((d) => d.key !== editing.key && d.itemKind !== "accessory") : [];
+  const followed = editing?.sameAs ? others.find((o) => o.key === editing.sameAs) : undefined;
+  const following = Boolean(followed);
+  const lastEditStep = editing ? editStepsFor(editing, hasPrevious, includeType).slice(-1)[0] : LAST_EDIT_STEP;
   const femaleTypes = useMemo(() => femaleGarmentTypes(types), [types]);
   const stockPieces = drafts.reduce((n, d) => n + Math.max(1, Number(d.pieces) || 1), 0);
   const agreed = drafts.reduce((s, d) => s + (Number(d.unitPrice) || 0) * (forStock ? Math.max(1, Number(d.pieces) || 1) : 1), 0);
@@ -605,6 +617,11 @@ export function NewOrderPage() {
       apiJson<Customer>(`/api/customers/${saved.customerId}`).then(setCustomer).catch(() => {});
     }
   }, []);
+
+  // A new step or garment starts at the top, not wherever the last one was scrolled to.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [phase, editStep, editing?.key, garmentWizard]);
 
   const snapshotJson = JSON.stringify({ ...snapshot, requestId: requestId.current });
   const worthKeeping = Boolean(drafts.length || editing || (!fromLink && customerName.trim() && customerPhone.trim()));
@@ -714,16 +731,18 @@ export function NewOrderPage() {
 
   function saveEditing() {
     if (!editing || !editing.clothingType.trim()) return;
-    setDrafts((list) => {
-      const idx = list.findIndex((d) => d.key === editing.key);
-      if (idx === -1) return [...list, editing];
-      const copy = [...list];
-      copy[idx] = editing;
-      return copy;
-    });
+    const idx = drafts.findIndex((d) => d.key === editing.key);
+    const saved = idx === -1 ? [...drafts, editing] : drafts.map((d, i) => (i === idx ? editing : d));
+    setDrafts(saved);
     push(`${typeName(editing.clothingType)} saved`, "ok");
     if (collectQueue.length) {
-      const [next, ...rest] = collectQueue;
+      const [rest0, ...rest] = collectQueue;
+      // A belt or netela ordered with a dress is made to match it.
+      const main = [...saved].reverse().find((d) => d.itemKind !== "accessory");
+      const next =
+        rest0.itemKind === "accessory" && main && !forStock
+          ? { ...rest0, ...designOf(main, rest0, typeHasEmbroidery(types, main) && typeHasEmbroidery(types, rest0)) }
+          : rest0;
       setCollectQueue(rest);
       setEditing(next);
       setEditStep(firstEditStep(next, hasPrevious));
@@ -937,8 +956,8 @@ export function NewOrderPage() {
             type="button"
             size="sm"
             variant="secondary"
-            onClick={() => {
-              if (!window.confirm("Throw away this unfinished order?")) return;
+            onClick={async () => {
+              if (!(await askConfirm({ title: "Throw away this unfinished order?", action: "Start over", danger: true }))) return;
               clearOrderDraft(userId);
               window.location.assign("/orders/new");
             }}
@@ -1259,11 +1278,15 @@ export function NewOrderPage() {
                           key={opt.id}
                           type="button"
                           className={clsx(
-                            "min-h-14 rounded-control px-3 text-left text-sm font-medium",
+                            "flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]",
                             pendingMaleSet === opt.id ? "bg-accent text-white" : "bg-canvas text-ink-muted"
                           )}
                           onClick={() => setPendingMaleSet(opt.id)}
                         >
+                          <span className="flex">
+                            {opt.id !== "trouser" && <GarmentIcon type="shirt" />}
+                            {opt.id !== "shirt" && <GarmentIcon type="trouser" />}
+                          </span>
                           {typeName(opt.label)}
                         </button>
                       ))}
@@ -1282,9 +1305,10 @@ export function NewOrderPage() {
                             key={opt.id}
                             type="button"
                             aria-pressed={on}
-                            className={clsx("min-h-14 rounded-control px-3 text-left text-sm font-medium", on ? "bg-accent text-white" : "bg-canvas text-ink-muted")}
+                            className={clsx("flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]", on ? "bg-accent text-white" : "bg-canvas text-ink-muted")}
                             onClick={() => setPendingAccessories(on ? [] : [opt.id])}
                           >
+                            <GarmentIcon type={opt.id} />
                             {typeName(types.find((t) => t.key === opt.id)?.label || opt.label)}
                           </button>
                         );
@@ -1302,11 +1326,12 @@ export function NewOrderPage() {
                               key={t.key}
                               type="button"
                               className={clsx(
-                                "min-h-14 rounded-control px-3 text-left text-sm font-medium",
+                                "flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]",
                                 pendingFemaleType === t.key ? "bg-accent text-white" : "bg-canvas text-ink-muted"
                               )}
                               onClick={() => setPendingFemaleType(t.key)}
                             >
+                              <GarmentIcon type={t.label} />
                               {typeName(t.label)}
                             </button>
                           ))}
@@ -1323,7 +1348,7 @@ export function NewOrderPage() {
                             key={opt.id}
                             type="button"
                             className={clsx(
-                              "min-h-14 rounded-control px-3 text-left text-sm font-medium",
+                              "flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]",
                               on ? "bg-accent text-white" : "bg-canvas text-ink-muted"
                             )}
                             onClick={() =>
@@ -1378,23 +1403,9 @@ export function NewOrderPage() {
                     ? "Editing: "
                     : "Adding: "}
                 {typeName(editing.clothingType) || "new garment"}
-                {editing.fromGroup ? (
-                  <span className="ml-2 text-[11px] font-medium text-accent">
-                    {editing.itemKind === "accessory" ? "Group design" : "Group design · only measurements are new"}
-                  </span>
-                ) : null}
               </p>
-              {drafts.filter((d) => d.key !== editing.key).length > 0 && (
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Already in this order:{" "}
-                  {drafts
-                    .filter((d) => d.key !== editing.key)
-                    .map((d) => `${typeName(d.clothingType)} ✓`)
-                    .join(" · ")}
-                </p>
-              )}
             </div>
-            <ol className="flex flex-wrap gap-1">
+            <ol className={clsx("flex flex-wrap gap-1", editStepsFor(editing, hasPrevious, includeType).length < 2 && "hidden")}>
               {editStepsFor(editing, hasPrevious, includeType).map((i) => (
                 <li key={EDIT_LABELS[i]}>
                   <span
@@ -1409,7 +1420,7 @@ export function NewOrderPage() {
               ))}
             </ol>
 
-            {!forStock && (editStep === 2 || (editStep === 3 && editing.measureScope === "none")) && (
+            {!forStock && editing.itemKind !== "accessory" && (editStep === 2 || (editStep === 3 && editing.measureScope === "none")) && (
               <Labeled label="Wearer's name">
                 <input
                   className="ui-input"
@@ -1429,11 +1440,6 @@ export function NewOrderPage() {
 
             {editStep === 0 && (
               <div className="space-y-2">
-                {editing.audience && isFemaleAudience(editing.audience) ? (
-                  <p className="max-sm:hidden text-xs text-ink-muted">
-                    Pick the garment. Belt and netela were chosen on the previous screen.
-                  </p>
-                ) : null}
                 <ClothingTypePicker
                   types={
                     editing.audience && isFemaleAudience(editing.audience) && editing.itemKind !== "accessory"
@@ -1463,20 +1469,7 @@ export function NewOrderPage() {
             {editStep === 2 && (
               <div className="space-y-4">
                 {editing.audience ? (
-                  <p className="text-sm text-ink-muted">
-                    {audienceShortLabel(editing.audience)}
-                    {editing.setChoice === "shirt"
-                      ? " · shirt measurements (upper body)"
-                      : editing.setChoice === "trouser"
-                        ? " · trouser measurements (lower body)"
-                        : editing.setChoice === "both"
-                          ? editing.measureScope === "upper"
-                            ? " · shirt measurements (upper body)"
-                            : editing.measureScope === "lower"
-                              ? " · trouser measurements (lower body)"
-                              : " · shirt and trouser measurements"
-                          : " · measurements"}
-                  </p>
+                  <p className="text-sm font-semibold text-ink">{audienceShortLabel(editing.audience)}</p>
                 ) : (
                   <select
                     className="ui-input"
@@ -1544,6 +1537,35 @@ export function NewOrderPage() {
 
             {editStep === 3 && (
               <div className="grid gap-3 sm:grid-cols-2">
+                {!forStock && others.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <Labeled label="Same design as">
+                      <div className="flex flex-wrap gap-1.5">
+                        {[{ key: "", label: "Different" }, ...others.map((o) => ({ key: o.key, label: typeName(o.clothingType) }))].map((opt) => (
+                          <button
+                            key={opt.key || "different"}
+                            type="button"
+                            aria-pressed={(editing.sameAs || "") === opt.key}
+                            onClick={() =>
+                              setEditing((d) => {
+                                if (!d) return d;
+                                if (!opt.key) return { ...d, sameAs: undefined };
+                                const src = others.find((o) => o.key === opt.key)!;
+                                return { ...d, ...designOf(src, d, typeHasEmbroidery(types, src) && typeHasEmbroidery(types, d)) };
+                              })
+                            }
+                            className={clsx(
+                              "min-h-11 rounded-control px-4 text-sm font-medium",
+                              (editing.sameAs || "") === opt.key ? "bg-accent text-white" : "bg-canvas text-ink-muted hover:text-ink"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </Labeled>
+                  </div>
+                )}
                 {isNetela(editing) ? (
                   <div className="sm:col-span-2">
                     <Labeled label="Length">
@@ -1567,6 +1589,12 @@ export function NewOrderPage() {
                     </Labeled>
                   </div>
                 ) : null}
+                {following ? (
+                  <p className="sm:col-span-2 rounded-control bg-accent-soft px-3 py-2 text-sm text-accent">
+                    {[followed && typeName(followed.clothingType), editing.fabricType, editing.color, (editing.images || []).length ? `${(editing.images || []).length} photo${(editing.images || []).length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}
+                  </p>
+                ) : (
+                  <>
                 <Labeled label="Fabric">
                   <ChipRow
                     options={FABRIC_OPTIONS}
@@ -1574,12 +1602,6 @@ export function NewOrderPage() {
                     onPick={(v) => setEditing((d) => (d ? { ...d, fabricType: v } : d))}
                   />
                 </Labeled>
-                {!forStock && (
-                  <label className="flex min-h-11 items-center gap-2 self-end text-sm text-ink">
-                    <input type="checkbox" checked={Boolean(editing.ownFabric)} onChange={(e) => setEditing((d) => (d ? { ...d, ownFabric: e.target.checked } : d))} />
-                    Customer brought the fabric
-                  </label>
-                )}
                 <Labeled label="Fabric color">
                   <ColorPick
                     key={editing.key}
@@ -1622,16 +1644,9 @@ export function NewOrderPage() {
                 </Labeled>
                   </>
                 )}
-                {canHaveTilet(editing) && (
-                  <div className="sm:col-span-2">
-                    <TiletFields
-                      value={editing}
-                      onChange={(patch) => setEditing((d) => (d ? { ...d, ...patch } : d))}
-                      onError={setErr}
-                    />
-                  </div>
+                  </>
                 )}
-                {typeHasEmbroidery(types, editing) && (
+                {typeHasEmbroidery(types, editing) && (!following || isNetelaItem(editing)) && (
                   <div className="sm:col-span-2">
                     <EmbroiderySpecsFields
                       value={editing}
@@ -1640,7 +1655,16 @@ export function NewOrderPage() {
                     />
                   </div>
                 )}
-                <div className="sm:col-span-2">
+                <details className="sm:col-span-2 rounded-control border border-line px-3" open={Boolean(editing.notes || editing.ownFabric)}>
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-accent">More options</summary>
+                  <div className="space-y-3 pb-3">
+                {!forStock && (
+                  <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" checked={Boolean(editing.ownFabric)} onChange={(e) => setEditing((d) => (d ? { ...d, ownFabric: e.target.checked } : d))} />
+                    Customer brought the fabric
+                  </label>
+                )}
+                <div>
                   <Labeled label="Special instructions">
                     <textarea
                       className="ui-input min-h-[72px]"
@@ -1649,6 +1673,8 @@ export function NewOrderPage() {
                     />
                   </Labeled>
                 </div>
+                  </div>
+                </details>
               </div>
             )}
 
@@ -1991,7 +2017,7 @@ export function NewOrderPage() {
             >
               Back
             </Button>
-            {editStep < LAST_EDIT_STEP ? (
+            {editStep < lastEditStep ? (
               <Button
                 type="button"
                 disabled={!canEditNext()}
@@ -2055,6 +2081,27 @@ export function NewOrderPage() {
       </div>
     </div>
   );
+}
+
+/** What another cloth in the order shares when "same design" is chosen. */
+function designOf(src: Draft, to: Draft, withEmbroidery: boolean): Partial<Draft> {
+  const both = src.itemKind !== "accessory" && to.itemKind !== "accessory";
+  return {
+    sameAs: src.key,
+    fabricType: src.fabricType,
+    ownFabric: src.ownFabric,
+    color: src.color,
+    images: (src.images || []).map((im) => ({ ...im })),
+    ...(both ? { innerFabricColor: src.innerFabricColor, neckType: src.neckType, handType: src.handType } : {}),
+    ...(both && withEmbroidery
+      ? {
+          embroideryType: src.embroideryType,
+          embroideryWidthCm: src.embroideryWidthCm,
+          embroideryLengthCm: src.embroideryLengthCm,
+          embroideryDensity: src.embroideryDensity
+        }
+      : {})
+  };
 }
 
 function ChipRow({

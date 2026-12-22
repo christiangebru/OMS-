@@ -26,7 +26,7 @@ export function FilterChips<T extends string>({
             aria-selected={on}
             onClick={() => onChange(opt.id)}
             className={clsx(
-              "shrink-0 rounded-control px-3 py-2 text-xs font-medium min-h-11",
+              "shrink-0 rounded-control px-3 py-2 text-xs font-medium min-h-11 transition active:scale-95",
               on ? "bg-accent text-white" : "bg-surface text-ink-muted ring-1 ring-line hover:text-ink"
             )}
           >

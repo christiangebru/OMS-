@@ -171,7 +171,7 @@ export function ScanDetailCard({ details }: { details: ScanDetails }) {
       {preview && (
         <button
           type="button"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-4"
+          className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-4"
           onClick={() => setPreview(null)}
           aria-label="Close preview"
         >

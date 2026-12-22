@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
@@ -77,9 +78,7 @@ export function GroupDetailPage() {
   async function removeOrder(order: Order) {
     if (!id) return;
     if (
-      !window.confirm(
-        `Remove ${order.orderId} from this group? The order itself stays in the system as an independent order.`
-      )
+      !(await askConfirm({ title: `Remove ${order.orderId} from this group?`, body: "The order itself stays, on its own.", action: "Remove" }))
     ) {
       return;
     }
@@ -111,7 +110,7 @@ export function GroupDetailPage() {
       />
       {err && <ErrorState message={err} />}
 
-      <section className="border border-line bg-surface p-4 text-sm">
+      <section className="rounded-2xl border border-line bg-surface p-4 text-sm">
         <p>
           {group.responsibleName || "—"} {group.responsiblePhone ? `· ${group.responsiblePhone}` : ""}
         </p>
@@ -123,7 +122,7 @@ export function GroupDetailPage() {
       </section>
 
       {editing && (
-        <div className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2">
           <label className="text-sm">
             <span className="ui-label">Group name</span>
             <input className="ui-input" value={name} onChange={(e) => setName(e.target.value)} />
@@ -166,7 +165,7 @@ export function GroupDetailPage() {
       {!group.orders?.length ? (
         <EmptyState title="No orders in this group yet" />
       ) : (
-        <ul className="divide-y divide-line border border-line bg-surface">
+        <ul className="overflow-hidden divide-y divide-line rounded-2xl border border-line bg-surface">
           {group.orders.map((o) => (
             <li key={o.orderId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <Link to={`/orders/${encodeURIComponent(o.orderId)}`} className="min-w-0">

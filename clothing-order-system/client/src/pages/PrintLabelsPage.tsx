@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/BackLink";
 import { scanFailSound, scanOkSound } from "@/lib/sound";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -464,6 +465,7 @@ export function PrintLabelsPage() {
       <PageSizeStyle mode={mode} />
       <PrintSheet labels={labels} mode={mode} />
       <div className="label-screen">
+        <BackLink to={`/orders/${encodeURIComponent(order.orderId)}`} label="Order" />
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold">Labels — {shortOrderId(order.orderId)}</h1>

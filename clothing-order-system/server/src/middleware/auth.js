@@ -20,6 +20,8 @@ export async function requireAuth(req, res, next) {
     }
     const { active: _active, ...rest } = user;
     req.user = rest;
+    /** When the password itself was typed for this session (not a passcode), in seconds. */
+    req.passwordAt = decoded.pw ? decoded.iat : null;
     if (!hasCapability(rest.role, "money.view")) applyMoneyRedaction(req, res);
     next();
   } catch {

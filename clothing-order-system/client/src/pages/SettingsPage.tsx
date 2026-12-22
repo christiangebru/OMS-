@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/FilterChips";
 import { NavIcon, type IconName } from "@/components/Layout/NavIcon";
 import { lang, toggleLang } from "@/lib/i18n";
+import { PasscodeCard } from "@/components/Passcode";
+import { forgetPasscode, passcodeFor } from "@/lib/passcodes";
 
 /** Management lives here: each tab is the page itself. */
 export function SettingsPage() {
@@ -40,7 +42,7 @@ export function SettingsPage() {
 
 function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <section className="ui-card p-5">
       <h2 className="text-base font-semibold text-ink">{title}</h2>
       {hint && <p className="text-sm text-ink-muted">{hint}</p>}
       <div className="mt-3 space-y-2">{children}</div>
@@ -61,9 +63,12 @@ export function AccountCard() {
     setNote(null);
     try {
       await apiJson("/api/auth/account", { method: "POST", body: JSON.stringify(form) });
+      // A new password ends every passcode of this login.
+      const ended = Boolean(form.next) && Boolean(user && passcodeFor(user.id));
+      if (user && ended) forgetPasscode(user.id);
       setForm((f) => ({ ...f, current: "", next: "" }));
       await refreshMe();
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: ended ? "Saved. Set your passcode again." : "Saved." });
     } catch (err) {
       setNote({ ok: false, text: describeApiError(err, "Could not save your details") });
     } finally {
@@ -113,6 +118,7 @@ export function SettingsGeneral() {
         </div>
       </Card>
 
+      <PasscodeCard />
       {!canSee(user?.role, "users") && <AccountCard />}
       <Button type="button" variant="secondary" className="w-full" onClick={() => logout()}>Log out</Button>
     </div>

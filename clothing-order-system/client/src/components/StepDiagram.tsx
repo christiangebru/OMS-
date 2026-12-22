@@ -161,7 +161,7 @@ export function WorkerPicker({
     .sort((a, b) => (a.status === "OFF_DUTY" ? 1 : 0) - (b.status === "OFF_DUTY" ? 1 : 0) || (a.activeAssignmentCount || 0) - (b.activeAssignmentCount || 0));
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 sm:items-center"
+      className="overlay-in fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label={title}

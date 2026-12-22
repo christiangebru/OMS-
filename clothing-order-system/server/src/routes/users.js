@@ -5,6 +5,7 @@ import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
+import { removeAllPasscodes } from "../utils/passcode.js";
 import { USERNAME_RULE, cleanUsername, freeUsername, isUsername } from "../utils/username.js";
 
 /**
@@ -121,6 +122,7 @@ router.patch(
     }
 
     const updated = await prisma.user.update({ where: { id: user.id }, data });
+    if (data.passwordHash || data.active === false) await removeAllPasscodes(user.id);
     res.json(publicUser(updated));
   }
 );

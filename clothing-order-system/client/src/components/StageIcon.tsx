@@ -1,99 +1,32 @@
 /**
- * A small line drawing for each production step, so a step can be recognised
- * without reading: scissors for sewing & cutting, a pencil for design, a needle
- * and thread for embroidery, a stitched seam for final sewing, an iron for
- * finishing, fringes for kuchet, a van for off-site.
+ * A drawing for each production step, so a step can be recognised without
+ * reading: scissors, a pencil, an embroidery hoop, a sewing machine, an iron,
+ * fringes for kuchet, a van for off-site, a hanger for the showroom.
+ * [line, tinted shape]
  */
+const SCISSORS = ["M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.500 7.700 20.500 18.500M8.500 16.300 20.500 5.500", "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"];
+const HANGER = ["M12 8.500v-.9a2.100 2.100 0 1 0-2.100-2.100M12 8.500 3.200 15.200c-.9.7-.4 2.300.8 2.300h16c1.200 0 1.700-1.600.8-2.300L12 8.500Z", "M12 8.500 3 16v1.500h18V16Z"];
+const SHAPES: Record<string, string[]> = {
+  SEWING_CUTTING: SCISSORS,
+  CUTTING: SCISSORS,
+  SEWING: SCISSORS,
+  DESIGN: ["M4 20l1-4.200L15.800 5a2.200 2.200 0 0 1 3.200 3.200L8.200 19 4 20ZM13.800 7l3.200 3.200M12.500 20H20", "M4 20l1-4.200L15.800 5 19 8.200 8.200 19Z"],
+  EMBROIDERY: ["M10.500 20.500a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10.500 10.500v6M7.500 13.500h6M21 3l-6.500 6.500M21 3l-1.500 4", "M10.500 20.500a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z"],
+  FINAL_SEWING: ["M3 20h18M5 20v-3h14v3M17.500 17V7H7a2 2 0 0 0-2 2v2h4V9.500M7 11v3.500M17.500 9.500h2.700M20.200 8v3M11 7V4.500h3V7", "M5 7h12.500v10h-5V11H5z"],
+  FINISHING: ["M3 18c0-4.500 3.400-7 7.800-7H19l2 7H3ZM9.500 11V9a2.500 2.500 0 0 1 2.500-2.500h4.500A2.500 2.500 0 0 1 19 9v2M12 14.500h.01M15.500 14.500h.01", "M3 18c0-4.500 3.400-7 7.800-7H19l2 7Z"],
+  FRINGE_TWISTING: ["M4 4h16v7H4zM6 11v5l-1 4M10 11v9M14 11v9M18 11v5l1 4M7.500 7.500h9", "M4 4h16v7H4z"],
+  OFF_SITE: ["M2.500 6.500h11V16h-11zM13.500 10h4l4 3.500V16h-8M6.800 18.800a1.900 1.900 0 1 0 0-3.800 1.900 1.900 0 0 0 0 3.800ZM17.300 18.800a1.900 1.900 0 1 0 0-3.800 1.900 1.900 0 0 0 0 3.800Z", "M2.500 6.500h11V16h-11z"],
+  RECEIVED: ["M4 13.500 6.500 5h11L20 13.500V19H4v-5.500ZM4 13.500h4.500l1.200 2.500h4.600l1.200-2.500H20", "M4 13.500h4.500l1.200 2.500h4.600l1.200-2.500H20V19H4Z"],
+  SHOWROOM: HANGER,
+  done: HANGER
+};
+
 export function StageIcon({ stage, className = "h-5 w-5" }: { stage: string; className?: string }) {
-  const common = {
-    className,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true
-  };
-  switch (stage) {
-    case "SEWING_CUTTING":
-    case "CUTTING":
-    case "SEWING":
-      // Scissors
-      return (
-        <svg {...common}>
-          <circle cx="6" cy="6" r="3" />
-          <circle cx="6" cy="18" r="3" />
-          <path d="M8.6 7.6 20 18M8.6 16.4 20 6" />
-        </svg>
-      );
-    case "DESIGN":
-      // Pencil
-      return (
-        <svg {...common}>
-          <path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4z" />
-          <path d="M14 7l3 3" />
-        </svg>
-      );
-    case "EMBROIDERY":
-      // Needle with a looping thread
-      return (
-        <svg {...common}>
-          <path d="M19 3 9 13" />
-          <path d="M17.5 4.5l2-2" />
-          <path d="M9 13c-3 0-5 1.5-5 3.5S6 20 8 18.5s1-4-1.5-3.5" />
-          <circle cx="15" cy="16" r="1.2" />
-          <circle cx="19" cy="12" r="1.2" />
-        </svg>
-      );
-    case "FINAL_SEWING":
-      // Two pieces joined by a stitched seam
-      return (
-        <svg {...common}>
-          <path d="M4 5h7v14H4zM13 5h7v14h-7z" />
-          <path d="M12 6v2M12 11v2M12 16v2" />
-        </svg>
-      );
-    case "FINISHING":
-      // Iron
-      return (
-        <svg {...common}>
-          <path d="M3 17h15a3 3 0 0 0 3-3v-1a5 5 0 0 0-5-5H9" />
-          <path d="M3 17l2-6h11" />
-          <path d="M9 8V6h5" />
-        </svg>
-      );
-    case "FRINGE_TWISTING":
-      // Fringed edge
-      return (
-        <svg {...common}>
-          <path d="M3 6h18" />
-          <path d="M5 6v10M9 6v12M13 6v10M17 6v12M21 6v8" />
-        </svg>
-      );
-    case "OFF_SITE":
-      // Van
-      return (
-        <svg {...common}>
-          <path d="M2 7h11v9H2zM13 10h4l3 3v3h-7" />
-          <circle cx="6" cy="17.5" r="1.8" />
-          <circle cx="16.5" cy="17.5" r="1.8" />
-        </svg>
-      );
-    case "SHOWROOM":
-    case "done":
-      // Hanger
-      return (
-        <svg {...common}>
-          <path d="M12 7a2 2 0 1 1 2-2" />
-          <path d="M12 7v1.5L3 15h18l-9-6.5" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="4" />
-        </svg>
-      );
-  }
+  const [line, tint] = SHAPES[stage] || ["M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"];
+  return (
+    <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={tint} fill="currentColor" fillOpacity={0.16} stroke="none" />
+      <path d={line} />
+    </svg>
+  );
 }

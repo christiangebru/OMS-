@@ -47,8 +47,8 @@ export function PageHeader({
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:items-end">
       <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink sm:text-[1.375rem]">
         {icon && (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent print:hidden">
-            <NavIcon name={icon} />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent print:hidden">
+            <NavIcon name={icon} className="h-6 w-6" />
           </span>
         )}
         {title}
@@ -69,8 +69,13 @@ export function EmptyState({
   body?: string;
   action?: ReactNode;
 }) {
+  const icon = sectionIcon(useLocation().pathname) || "orders";
   return (
     <div className="ui-card px-6 py-12 text-center">
+      <span aria-hidden className="pop-in relative mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-accent-soft text-accent">
+        <span className="absolute inset-1.5 rounded-full border border-dashed border-accent/40" />
+        <NavIcon name={icon} className="h-9 w-9" />
+      </span>
       <p className="text-sm font-semibold text-ink">{title}</p>
       {body && <p className="max-sm:hidden mx-auto mt-1 max-w-md text-sm text-ink-muted">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -101,7 +106,7 @@ export function ErrorState({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={clsx("animate-pulse rounded-control bg-line/70", className)} />;
+  return <div className={clsx("shimmer rounded-2xl", className)} />;
 }
 
 export function Badge({

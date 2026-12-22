@@ -3,6 +3,7 @@ import { Navigate, useLocation, Route, Routes } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { AppLayout } from "@/components/Layout/AppLayout";
 import { Button } from "@/components/ui/Button";
+import { Logo } from "@/components/Logo";
 import { AUTH_RESTORE_TIMEOUT_MS } from "@/lib/fetchTimeout.js";
 import { canSee, canWriteOrders, isManagerRole } from "@/lib/roles";
 
@@ -52,7 +53,7 @@ const NotFoundPage = lazy(() => import("@/pages/NotFoundPage").then((m) => ({ de
 function Boot() {
   return (
     <div className="flex min-h-[40vh] items-center justify-center">
-      <div className="h-8 w-8 animate-pulse rounded-full bg-line" />
+      <Logo className="w-40 animate-pulse" />
     </div>
   );
 }
@@ -73,7 +74,7 @@ function Protected({ children }: { children: ReactElement }) {
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-6">
-        <div className="h-8 w-8 animate-pulse rounded-full bg-line" />
+        <Logo className="w-40 animate-pulse" />
         <p className="mt-4 text-center text-sm text-ink-muted">
           {stalled ? "Having trouble connecting to the server." : "Restoring your session…"}
         </p>

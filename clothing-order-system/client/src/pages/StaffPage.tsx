@@ -291,7 +291,7 @@ export function StaffPage() {
         <>
           <ul className="space-y-3 md:hidden">
             {visible.map((s) => (
-              <li key={s._id} className="flex items-start justify-between gap-3 border border-line bg-surface p-4">
+              <li key={s._id} className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
                 <Link to={`/staff/${s._id}`} className="min-w-0 flex-1">
                   <p className="font-semibold text-ink">{s.name}</p>
                   <p className="text-xs capitalize text-ink-muted">
@@ -308,7 +308,7 @@ export function StaffPage() {
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-hidden border border-line md:block">
+          <div className="hidden overflow-hidden rounded-2xl border border-line md:block">
             <table className="ui-table w-full text-sm">
               <thead className="border-b border-line bg-canvas/70">
                 <tr>

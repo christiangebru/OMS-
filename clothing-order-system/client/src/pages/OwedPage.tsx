@@ -43,7 +43,7 @@ export function OwedPage() {
       {!data && !err && <Skeleton className="h-40" />}
       {data && data.rows.length === 0 && <EmptyState title="Nothing owed" body="Every order is paid in full." />}
       {data && data.rows.length > 0 && (
-        <ul className="divide-y divide-line border border-line bg-surface">
+        <ul className="overflow-hidden divide-y divide-line rounded-2xl border border-line bg-surface">
           {data.rows.map((r) => {
             const withCustomer = r.productionStatus === "delivered" || r.handedOver > 0;
             return (

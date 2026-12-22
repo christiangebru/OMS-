@@ -321,7 +321,7 @@ export function ScanPage() {
           )}
 
           {!details ? (
-            <div className="border border-line bg-surface px-4 py-10 text-center text-sm text-ink-muted">
+            <div className="rounded-2xl border border-line bg-surface px-4 py-10 text-center text-sm text-ink-muted">
               {t("Scan a label to see what to do with it.")}
             </div>
           ) : isOrderScan ? (
@@ -330,7 +330,7 @@ export function ScanPage() {
             <>
               <KindBand details={details} />
               {/* Who and what */}
-              <section className="border border-line bg-surface p-4">
+              <section className="rounded-2xl border border-line bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-xl font-semibold text-ink">
@@ -754,7 +754,7 @@ function ItemDetails({
   const keepIn = (move?.offSiteFor || []).filter((s) => !OFF_SITE_ONLY.includes(s));
   return (
     <div className="space-y-3">
-      <section className="border border-line bg-surface p-4">
+      <section className="rounded-2xl border border-line bg-surface p-4">
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Order" v={shortOrderId(details.order.orderId)} />
           {details.order.forStock
@@ -769,7 +769,7 @@ function ItemDetails({
       </section>
 
       {manager && (canSendOut || (move?.toOffSite && keepIn.length > 0)) && (
-        <section className="space-y-2 border border-line bg-surface p-4">
+        <section className="space-y-2 rounded-2xl border border-line bg-surface p-4">
           <p className="text-sm font-semibold text-ink">Change the route (this garment only)</p>
           {canSendOut && (
             <Button type="button" variant="secondary" disabled={busy} onClick={() => onRoute(next!, true)}>
@@ -786,7 +786,7 @@ function ItemDetails({
       )}
 
       {(details.production?.plan || []).length > 0 && (
-        <section className="border border-line bg-surface p-4">
+        <section className="rounded-2xl border border-line bg-surface p-4">
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <p className="text-sm font-semibold text-ink">Workers</p>
             {manager && (
@@ -803,7 +803,7 @@ function ItemDetails({
       )}
 
       {details.item?._id && (
-        <section className="border border-line bg-surface p-4">
+        <section className="rounded-2xl border border-line bg-surface p-4">
           <p className="mb-3 text-sm font-semibold text-ink">What happened</p>
           <ProductionTimeline orderItemId={details.item._id} stages={details.production?.stageStates} />
         </section>
@@ -890,7 +890,7 @@ function OrderScan({
   }
 
   const money = owed > 0 && (canHandOverAll || partial) && (
-    <div className={trusted ? "space-y-2 border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
+    <div className={trusted ? "space-y-2 rounded-2xl border border-line px-3 py-2" : "space-y-2 bg-amber-50 px-3 py-2"}>
       <p className={trusted ? "text-sm text-ink-muted" : "text-sm text-amber-900"}>
         <span className="font-semibold">{formatMoney(owed)} still to pay</span> · paid {formatMoney(paidSoFar)} of{" "}
         {formatMoney(details.pricing?.totalAgreedPrice)}.{" "}
@@ -917,7 +917,7 @@ function OrderScan({
   return (
     <>
     <KindBand details={details} />
-    <section className="space-y-3 border border-line bg-surface p-4">
+    <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
       <div>
         <p className="text-xl font-semibold text-ink">{details.customer?.name || (stock ? "Ready-made" : "—")}</p>
         <p className="text-sm text-ink-muted">
@@ -1070,7 +1070,7 @@ function EditReadyMade({
   }
 
   return (
-    <form onSubmit={save} className="space-y-3 border border-line bg-surface p-4">
+    <form onSubmit={save} className="space-y-3 rounded-2xl border border-line bg-surface p-4">
       <p className="text-sm font-semibold text-ink">Edit {typeName(item.clothingType)}</p>
       <label className="block">
         <span className="ui-label">Sale price (ETB)</span>

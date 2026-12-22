@@ -1,3 +1,4 @@
+import { GarmentTile } from "@/components/GarmentIcon";
 import { useChanged } from "@/hooks/useChanged";
 import { partName } from "@/lib/labels";
 import { useEffect, useState, type ReactNode } from "react";
@@ -122,7 +123,7 @@ export function OrderDetailPage() {
         }
       />
 
-      <section className={clsx("grid grid-cols-2 gap-px overflow-hidden border border-line bg-line", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+      <section className={clsx("grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line", money ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <Fact
           label={order.forStock ? "For" : "Customer"}
           value={
@@ -242,14 +243,12 @@ export function OrderDetailPage() {
                 : stageLabel(current);
             const thumb = it.images?.[0]?.imageUrl || it.imagePath;
             return (
-              <li key={it._id || it.barcodeValue} className="border border-line bg-surface p-4">
+              <li key={it._id || it.barcodeValue} className="rounded-2xl border border-line bg-surface p-4">
                 <div className="flex flex-wrap items-start gap-4">
                   {thumb ? (
                     <SmartImage src={thumb} alt="" className="h-16 w-16 rounded-control object-cover" />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-control bg-canvas text-xs text-ink-faint">
-                      {it.clothingType.slice(0, 2)}
-                    </div>
+                    <GarmentTile type={it.clothingType} className="h-14 w-14 sm:h-16 sm:w-16" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -280,7 +279,7 @@ export function OrderDetailPage() {
                           </p>
                         ) : null}
                       </div>
-                      <div className="text-right">
+                      <div className="sm:text-right">
                         {isDelivered || it.handedOverAt ? (
                           <Badge tone="ok">{isDelivered ? "Delivered" : "Handed over"}</Badge>
                         ) : it.boardStatus && (
@@ -303,9 +302,15 @@ export function OrderDetailPage() {
                         {it.doneBy.map((d) => `${stageLabel(d.stage)} — ${d.name}`).join(" · ")}
                       </p>
                     )}
-                    <div className="mt-4">
-                      <SpecSheet item={it} />
-                    </div>
+                    <details className="group mt-3 rounded-xl bg-canvas px-3" open={window.innerWidth >= 1024}>
+                      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold text-accent">
+                        Specifications
+                        <span aria-hidden className="transition-transform group-open:rotate-90">›</span>
+                      </summary>
+                      <div className="pb-3">
+                        <SpecSheet item={it} />
+                      </div>
+                    </details>
                     {it.offSiteStages?.length ? (
                       <p className="mt-2 text-xs text-ink-muted">
                         Off-site stages: {it.offSiteStages.map((s) => stageLabel(s)).join(" · ")}

@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { AccountCard } from "@/pages/SettingsPage";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiJson, describeApiError } from "@/lib/api";
@@ -91,7 +92,7 @@ export function UsersPage() {
   }
 
   async function removeLogin(u: { _id: string; name: string }) {
-    if (!window.confirm(`Delete the login for ${u.name}? This cannot be undone.`)) return;
+    if (!(await askConfirm({ title: `Delete the login for ${u.name}?`, body: "This cannot be undone.", action: "Delete", danger: true }))) return;
     setBusy(true);
     setErr(null);
     try {

@@ -13,6 +13,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import clsx from "clsx";
 import { StageIcon } from "@/components/StageIcon";
+import { TibebBand } from "@/components/TibebBand";
+import { useCountUp } from "@/lib/motion";
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -126,13 +128,11 @@ function OfficeDashboard() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{greeting(user?.name)}</h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {today}
-          </p>
-        </div>
+      <header className="rise relative overflow-hidden rounded-2xl bg-accent-hover px-5 pb-10 pt-5 text-white shadow-lift">
+        <StageIcon stage="SHOWROOM" className="absolute -right-5 -top-7 h-36 w-36 opacity-[0.12]" />
+        <h1 className="relative text-2xl font-semibold tracking-tight">{greeting(user?.name)}</h1>
+        <p className="relative mt-1 text-sm text-white/80">{today}</p>
+        <TibebBand thin className="absolute inset-x-0 bottom-1.5 h-5 w-full text-canvas opacity-25" />
       </header>
 
       <QuickActions role={user?.role} />
@@ -175,8 +175,9 @@ function QuickActions({ role }: { role?: UserRole }) {
         <Link
           key={a.to}
           to={a.to}
+          style={{ animationDelay: `${60 + i * 45}ms` }}
           className={clsx(
-            "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 py-3 text-center text-xs font-semibold sm:flex-row sm:gap-2.5 sm:text-sm",
+            "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl rise border px-1 py-3 text-center text-xs font-semibold shadow-card transition active:scale-95 sm:flex-row sm:gap-2.5 sm:text-sm",
             i === 0 ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:bg-accent-soft"
           )}
         >
@@ -227,7 +228,7 @@ function orderRow(r: Overview["attention"][number]): Row {
   };
 }
 
-const CARD = "rounded-2xl border border-line bg-surface p-5";
+const CARD = "ui-card rise p-5";
 
 type Slice = { id: string; label: string; n: number; color: string };
 
@@ -238,6 +239,7 @@ function Ring({ slices, total, picked, onPick }: { slices: Slice[]; total: numbe
   const shown = slices.filter((x) => x.n > 0);
   const gap = shown.length > 1 ? 3 : 0;
   let at = 0;
+  const counted = useCountUp(total);
   return (
     <div className="relative mx-auto h-48 w-48 shrink-0">
       <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90" role="img" aria-label={slices.map((x) => `${x.n} ${x.label}`).join(", ")}>
@@ -257,7 +259,7 @@ function Ring({ slices, total, picked, onPick }: { slices: Slice[]; total: numbe
               strokeWidth={picked === x.id ? 28 : 22}
               strokeDasharray={`${Math.max(1, len - gap)} ${C}`}
               strokeDashoffset={-start}
-              className="cursor-pointer transition-all"
+              className="ring-in cursor-pointer transition-[stroke-width]"
               onClick={() => onPick(x.id)}
             >
               <title>{`${x.label}: ${x.n}`}</title>
@@ -266,7 +268,7 @@ function Ring({ slices, total, picked, onPick }: { slices: Slice[]; total: numbe
         })}
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-4xl font-semibold text-ink">{total}</span>
+        <span className="text-4xl font-semibold tabular text-ink">{counted}</span>
         <span className="text-sm text-ink-muted">open orders</span>
       </div>
     </div>
@@ -412,7 +414,7 @@ function Health({ data, readyFirst }: { data: Overview; readyFirst?: boolean }) 
                     </span>
                     {r.progress !== undefined && (
                       <span aria-hidden className="my-1 block h-1.5 overflow-hidden rounded-full bg-canvas">
-                        <span className="block h-full rounded-full bg-accent" style={{ width: `${r.progress * 100}%` }} />
+                        <span className="grow-x block h-full rounded-full bg-accent" style={{ width: `${r.progress * 100}%` }} />
                       </span>
                     )}
                     <span className="block text-xs text-ink-muted">{r.detail}</span>
@@ -528,7 +530,7 @@ function Workload({ workload }: { workload: Overview["workload"] }) {
               <li key={w.weekStart} title={`Week of ${formatDate(w.weekStart)}: ${w.garments} due${heavy ? ", more than usual" : ""}`} className="flex flex-col items-center">
                 <div className="flex flex-col items-center justify-end" style={{ height: 20 + H }}>
                   <span className={clsx("h-5 text-sm font-semibold tabular", heavy ? "text-red-800" : "text-ink")}>{w.garments}</span>
-                  <span className={clsx("w-6 rounded-t", heavy ? "bg-[#B42318]" : "bg-accent")} style={{ height: (w.garments / max) * H }} />
+                  <span className={clsx("grow-y w-6 rounded-t-md", heavy ? "bg-[#B42318]" : "bg-accent")} style={{ height: (w.garments / max) * H, animationDelay: `${i * 60}ms` }} />
                 </div>
                 <span className="mt-1.5 w-full border-t border-line pt-1 text-center text-xs text-ink-muted">{label}</span>
               </li>
@@ -584,7 +586,7 @@ function Money({ money }: { money: NonNullable<Overview["money"]> }) {
                 title={`Week of ${new Date(w.weekStart).toLocaleDateString(dateLocale, { month: "short", day: "numeric" })}: ${formatMoney(w.received)}`}
               >
                 <div
-                  className={clsx("w-full rounded-t-sm", last ? "bg-accent" : "bg-accent/35")}
+                  className={clsx("grow-y w-full rounded-t-sm", last ? "bg-accent" : "bg-accent/35")}
                   style={{ height: `${Math.max(2, (w.received / max) * 80)}px` }}
                 />
               </div>
@@ -644,7 +646,7 @@ function Crew({ workers }: { workers: Overview["workshop"]["workers"] }) {
           <li key={w._id}>
             <Link to={`/staff/${w._id}`} className="flex min-h-9 items-center gap-3 hover:text-accent">
               <span className="w-28 shrink-0 truncate text-sm text-ink">{w.name}</span>
-              <span className="flex h-3 flex-1 gap-0.5" aria-hidden>
+              <span className="grow-x flex h-3 flex-1 gap-0.5" aria-hidden>
                 <span className="rounded-sm bg-accent" style={{ width: `${(w.working / max) * 100}%` }} />
                 <span className="rounded-sm bg-[#9DB3A4]" style={{ width: `${(w.next / max) * 100}%` }} />
               </span>
@@ -715,7 +717,7 @@ function FloorDashboard() {
       {items.length === 0 ? (
         <EmptyState title="No garments in your stage" body="When work is assigned here, it will show up on this list." />
       ) : (
-        <ul className="divide-y divide-line overflow-hidden border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
           {items.map((row) => (
             <li key={row.itemId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <div>
@@ -745,7 +747,7 @@ function Metric({
   tone?: "urgent";
 }) {
   return (
-    <div className="border border-line bg-surface px-3 py-2.5">
+    <div className="rounded-2xl border border-line bg-surface px-3 py-2.5">
       <p className="ui-label">{label}</p>
       <p className={clsx("mt-1 text-xl font-semibold tabular", tone === "urgent" ? "text-red-700" : "text-ink")}>
         {value}
