@@ -46,6 +46,8 @@ export function LoginPage() {
   const [people, setPeople] = useState(savedPasscodes);
   const [person, setPerson] = useState<SavedPasscode | null>(() => (people.length === 1 ? people[0] : null));
   const [byPassword, setByPassword] = useState(false);
+  /** Asked for a passcode, but this device has none yet: the password comes first. */
+  const [wantPasscode, setWantPasscode] = useState(false);
   const [round, setRound] = useState(0);
   const quick = people.length > 0 && !byPassword;
 
@@ -63,7 +65,7 @@ export function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      await login(email, password);
+      await login(email, password, wantPasscode);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not sign in. Check your connection and try again.");
     } finally {
@@ -237,8 +239,23 @@ export function LoginPage() {
                 The server is waking up. This can take a minute.
               </p>
             )}
-            {people.length > 0 && (
-              <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={() => { setByPassword(false); setError(null); }}>
+            {wantPasscode ? (
+              <p className="glass-note glass-good rise flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-accent" role="status">
+                <NavIcon name="lock" className="h-5 w-5 shrink-0" />
+                <span>Sign in with your password once. Then you choose your 4 digits.</span>
+              </p>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  if (people.length) setByPassword(false);
+                  else setWantPasscode(true);
+                }}
+              >
                 <NavIcon name="lock" /> Use a passcode
               </Button>
             )}
