@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
+import { askConfirm, ConfirmHost } from "./components/ui/Confirm";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
@@ -14,9 +15,7 @@ prefetchApiHealth({ apiBase: import.meta.env.VITE_API_URL });
 registerSW({
   immediate: true,
   onNeedRefresh() {
-    if (confirm("New version available. Reload now?")) {
-      window.location.reload();
-    }
+    void askConfirm({ title: "A new version is ready", action: "Reload", keep: "Later" }).then((yes) => yes && window.location.reload());
   }
 });
 
@@ -26,6 +25,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <AuthProvider>
         <ToastProvider>
           <App />
+          <ConfirmHost />
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

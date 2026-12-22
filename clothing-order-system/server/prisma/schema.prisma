@@ -31,8 +31,26 @@ model User {
   updatedAt    DateTime @updatedAt
 
   productionLogs ProductionLog[]
+  passcodes      DevicePasscode[]
 
   @@map("users")
+}
+
+/// A 4-digit code that signs one person in on one device. Useless without the
+/// device's own secret, which only that browser holds.
+model DevicePasscode {
+  id         String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)"))
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretHash String
+  codeHash   String
+  /// Wrong codes in a row; the passcode is removed at the limit.
+  fails      Int       @default(0)
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@map("device_passcodes")
 }
 
 model Customer {

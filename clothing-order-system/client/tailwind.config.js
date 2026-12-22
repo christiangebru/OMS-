@@ -36,6 +36,7 @@ export default {
       },
       boxShadow: {
         card: "0 1px 2px rgb(28 25 22 / 0.04), 0 8px 24px -12px rgb(28 25 22 / 0.08)",
+        toast: "0 2px 6px rgb(28 25 22 / 0.08), 0 18px 40px -12px rgb(28 25 22 / 0.28)",
         lift: "0 1px 1px rgb(28 25 22 / 0.04), 0 12px 32px -16px rgb(28 25 22 / 0.12)"
       },
       borderRadius: {

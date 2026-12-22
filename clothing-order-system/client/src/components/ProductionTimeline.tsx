@@ -97,7 +97,7 @@ export function ProductionTimeline({ orderItemId, stages: stagesProp }: Props) {
             </div>
             <div
               className={clsx(
-                "mb-4 min-w-0 flex-1 border border-line bg-surface px-3 py-2.5",
+                "mb-4 min-w-0 flex-1 rounded-2xl border border-line bg-surface px-3 py-2.5",
                 st.status === "in_progress" && "border-accent",
                 (st.status === "blocked" || st.overdue) && "border-red-200 bg-red-50"
               )}

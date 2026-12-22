@@ -1,3 +1,5 @@
+import { GarmentTile } from "@/components/GarmentIcon";
+import { askConfirm } from "@/components/ui/Confirm";
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, imageUrlFromPath } from "@/lib/api";
@@ -154,7 +156,7 @@ export function CustomerDetailPage() {
   }
 
   async function removeCustomer() {
-    if (!window.confirm(`Delete ${customer?.name}? This cannot be undone.`)) return;
+    if (!(await askConfirm({ title: `Delete ${customer?.name}?`, body: "This cannot be undone.", action: "Delete", danger: true }))) return;
     try {
       await apiJson(`/api/customers/${id}`, { method: "DELETE" });
       navigate("/customers");
@@ -164,7 +166,7 @@ export function CustomerDetailPage() {
   }
 
   async function removeMeasurement(measurementId: string) {
-    if (!window.confirm("Delete these saved measurements? This cannot be undone.")) return;
+    if (!(await askConfirm({ title: "Delete these saved measurements?", body: "This cannot be undone.", action: "Delete", danger: true }))) return;
     try {
       await apiJson(`/api/customers/${id}/measurements/${measurementId}`, { method: "DELETE" });
       await load();
@@ -246,7 +248,7 @@ export function CustomerDetailPage() {
       {tab === "profile" && (
         <div className="space-y-6">
           {money && (
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 border border-line bg-surface px-4 py-3 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
             <input
               type="checkbox"
               className="mt-0.5 h-5 w-5"
@@ -263,22 +265,22 @@ export function CustomerDetailPage() {
           )}
           <div className={money ? "grid grid-cols-3 gap-2 sm:gap-3" : "grid grid-cols-2 gap-3"}>
             {money && (
-              <div className="border border-line bg-surface px-4 py-3">
+              <div className="rounded-2xl border border-line bg-surface px-4 py-3">
                 <p className="ui-label">Outstanding</p>
                 <p className="mt-1 text-xl font-semibold tabular">{formatMoney(Math.max(0, agreed - paid))}</p>
               </div>
             )}
-            <div className="border border-line bg-surface px-4 py-3">
+            <div className="rounded-2xl border border-line bg-surface px-4 py-3">
               <p className="ui-label">Orders</p>
               <p className="mt-1 text-xl font-semibold tabular">{(customer.orders || []).length}</p>
             </div>
-            <div className="border border-line bg-surface px-4 py-3">
+            <div className="rounded-2xl border border-line bg-surface px-4 py-3">
               <p className="ui-label">Garments</p>
               <p className="mt-1 text-xl font-semibold tabular">{garments.length}</p>
             </div>
           </div>
           <MeasurementHistory customer={customer} />
-          <form onSubmit={saveIdentity} className="grid gap-3 border border-line bg-surface p-5 sm:grid-cols-2">
+          <form onSubmit={saveIdentity} className="grid gap-3 rounded-2xl border border-line bg-surface p-5 sm:grid-cols-2">
             <Labeled label="Name">
               <input className="ui-input" value={identity.name} onChange={(e) => setIdentity((s) => ({ ...s, name: e.target.value }))} />
             </Labeled>
@@ -304,7 +306,7 @@ export function CustomerDetailPage() {
             </div>
           </form>
           {(customer.orders || []).length > 0 && (
-            <div className="overflow-hidden border border-line">
+            <div className="overflow-hidden rounded-2xl border border-line">
               <div className="border-b border-line px-4 py-2.5">
                 <p className="text-sm font-semibold text-ink">Recent orders</p>
               </div>
@@ -340,7 +342,7 @@ export function CustomerDetailPage() {
       )}
 
       {tab === "orders" && (
-        <div className="overflow-hidden border border-line">
+        <div className="overflow-hidden rounded-2xl border border-line">
           {!(customer.orders || []).length ? (
             <div className="p-6">
               <EmptyState title="No orders yet" body="Start a new order for this customer." />
@@ -398,9 +400,7 @@ export function CustomerDetailPage() {
                 {g.item.images?.[0]?.imageUrl ? (
                   <img src={imageUrlFromPath(g.item.images[0].imageUrl)} alt="" className="h-12 w-12 rounded-control object-cover" />
                 ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-control bg-canvas text-xs text-ink-faint">
-                    {g.clothingType.slice(0, 2)}
-                  </div>
+                  <GarmentTile type={g.clothingType} className="h-12 w-12" />
                 )}
                 <div>
                   <p className="font-medium text-ink">{typeName(g.clothingType)}</p>
@@ -448,7 +448,7 @@ export function CustomerDetailPage() {
       )}
 
       {tab === "payments" && money && (
-        <div className="overflow-hidden border border-line bg-surface">
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <div className="grid grid-cols-3 gap-3 border-b border-line p-4 text-sm">
             <div>
               <p className="ui-label">Agreed</p>

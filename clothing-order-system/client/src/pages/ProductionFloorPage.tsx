@@ -495,7 +495,7 @@ function OrderDialog({ rows, onClose, onShow }: { rows: QueueItem[]; onClose: ()
   const lead = rows[0];
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      className="overlay-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label={`${lead.customer?.name || lead.orderId}'s order`}
@@ -581,7 +581,7 @@ function WorkersView({ groups, items, onOpen }: { groups: BoardGroup[]; items: Q
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {list.map((c) => (
-        <section key={c.id} className="border border-line bg-surface p-3">
+        <section key={c.id} className="rounded-2xl border border-line bg-surface p-3">
           <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
             <h2 className="font-semibold text-ink">{c.name}</h2>
             <span className="text-xs text-ink-muted">

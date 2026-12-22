@@ -59,7 +59,7 @@ export async function apiJson<T>(path: string, init: ApiRequestInit = {}): Promi
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  let data: { message?: string; errors?: Array<{ msg?: string }> } | null = null;
+  let data: { message?: string; code?: string; errors?: Array<{ msg?: string }> } | null = null;
   if (text) {
     try {
       data = JSON.parse(text);
@@ -84,7 +84,7 @@ export async function apiJson<T>(path: string, init: ApiRequestInit = {}): Promi
       }
     }
     const msg = data?.message || data?.errors?.[0]?.msg || res.statusText;
-    throw new ApiError(msg || `Request failed (${res.status})`, res.status);
+    throw new ApiError(msg || `Request failed (${res.status})`, res.status, data?.code);
   }
   // Every action that changes something answers with a chime. Signing in and the
   // price estimate (which runs while typing) stay quiet.

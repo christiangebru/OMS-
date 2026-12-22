@@ -520,7 +520,7 @@ function RowHead({ rows }: { rows: Row[] }) {
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="label-screen fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="label-screen overlay-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-lg space-y-3 rounded-lg bg-surface p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base font-semibold text-ink">{title}</h2>

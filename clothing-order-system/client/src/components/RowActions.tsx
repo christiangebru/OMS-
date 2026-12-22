@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
@@ -56,9 +57,9 @@ export function RowActions({
 
   if (!visible.length) return null;
 
-  function run(action: RowAction) {
-    if (action.confirm && !window.confirm(action.confirm)) return;
+  async function run(action: RowAction) {
     setOpen(false);
+    if (action.confirm && !(await askConfirm({ title: `${action.label}?`, body: action.confirm, action: action.danger ? "Delete" : "Yes", danger: action.danger }))) return;
     action.onClick?.();
   }
 
@@ -71,7 +72,7 @@ export function RowActions({
         aria-controls={menuId}
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-12 min-w-12 items-center justify-center rounded-control border border-line bg-surface text-sm font-semibold text-ink hover:bg-canvas"
+        className="inline-flex h-12 min-w-12 items-center justify-center rounded-control border border-line bg-surface text-lg transition active:scale-95 font-semibold text-ink hover:bg-canvas"
       >
         ⋯
       </button>
@@ -81,7 +82,7 @@ export function RowActions({
           ref={menuRef}
           role="menu"
           className={clsx(
-            "absolute z-20 mt-1 min-w-[11rem] border border-line bg-surface py-1 shadow-lg",
+            "menu-in absolute z-20 mt-1 min-w-[12rem] overflow-hidden rounded-2xl border border-line bg-surface py-1 shadow-lift",
             (align === "right") !== flip ? "right-0" : "left-0"
           )}
         >
@@ -105,7 +106,7 @@ export function RowActions({
                   "flex min-h-12 w-full items-center px-3 text-left text-sm hover:bg-canvas",
                   action.danger ? "text-red-800" : "text-ink"
                 )}
-                onClick={() => run(action)}
+                onClick={() => void run(action)}
               >
                 {action.label}
               </button>

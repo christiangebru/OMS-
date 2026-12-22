@@ -26,6 +26,7 @@ const RULES: Array<[RegExp, string]> = [
   [/^POST \/api\/production\/items\/[^/]+\/receive/, "Received"],
   [/^POST \/api\/off-site\/items\/[^/]+\/send/, "Sent to the maker"],
   [/^POST \/api\/off-site\/items\/[^/]+\/back/, "Back from the maker"],
+  [/^POST \/api\/auth\/passcode\/remove/, "Passcode removed"],
   [/^POST \/api\/auth\/account/, "Your details are saved"],
   [/^POST \/api\/undo\//, "Undone"]
 ];
@@ -34,6 +35,8 @@ const RULES: Array<[RegExp, string]> = [
 export function doneMessage({ method, path, data }: Done): string | null {
   const route = `${method} ${path.split("?")[0]}`;
   if (/\/api\/(auth\/login|pricing\/quote|upload)|\/images/.test(route)) return null;
+  // The passcode screen says it itself.
+  if (/^POST \/api\/auth\/passcode$/.test(route)) return null;
   // The scanner already says what happened, in step names.
   if (/^POST \/api\/production\/scan/.test(route)) {
     return String(data?.message || "Moved").replace(/\b[A-Z]+(_[A-Z]+)+\b|\b(DESIGN|EMBROIDERY|FINISHING)\b/g, (s) => stageLabel(s));

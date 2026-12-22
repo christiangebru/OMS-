@@ -1,6 +1,6 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { FormEvent, type ReactNode, useEffect, useState, useRef } from "react";
 import { ColorPick } from "@/components/ColorPick";
-import { TiletFields, canHaveTilet } from "@/components/TiletFields";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery } from "@/components/EmbroiderySpecs";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError, balanceRemaining, apiBaseUrl, authToken } from "@/lib/api";
@@ -350,7 +350,7 @@ export function OrderEditPage() {
 
   async function onDelete() {
     if (!orderId || !user || !canDeleteOrders(user.role)) return;
-    if (!confirm("Permanently delete this order?")) return;
+    if (!(await askConfirm({ title: "Permanently delete this order?", body: "This cannot be undone.", action: "Delete", danger: true }))) return;
     try {
       await apiJson(`/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
       navigate("/orders");
@@ -769,12 +769,6 @@ export function OrderEditPage() {
                     onChange={(measurements) => updateItem(index, { measurements })}
                   />
                 </div>
-
-                {canHaveTilet(it) && (
-                  <div className="sm:col-span-2 lg:col-span-3">
-                    <TiletFields value={it} orderItemId={it._id} onError={setErr} onChange={(patch) => updateItem(index, patch)} />
-                  </div>
-                )}
 
                 {typeHasEmbroidery(clothingTypes, it) && (
                   <div className="sm:col-span-2 lg:col-span-3">

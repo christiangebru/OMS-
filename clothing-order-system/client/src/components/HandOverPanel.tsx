@@ -47,7 +47,7 @@ export function HandOverPanel({ order, onDone }: { order: Order; onDone: () => v
           {given.length} of {garments.length} handed over
         </p>
       </div>
-      <div className="space-y-3 border border-line bg-surface p-4">
+      <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
         {given.length > 0 && (
           <p className="text-xs text-ink-muted">
             Already given: {given.map((g) => `${typeName(g.clothingType)} (${formatDate(g.handedOverAt || "")})`).join(" · ")}

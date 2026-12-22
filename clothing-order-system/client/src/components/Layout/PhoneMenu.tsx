@@ -5,6 +5,7 @@ import { navForRole, roleLabel } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
 import { t } from "@/lib/i18n";
 import { NavGroup } from "./Sidebar";
+import { TibebBand } from "@/components/TibebBand";
 import { NavIcon } from "./NavIcon";
 
 /** Phone side bar: slides in from the left by button or by swiping right from the left side. */
@@ -64,6 +65,7 @@ export function PhoneMenu({ open, setOpen }: { open: boolean; setOpen: (v: boole
             <NavIcon name="close" />
           </button>
         </div>
+        <TibebBand thin className="mb-1 h-5 text-accent opacity-25 w-full shrink-0" />
         <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-3" aria-label="Menu">
           <NavGroup label="" items={items.filter((i) => i.group === "main")} large onPick={() => setOpen(false)} />
           <NavGroup label="Production" items={items.filter((i) => i.group === "production")} large onPick={() => setOpen(false)} />

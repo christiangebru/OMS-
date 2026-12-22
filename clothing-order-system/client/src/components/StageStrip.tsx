@@ -1,48 +1,40 @@
 import clsx from "clsx";
 import { stageLabel } from "@/lib/format";
+import { shortStage } from "@/components/StepDiagram";
+import { StageIcon } from "@/components/StageIcon";
 
-export function StageStrip({
-  stages,
-  current,
-  compact = false
-}: {
-  stages: string[];
-  current?: string | null;
-  compact?: boolean;
-}) {
-  const idx = Math.max(
-    0,
-    stages.findIndex((s) => s === current)
-  );
+/** The garment's path: a drawing per step, filled up to where it is now. Always fits the width. */
+export function StageStrip({ stages, current, compact = false }: { stages: string[]; current?: string | null; compact?: boolean }) {
+  const idx = Math.max(0, stages.findIndex((s) => s === current));
   return (
-    <ol className={clsx("flex items-start gap-0 overflow-x-auto", compact ? "py-0.5" : "py-1")}>
+    <ol className="flex items-start py-1">
       {stages.map((stage, i) => {
         const done = i < idx;
-        const here = i === idx || (!current && i === 0);
+        const here = i === idx;
         return (
-          <li key={stage} className="flex min-w-0 flex-1 items-center">
-            <div className="flex min-w-[4.5rem] flex-col items-center text-center">
-              <span
-                className={clsx(
-                  "h-2 w-2 rounded-full",
-                  here && "bg-accent ring-4 ring-accent/20",
-                  done && "bg-accent",
-                  !here && !done && "bg-line-strong"
-                )}
-              />
-              <span
-                className={clsx(
-                  "mt-1.5 capitalize leading-tight",
-                  compact ? "text-[9px]" : "text-[10px]",
-                  here ? "font-semibold text-ink" : done ? "text-ink-muted" : "text-ink-faint"
-                )}
-              >
-                {stageLabel(stage)}
+          <li key={stage} aria-current={here ? "step" : undefined} title={stageLabel(stage)} className="relative flex min-w-0 flex-1 flex-col items-center text-center">
+            {i > 0 && (
+              <span aria-hidden className={clsx("absolute right-1/2 h-0.5 w-full bg-line", compact ? "top-[15px]" : "top-[17px]")}>
+                {i <= idx && <span className="grow-x block h-full bg-accent" style={{ animationDelay: `${i * 90}ms` }} />}
               </span>
-            </div>
-            {i < stages.length - 1 && (
-              <span className={clsx("mb-4 h-px min-w-[8px] flex-1", i < idx ? "bg-accent/50" : "bg-line")} />
             )}
+            <span
+              className={clsx(
+                "relative z-10 flex items-center justify-center rounded-full",
+                compact ? "h-8 w-8" : "h-9 w-9",
+                here ? "halo bg-accent text-white" : done ? "bg-accent-soft text-accent" : "border border-line bg-surface text-ink-faint"
+              )}
+            >
+              <StageIcon stage={stage} className={compact ? "h-4 w-4" : "h-[18px] w-[18px]"} />
+            </span>
+            <span
+              className={clsx(
+                "mt-1.5 text-[11px] leading-tight",
+                here ? "whitespace-nowrap font-semibold text-ink" : "text-ink-muted max-sm:sr-only"
+              )}
+            >
+              {shortStage(stage)}
+            </span>
           </li>
         );
       })}

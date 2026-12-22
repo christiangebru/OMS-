@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { newRequestId } from "@/lib/requestId";
 import { useEffect, useState } from "react";
 import { apiJson, ApiError } from "@/lib/api";
@@ -33,7 +34,7 @@ export function PaymentsPanel({
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Remove this payment? Use it only for a payment entered by mistake.")) return;
+    if (!(await askConfirm({ title: "Remove this payment?", body: "Use it only for a payment entered by mistake.", action: "Remove", danger: true }))) return;
     try {
       update(await apiJson<MoneyState>(`/api/payments/${id}`, { method: "DELETE" }));
     } catch (e) {
@@ -57,7 +58,7 @@ export function PaymentsPanel({
         )}
       </div>
       {err && <p className="text-sm text-red-700">{err}</p>}
-      <div className="border border-line bg-surface">
+      <div className="rounded-2xl border border-line bg-surface">
         {money && money.payments.length === 0 && <p className="px-4 py-3 text-sm text-ink-muted">No payments yet.</p>}
         {money && money.payments.length > 0 && (
           <ul className="divide-y divide-line text-sm">

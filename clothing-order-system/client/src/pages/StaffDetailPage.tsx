@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/Confirm";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
@@ -140,7 +141,7 @@ export function StaffDetailPage() {
   }
 
   async function removeStaff() {
-    if (!window.confirm(`Delete ${staff?.name}? This cannot be undone.`)) return;
+    if (!(await askConfirm({ title: `Delete ${staff?.name}?`, body: "This cannot be undone.", action: "Delete", danger: true }))) return;
     try {
       await apiJson(`/api/staff/${id}`, { method: "DELETE" });
       navigate("/settings/staff");
@@ -150,7 +151,7 @@ export function StaffDetailPage() {
   }
 
   async function deactivate() {
-    if (!id || !canManage || !window.confirm("This worker will no longer appear for new assignments. Queued work stays until it is scanned out.")) return;
+    if (!id || !canManage || !(await askConfirm({ title: `Switch off ${staff?.name}?`, body: "This worker will no longer appear for new assignments. Queued work stays until it is scanned out.", action: "Switch off", keep: "Cancel" }))) return;
     try {
       const updated = await apiJson<Staff>(`/api/staff/${id}/deactivate`, { method: "POST" });
       setStaff(updated);
@@ -404,7 +405,7 @@ function QueueBlock({
   empty: string;
 }) {
   return (
-    <section className="overflow-hidden border border-line bg-surface">
+    <section className="overflow-hidden rounded-2xl border border-line bg-surface">
       <div className="border-b border-line px-4 py-2">
         <h3 className="text-sm font-semibold text-ink">{title}</h3>
       </div>

@@ -204,14 +204,14 @@ function SummaryPanel({ scope, onPrices }: { scope: Scope; onPrices: () => void 
         />
       ) : (
         <>
-          <ul className="divide-y divide-line border border-line bg-surface">
+          <ul className="overflow-hidden divide-y divide-line rounded-2xl border border-line bg-surface">
             {active.map((r) => (
               <PersonRow key={r._id} r={r} base={base} scope={scope} onChanged={load} />
             ))}
             {active.length === 0 && <li className="px-4 py-3 text-sm text-ink-muted">No pay yet this week.</li>}
           </ul>
           {idle.length > 0 && (
-            <details className="border border-line bg-surface">
+            <details className="rounded-2xl border border-line bg-surface">
               <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-ink-muted">
                 No pay yet ({idle.length}) · set their level here before their first piece
               </summary>
@@ -477,7 +477,7 @@ function PayRun({ data, onClose }: { data: Summary; onClose: () => void }) {
       {rows.length === 0 ? (
         <EmptyState title="Nobody to pay" body="Nobody is owed anything right now." />
       ) : (
-        <ul className="divide-y divide-line border border-line bg-surface">
+        <ul className="overflow-hidden divide-y divide-line rounded-2xl border border-line bg-surface">
           {rows.map((r) => {
             const o = owed(r);
             const amount = amountOf(r);
@@ -660,7 +660,7 @@ function specText(l: Line) {
 function Lines({ lines, empty }: { lines: Line[]; empty: string }) {
   if (!lines.length) return empty ? <p className="text-sm text-ink-muted">{empty}</p> : null;
   return (
-    <ul className="divide-y divide-line border border-line bg-surface">
+    <ul className="overflow-hidden divide-y divide-line rounded-2xl border border-line bg-surface">
       {lines.map((l) => (
         <li key={l._id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
           <div className="min-w-0">

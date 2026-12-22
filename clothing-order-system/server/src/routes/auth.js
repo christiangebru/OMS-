@@ -4,6 +4,7 @@ import { body, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { signToken } from "../utils/jwt.js";
 import { requireAuth } from "../middleware/auth.js";
+import { FRESH_SECONDS, checkPasscode, createPasscode, isCode, isObvious, removeAllPasscodes, removePasscode } from "../utils/passcode.js";
 import { USERNAME_RULE, cleanUsername, freeUsername, isUsername } from "../utils/username.js";
 
 const router = Router();
@@ -65,13 +66,47 @@ router.post(
     if (!ok) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
-    const token = signToken({ sub: user.id, role: user.role });
+    const token = signToken({ sub: user.id, role: user.role, pw: true });
     return res.json({
       token,
       user: publicSelf(user)
     });
   }
 );
+
+/** Sign in with the 4-digit code of this device. 410 = this device must use the password again. */
+router.post("/login/passcode", async (req, res) => {
+  const { device, secret, code } = req.body || {};
+  if (!isCode(code)) return res.status(400).json({ message: "Enter the 4 digits." });
+  const result = await checkPasscode(device, secret, code);
+  if (result.gone) return res.status(410).json({ message: "This passcode no longer works. Sign in with your password." });
+  if (!result.user) {
+    return res.status(401).json({ message: `Wrong passcode. ${result.left} ${result.left === 1 ? "try" : "tries"} left.` });
+  }
+  const { user } = result;
+  res.json({ token: signToken({ sub: user.id, role: user.role }), user: publicSelf(user) });
+});
+
+/** Make a passcode for this device. The password is asked for unless it was typed minutes ago. */
+router.post("/passcode", requireAuth, async (req, res) => {
+  const { code, password } = req.body || {};
+  if (!isCode(code)) return res.status(400).json({ message: "Enter the 4 digits." });
+  if (isObvious(code)) return res.status(400).json({ message: "That code is too easy to guess. Choose another." });
+  const fresh = req.passwordAt && Date.now() / 1000 - req.passwordAt < FRESH_SECONDS;
+  if (!fresh) {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!password || !(await bcrypt.compare(String(password), user.passwordHash))) {
+      return res.status(400).json({ message: password ? "Your current password is not right." : "Type your password to confirm.", code: "need_password" });
+    }
+  }
+  res.status(201).json(await createPasscode(req.user.id, code));
+});
+
+/** Forget a passcode. Holding the device's secret is enough, so it also works signed out. */
+router.post("/passcode/remove", async (req, res) => {
+  await removePasscode(req.body?.device, req.body?.secret);
+  res.status(204).send();
+});
 
 /** Change your own username, email or password: the current password is asked for first. */
 router.post("/account", requireAuth, body("current").notEmpty(), async (req, res) => {
@@ -99,6 +134,7 @@ router.post("/account", requireAuth, body("current").notEmpty(), async (req, res
   }
   if (!Object.keys(data).length) return res.status(400).json({ message: "Nothing to change" });
   const updated = await prisma.user.update({ where: { id: user.id }, data });
+  if (data.passwordHash) await removeAllPasscodes(user.id);
   res.json({ user: publicSelf(updated) });
 });
 

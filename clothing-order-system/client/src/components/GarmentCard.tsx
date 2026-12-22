@@ -1,3 +1,4 @@
+import { GarmentTile } from "@/components/GarmentIcon";
 import { Link } from "react-router-dom";
 import { imageUrlFromPath } from "@/lib/api";
 import { boardStatusLabel, formatMoney, stageLabel } from "@/lib/format";
@@ -42,14 +43,7 @@ export function GarmentCard({ garment, compact = false }: { garment: GarmentCard
             className={clsx("shrink-0 rounded-control object-cover", compact ? "h-12 w-12" : "h-16 w-16")}
           />
         ) : (
-          <div
-            className={clsx(
-              "flex shrink-0 items-center justify-center rounded-control bg-canvas text-[10px] font-semibold uppercase text-ink-faint",
-              compact ? "h-12 w-12" : "h-16 w-16"
-            )}
-          >
-            {garment.clothingType.slice(0, 2)}
-          </div>
+          <GarmentTile type={garment.clothingType} className={compact ? "h-12 w-12" : "h-16 w-16"} />
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-ink">{typeName(garment.clothingType)}</p>
