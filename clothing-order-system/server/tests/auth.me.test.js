@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import express from "express";
 import request from "supertest";
 import { connectTestDb, disconnectTestDb, clearDb, createUser, auth } from "./helpers.js";
+import { prisma } from "../src/db/prisma.js";
 import authRoutes from "../src/routes/auth.js";
 
 function buildApp() {
@@ -49,5 +50,19 @@ describe("GET /api/auth/me", () => {
       name: user.name,
       role: "admin"
     });
+  });
+
+  it("answers 503, not 401, when the database is out of reach", async () => {
+    const { token } = await createUser({ email: "db@test.local", name: "Db", role: "admin" });
+    const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    const down = jest.spyOn(prisma.user, "findUnique").mockRejectedValue(new Error("Can't reach database server"));
+    const res = await request(app).get("/api/auth/me").set(auth(token));
+    down.mockRestore();
+    quiet.mockRestore();
+    expect(res.status).toBe(503);
+  });
+
+  it("still answers 401 to a bad token", async () => {
+    expect((await request(app).get("/api/auth/me").set(auth("nonsense"))).status).toBe(401);
   });
 });

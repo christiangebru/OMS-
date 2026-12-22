@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useChangedCount } from "@/hooks/useChanged";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
 import type { Customer } from "@/lib/types";
@@ -17,6 +18,7 @@ export function CustomersPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const changed = useChangedCount();
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(async () => {
@@ -24,7 +26,10 @@ export function CustomersPage() {
       try {
         const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
         const data = await apiJson<Customer[]>(`/api/customers${qs}`);
-        if (!cancelled) setCustomers(data);
+        if (!cancelled) {
+          setCustomers(data);
+          setErr(null);
+        }
       } catch (e) {
         if (!cancelled) setErr(e instanceof ApiError ? e.message : "Failed to load");
       } finally {
@@ -35,7 +40,7 @@ export function CustomersPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, changed]);
 
   return (
     <div className="space-y-6">
@@ -62,7 +67,7 @@ export function CustomersPage() {
       {err && <ErrorState message={err} />}
       {loading ? (
         <Skeleton className="h-40" />
-      ) : customers.length === 0 ? (
+      ) : customers.length === 0 ? err ? null : (
         <EmptyState title="No customers match" body="Try a shorter name or phone number." />
       ) : (
         <>

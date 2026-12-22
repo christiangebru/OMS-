@@ -6,9 +6,8 @@ import {
   parseCachedAuthUser,
   planAuthBoot,
   planAuthRestore,
-  isTimeoutError,
-  authRestoreFailureMessage,
   readCachedAuthUser,
+  retryDelay,
   writeCachedAuthUser
 } from "../../client/src/lib/authRestore.js";
 
@@ -57,55 +56,27 @@ describe("planAuthRestore", () => {
     expect(planned.sessionError).toMatch(/session expired/i);
   });
 
-  it("network failure → clear session, loading=false", () => {
-    const planned = planAuthRestore({
-      token: "tok",
-      result: { ok: false, error: { status: 0, message: "Failed to fetch" } }
-    });
-    expect(planned.loading).toBe(false);
-    expect(planned.user).toBe(null);
-    expect(planned.clearToken).toBe(true);
-    expect(planned.sessionError).toMatch(/trouble connecting/i);
+  it.each([
+    ["network failure", { status: 0, message: "Failed to fetch" }],
+    ["timeout", { status: 0, code: "timeout", message: "Request timed out" }],
+    ["server error", { status: 500 }],
+    ["waking server", { status: 502 }],
+    ["sleeping database", { status: 503 }]
+  ])("%s → still signed in as the last-known user", (_name, error) => {
+    const cachedUser = { id: "abc", email: "a@b.c", name: "Ann", role: "admin" };
+    const planned = planAuthRestore({ token: "tok", cachedUser, result: { ok: false, error } });
+    expect(planned).toEqual({ loading: false, user: cachedUser, token: "tok", sessionError: null, clearToken: false, offline: true });
   });
 
-  it("timeout / AbortError → clear session, loading=false", () => {
-    const abort = Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
-    expect(isTimeoutError(abort)).toBe(true);
-    expect(isTimeoutError({ code: "timeout", message: "Request timed out" })).toBe(true);
-
-    const planned = planAuthRestore({
-      token: "tok",
-      result: { ok: false, error: { status: 0, code: "timeout", message: "Request timed out" } }
-    });
-    expect(planned.loading).toBe(false);
-    expect(planned.user).toBe(null);
-    expect(planned.clearToken).toBe(true);
-    expect(planned.sessionError).toMatch(/trouble connecting/i);
+  it("unreachable with nobody cached → keeps the token and waits", () => {
+    const planned = planAuthRestore({ token: "tok", result: { ok: false, error: { status: 0 } } });
+    expect(planned.clearToken).toBe(false);
+    expect(planned.token).toBe("tok");
+    expect(planned.loading).toBe(true);
   });
 
-  it("500 / API failure → clear session, loading=false", () => {
-    const planned = planAuthRestore({
-      token: "tok",
-      result: { ok: false, error: { status: 500, message: "Internal Server Error" } }
-    });
-    expect(planned.loading).toBe(false);
-    expect(planned.user).toBe(null);
-    expect(planned.clearToken).toBe(true);
-    expect(authRestoreFailureMessage({ status: 500 })).toMatch(/could not restore/i);
-  });
-
-  it("loading is always false on every planned outcome", () => {
-    const cases = [
-      planAuthRestore({ token: null }),
-      planAuthRestore({ token: "t", result: { ok: true, user: { id: "1" } } }),
-      planAuthRestore({ token: "t", result: { ok: false, error: { status: 401 } } }),
-      planAuthRestore({ token: "t", result: { ok: false, error: { status: 0 } } }),
-      planAuthRestore({ token: "t", result: { ok: false, error: { code: "timeout" } } }),
-      planAuthRestore({ token: "t", result: { ok: false, error: { status: 503 } } })
-    ];
-    for (const planned of cases) {
-      expect(planned.loading).toBe(false);
-    }
+  it("asks again after a growing wait, at most 30 seconds", () => {
+    expect([0, 1, 2, 3, 4, 20].map(retryDelay)).toEqual([3000, 6000, 12000, 24000, 30000, 30000]);
   });
 });
 

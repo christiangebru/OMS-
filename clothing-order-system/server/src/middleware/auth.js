@@ -4,13 +4,17 @@ import { hasCapability } from "./permissions.js";
 import { applyMoneyRedaction } from "../utils/redactMoney.js";
 
 export async function requireAuth(req, res, next) {
+  const [type, token] = (req.headers.authorization || "").split(" ");
+  if (type !== "Bearer" || !token) {
+    return res.status(401).json({ message: "Missing or invalid Authorization header" });
+  }
+  let decoded;
   try {
-    const header = req.headers.authorization || "";
-    const [type, token] = header.split(" ");
-    if (type !== "Bearer" || !token) {
-      return res.status(401).json({ message: "Missing or invalid Authorization header" });
-    }
-    const decoded = verifyToken(token);
+    decoded = verifyToken(token);
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
+  try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
       select: { id: true, email: true, username: true, name: true, role: true, active: true }
@@ -24,8 +28,10 @@ export async function requireAuth(req, res, next) {
     req.passwordAt = decoded.pw ? decoded.iat : null;
     if (!hasCapability(rest.role, "money.view")) applyMoneyRedaction(req, res);
     next();
-  } catch {
-    return res.status(401).json({ message: "Invalid or expired token" });
+  } catch (err) {
+    // The database is asleep or busy. A 401 here would sign the person out.
+    console.error("[auth] could not load the user", err);
+    return res.status(503).json({ message: "The server is not ready yet. Try again in a moment." });
   }
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useChangedCount } from "@/hooks/useChanged";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
 import { formatDate, formatMoney, productionStatusLabel, shortOrderId } from "@/lib/format";
@@ -23,11 +24,15 @@ export function OwedPage() {
   const [data, setData] = useState<{ rows: OwedRow[]; total: number | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const changed = useChangedCount();
   useEffect(() => {
     apiJson<{ rows: OwedRow[]; total: number | null }>("/api/payments/owed")
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        setErr(null);
+      })
       .catch((e) => setErr(e instanceof ApiError ? e.message : "Could not load"));
-  }, []);
+  }, [changed]);
 
   return (
     <div className="space-y-6">

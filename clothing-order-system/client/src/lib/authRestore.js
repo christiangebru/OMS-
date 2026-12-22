@@ -1,31 +1,14 @@
 /**
- * Pure auth-restore planner. AuthProvider applies this result so every path
- * ends with loading=false and never retries in a loop.
+ * Pure auth-restore planner. AuthProvider applies this result. Only the server
+ * saying no (401) ends a session; when it cannot be reached the person stays
+ * signed in and AuthProvider asks again after retryDelay().
  *
  * Last-known user is cached next to the JWT so returning visits can render
  * the shop immediately while GET /api/auth/me refreshes in the background.
  */
 
-import { isAbortError } from "./fetchTimeout.js";
-
 export const AUTH_TOKEN_KEY = "token";
 export const AUTH_USER_CACHE_KEY = "authUser";
-
-export function isTimeoutError(error) {
-  if (!error || typeof error !== "object") return false;
-  if (error.code === "timeout") return true;
-  if (isAbortError(error)) return true;
-  return /timed out|aborted/i.test(String(error.message || ""));
-}
-
-export function authRestoreFailureMessage(error) {
-  if (!error) return "Could not restore your session. Please sign in again.";
-  if (error.status === 401) return "Your session expired. Please sign in again.";
-  if (isTimeoutError(error) || error.status === 0) {
-    return "Having trouble connecting to the server. Please sign in again.";
-  }
-  return "Could not restore your session. Please sign in again.";
-}
 
 function safeStorage(storage) {
   if (storage) return storage;
@@ -134,8 +117,13 @@ export function planAuthBoot(input = {}) {
   };
 }
 
+/** Wait before asking again: 3s, 6s, 12s, 24s, then every 30s. */
+export function retryDelay(attempt) {
+  return Math.min(30_000, 3_000 * 2 ** Math.max(0, attempt));
+}
+
 /**
- * @param {{ token?: string | null, result?: { ok: true, user: unknown } | { ok: false, error?: object } }} input
+ * @param {{ token?: string | null, cachedUser?: object | null, result?: { ok: true, user: unknown } | { ok: false, error?: object } }} input
  */
 export function planAuthRestore(input = {}) {
   const token = input.token || null;
@@ -147,7 +135,8 @@ export function planAuthRestore(input = {}) {
       user: null,
       token: null,
       sessionError: null,
-      clearToken: false
+      clearToken: false,
+      offline: false
     };
   }
 
@@ -157,7 +146,21 @@ export function planAuthRestore(input = {}) {
       user: result.user,
       token,
       sessionError: null,
-      clearToken: false
+      clearToken: false,
+      offline: false
+    };
+  }
+
+  if (result?.error?.status !== 401) {
+    const cachedUser = input.cachedUser || null;
+    return {
+      // Nobody to show the app as yet: keep the waiting screen.
+      loading: !cachedUser,
+      user: cachedUser,
+      token,
+      sessionError: null,
+      clearToken: false,
+      offline: true
     };
   }
 
@@ -165,7 +168,8 @@ export function planAuthRestore(input = {}) {
     loading: false,
     user: null,
     token: null,
-    sessionError: authRestoreFailureMessage(result?.error),
-    clearToken: true
+    sessionError: "Your session expired. Please sign in again.",
+    clearToken: true,
+    offline: false
   };
 }

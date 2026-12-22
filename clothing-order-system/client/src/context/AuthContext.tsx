@@ -16,6 +16,7 @@ import {
   planAuthBoot,
   planAuthRestore,
   readCachedAuthUser,
+  retryDelay,
   writeCachedAuthUser
 } from "@/lib/authRestore.js";
 import type { AuthUser } from "@/lib/types";
@@ -26,6 +27,8 @@ interface AuthState {
   token: string | null;
   loading: boolean;
   sessionError: string | null;
+  /** The server could not be reached; still signed in, and asking again. */
+  offline: boolean;
   login: (email: string, password: string) => Promise<void>;
   /** Sign in with this device's 4-digit code. */
   loginWithPasscode: (saved: SavedPasscode, code: string) => Promise<void>;
@@ -61,12 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => initialAuth().loading);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [offerPasscode, setOfferPasscode] = useState(false);
+  /** How many times in a row the server could not be reached. */
+  const [misses, setMisses] = useState(0);
+  const offline = misses > 0;
   const restoreGen = useRef(0);
 
   const logout = useCallback((message?: string) => {
     restoreGen.current += 1;
     clearAuthSession();
     setOfferPasscode(false);
+    setMisses(0);
     setToken(null);
     setUser(null);
     setLoading(false);
@@ -78,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const t = readStoredToken();
     if (!t) {
       const planned = planAuthRestore({ token: null });
+      setMisses(0);
       setUser(planned.user);
       setLoading(planned.loading);
       return;
@@ -90,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (gen !== restoreGen.current) return;
       const planned = planAuthRestore({ token: t, result: { ok: true, user: data.user } });
       writeCachedAuthUser(planned.user);
+      setMisses(0);
       setUser(planned.user as AuthUser);
       setSessionError(planned.sessionError);
       setLoading(planned.loading);
@@ -97,9 +106,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (gen !== restoreGen.current) return;
       const planned = planAuthRestore({
         token: t,
+        cachedUser: readCachedAuthUser(),
         result: { ok: false, error: e instanceof ApiError ? e : { status: 0, message: String(e) } }
       });
       if (planned.clearToken) clearAuthSession();
+      setMisses((n) => (planned.offline ? n + 1 : 0));
       setToken(planned.token);
       setUser(planned.user as AuthUser | null);
       setSessionError(planned.sessionError);
@@ -111,6 +122,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshMe();
   }, [refreshMe]);
 
+  // Out of reach: ask again after a while, or at once when the phone is back online.
+  useEffect(() => {
+    if (!misses) return;
+    const again = () => void refreshMe();
+    const id = window.setTimeout(again, retryDelay(misses - 1));
+    window.addEventListener("online", again);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("online", again);
+    };
+  }, [misses, refreshMe]);
+
+  // Back in reach: let the open page load what it missed.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (wasOffline.current && !offline && user) window.dispatchEvent(new Event("loom:changed"));
+    wasOffline.current = offline;
+  }, [offline, user]);
+
   const begin = useCallback((data: { token: string; user: AuthUser }) => {
     restoreGen.current += 1;
     localStorage.setItem(AUTH_TOKEN_KEY, data.token);
@@ -118,6 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(data.token);
     setUser(data.user);
     setSessionError(null);
+    setMisses(0);
     setLoading(false);
   }, []);
 
@@ -151,8 +182,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const closeOffer = useCallback(() => setOfferPasscode(false), []);
 
   const value = useMemo(
-    () => ({ user, token, loading, sessionError, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe }),
-    [user, token, loading, sessionError, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe]
+    () => ({ user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe }),
+    [user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
