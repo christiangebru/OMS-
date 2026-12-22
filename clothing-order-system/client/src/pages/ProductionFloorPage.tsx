@@ -145,7 +145,7 @@ export function ProductionFloorPage() {
       </div>
 
       {pinnedOrder.length > 0 && (
-        <div className="sticky top-2 z-20 rounded-lg border-2 border-accent bg-surface p-3 shadow-lift">
+        <div className="sticky top-2 z-20 glass glass-good rounded-2xl p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-ink">
               Showing {pinnedOrder[0].customer?.name || pinnedOrder[0].orderId}'s whole order on the floor
@@ -495,13 +495,13 @@ function OrderDialog({ rows, onClose, onShow }: { rows: QueueItem[]; onClose: ()
   const lead = rows[0];
   return (
     <div
-      className="overlay-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      className="overlay-in fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label={`${lead.customer?.name || lead.orderId}'s order`}
       onClick={onClose}
     >
-      <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-lg bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto glass glass-panel rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {lead.group && (

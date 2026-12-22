@@ -167,7 +167,7 @@ export function WorkerPicker({
       aria-label={title}
       onClick={onClose}
     >
-      <div className="w-full max-w-sm rounded-lg bg-surface p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-sm glass glass-panel rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink-muted">
             <StageIcon stage={step.stage} />

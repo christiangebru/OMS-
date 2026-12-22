@@ -24,7 +24,7 @@ export function Header() {
 
   return (
     <>
-    <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-line/70 glass-bar">
       <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
           <button type="button" aria-label="Open menu" aria-expanded={open} aria-controls="phone-menu" onClick={() => setOpen(true)} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-control text-ink">

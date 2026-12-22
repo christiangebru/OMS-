@@ -125,8 +125,8 @@ function ToastCard({ toast: t, onClose, onUndo }: { toast: Toast; onClose: () =>
         if (Math.abs(end.clientX - start.x) > 60 || start.y - end.clientY > 24) onClose();
       }}
       className={clsx(
-        "pointer-events-auto relative flex min-h-14 items-center gap-3 overflow-hidden rounded-2xl border bg-surface py-2 pl-2.5 pr-1 shadow-toast",
-        bad ? "border-red-200" : "border-line",
+        "pointer-events-auto relative flex min-h-14 items-center gap-3 overflow-hidden rounded-2xl py-2 pl-2.5 pr-1 glass",
+        bad ? "glass-bad" : t.tone === "ok" && "glass-good",
         t.leaving ? "toast-out" : "toast-in"
       )}
     >
