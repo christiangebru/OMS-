@@ -27,7 +27,22 @@ async function reload() {
   location.reload();
 }
 
+/** Something typed and not saved yet would be lost if a new version reloaded the page. */
+const typing = () =>
+  [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=checkbox]):not([type=radio]), textarea")].some((e) => e.value);
+
+/** An app left open for days never loads a page, so it never hears about a new version. */
+function checkForUpdate() {
+  if (document.hidden || typing()) return;
+  navigator.serviceWorker
+    ?.getRegistrations()
+    .then((regs) => Promise.all(regs.map((r) => r.update())))
+    .catch(() => {});
+}
+
 export function startPhoneShell() {
+  document.addEventListener("visibilitychange", checkForUpdate);
+
   let from: number | null = null;
   let pulled = 0;
   let dot: HTMLDivElement | null = null;

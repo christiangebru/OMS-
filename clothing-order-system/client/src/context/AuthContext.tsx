@@ -29,7 +29,8 @@ interface AuthState {
   sessionError: string | null;
   /** The server could not be reached; still signed in, and asking again. */
   offline: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** `wantPasscode`: they asked for a passcode on the sign-in page, so offer it even after a "Not now". */
+  login: (email: string, password: string, wantPasscode?: boolean) => Promise<void>;
   /** Sign in with this device's 4-digit code. */
   loginWithPasscode: (saved: SavedPasscode, code: string) => Promise<void>;
   /** Just signed in by password, and this device has no passcode yet. */
@@ -152,14 +153,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, wantPasscode = false) => {
     const data = await apiJson<{ token: string; user: AuthUser }>("/api/auth/login", {
       method: "POST",
       // "email" carries it too, so sign-in still works on a server not yet updated.
       body: JSON.stringify({ login: email, email, password })
     });
     begin(data);
-    setOfferPasscode(!passcodeFor(data.user.id) && !declinedPasscode(data.user.id));
+    setOfferPasscode(!passcodeFor(data.user.id) && (wantPasscode || !declinedPasscode(data.user.id)));
   }, [begin]);
 
   const loginWithPasscode = useCallback(
