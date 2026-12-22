@@ -9,6 +9,7 @@ import type { NextMove, ProductionStage, ScanDetails, Staff } from "@/lib/types"
 import { useAuth } from "@/context/AuthContext";
 import { isManagerRole, isFloorRole, canSee, canEditReadyMade } from "@/lib/roles";
 import { stageLabel, shortOrderId, daysLabel, formatDate, formatMoney, labelBarcode } from "@/lib/format";
+import { NavIcon } from "@/components/Layout/NavIcon";
 import { Button } from "@/components/ui/Button";
 import { ProductionTimeline } from "@/components/ProductionTimeline";
 import { stageTone } from "@/lib/stageColors";
@@ -311,12 +312,13 @@ export function ScanPage() {
           {feedback && (
             <div
               className={clsx(
-                "px-4 py-3 text-sm font-semibold",
-                feedback.ok ? "bg-accent-soft text-accent" : "bg-red-50 text-red-800"
+                "glass-note rise flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold",
+                feedback.ok ? "glass-good text-accent" : "glass-bad text-red-800"
               )}
               role="status"
             >
-              {feedback.message}
+              <NavIcon name={feedback.ok ? "check" : "alert"} className={clsx("h-5 w-5 shrink-0", feedback.ok && "draw")} />
+              <span>{feedback.message}</span>
             </div>
           )}
 
@@ -949,13 +951,13 @@ function OrderScan({
         })}
       </ul>
       {delivered ? (
-        <div className="flex items-center gap-3 border border-emerald-200 bg-emerald-50 px-4 py-3">
-          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-lg font-bold text-white">
-            ✓
+        <div className="flex items-center gap-3 glass-note glass-good rounded-2xl px-4 py-3">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white">
+            <NavIcon name="check" className="draw h-5 w-5" />
           </span>
           <div>
-            <p className="font-semibold text-emerald-900">{stock ? "Sent to the shop" : "Delivered"}</p>
-            <p className="text-xs text-emerald-800">
+            <p className="font-semibold text-accent">{stock ? "Sent to the shop" : "Delivered"}</p>
+            <p className="text-xs text-ink-muted">
               {stock ? "Out of production. Nothing left to do." : owed > 0 ? `Given to the customer · ${formatMoney(owed)} still to pay.` : "Given to the customer. Nothing left to do."}
             </p>
           </div>
@@ -963,7 +965,7 @@ function OrderScan({
       ) : !canCheck ? null : canHandOverAll ? (
         <>
           {money}
-          {paidNow && owed === 0 && <p className="bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Paid in full.</p>}
+          {paidNow && owed === 0 && <p className="glass-note glass-good rounded-2xl px-4 py-3 text-sm font-semibold text-accent">Paid in full.</p>}
           <Button type="button" size="lg" className="w-full" disabled={busy} onClick={() => void scanAs("DELIVERED")}>
             {busy ? "Working…" : stock ? "Send to the shop" : "Hand over to the customer"}
           </Button>

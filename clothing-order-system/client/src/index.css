@@ -34,6 +34,52 @@
   .ui-card {
     @apply rounded-2xl border border-line bg-surface shadow-card;
   }
+  /* Frosted glass, for things that float over the page: messages, pop-ups, menus and bars.
+     Cards that hold the work stay solid, so figures are always easy to read. */
+  .glass,
+  .glass-bar,
+  .glass-note {
+    --glass: 255 253 248;
+    background-color: rgb(var(--glass) / var(--glass-a, 0.7));
+    -webkit-backdrop-filter: blur(20px) saturate(1.7);
+    backdrop-filter: blur(20px) saturate(1.7);
+  }
+  .glass {
+    border: 1px solid rgb(255 255 255 / 0.65);
+    background-image: linear-gradient(160deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 55%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1px rgb(28 25 22 / 0.06), 0 18px 44px -14px rgb(28 25 22 / 0.32);
+  }
+  .glass-panel {
+    --glass-a: 0.82;
+  }
+  .glass-good {
+    --glass: 226 238 230;
+  }
+  .glass-bad {
+    --glass: 253 232 230;
+  }
+  /* A result shown in the page itself. */
+  .glass-note {
+    border: 1px solid rgb(255 255 255 / 0.8);
+    background-image: linear-gradient(160deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 60%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(28 25 22 / 0.05), 0 8px 22px -14px rgb(28 25 22 / 0.3);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass,
+    .glass-bar {
+      --glass-a: 0.97;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .glass,
+    .glass-bar,
+    .glass-note {
+      --glass-a: 1;
+      background-image: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
   .ui-table th {
     @apply px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted;
   }
@@ -70,8 +116,10 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: #fffdf8;
-  color: #8a8a80;
+  background: rgb(255 253 248 / 0.75);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #524c45;
   font-size: 22px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 }
@@ -417,6 +465,8 @@ body {
 }
 
 /* Motion: short, and only to show what changed. All of it stops for people who ask for less. */
+/* Colour, not opacity: glass inside a fading parent only frosts once the fade ends. */
+@keyframes scrim-in { from { background-color: transparent; } }
 @keyframes page-in { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes pop-in { 0% { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } }
@@ -441,7 +491,7 @@ body {
 .pop-in { animation: pop-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
 .pill-in { animation: grow-x 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); transform-origin: center; }
 .menu-in { animation: menu-in 0.16s ease-out; }
-.overlay-in { animation: page-in 0.18s ease-out; }
+.overlay-in { animation: scrim-in 0.18s ease-out; }
 .overlay-in > * { animation: box-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .toast-in { animation: toast-in 0.34s cubic-bezier(0.2, 1.1, 0.3, 1); }
 .toast-out { animation: toast-out 0.18s ease-in forwards; }

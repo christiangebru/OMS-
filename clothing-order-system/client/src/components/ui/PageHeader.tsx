@@ -93,7 +93,7 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="rounded-control border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+    <div className="glass-note glass-bad rounded-2xl px-4 py-3 text-sm text-red-800" role="alert">
       <p className="font-semibold">{title}</p>
       <p className="mt-1">{message}</p>
       {onRetry && (

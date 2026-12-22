@@ -328,7 +328,7 @@ export function GarmentPage() {
         </section>
       )}
 
-      <div className="fixed inset-x-0 bottom-16 z-10 border-t border-line bg-surface/95 p-3 backdrop-blur sm:hidden">
+      <div className="fixed inset-x-0 bottom-16 z-10 border-t border-line glass-bar p-3 sm:hidden">
         <Link to={scanTo}>
           <Button size="lg" className="min-h-12 w-full">
             {next?.code === "done" ? "Open scanner" : next?.label || "Scan garment"}

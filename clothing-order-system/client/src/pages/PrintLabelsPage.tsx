@@ -246,7 +246,7 @@ export function LabelsWorkspacePage() {
           <PrintModeToggle mode={mode} onChange={setMode} />
         </header>
 
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface/95 p-2 shadow-sm backdrop-blur">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 glass rounded-2xl p-2">
           {!selecting ? (
             <>
               <Button type="button" onClick={() => setSelecting(true)} disabled={!allLabels.length}>

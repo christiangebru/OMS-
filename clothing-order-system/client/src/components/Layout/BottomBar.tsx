@@ -20,7 +20,7 @@ export function BottomBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () 
   ];
   const cell = "flex transition-colors active:scale-95 min-h-16 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium";
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 shadow-[0_-6px_24px_-12px_rgb(28_25_22/0.18)] backdrop-blur pb-[env(safe-area-inset-bottom)] print:hidden lg:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line/70 glass-bar shadow-[0_-6px_24px_-12px_rgb(28_25_22/0.18)] pb-[env(safe-area-inset-bottom)] print:hidden lg:hidden">
       {items.map((i) => {
         const on = !menuOpen && (i.to === "/" ? pathname === "/" : pathname.startsWith(i.to));
         return (

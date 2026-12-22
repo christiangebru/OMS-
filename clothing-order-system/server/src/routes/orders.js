@@ -492,8 +492,11 @@ router.post(
 router.post("/:orderId/restore", requireCapability("orders.delete"), param("orderId").notEmpty(), async (req, res) => {
   const order = await prisma.order.findUnique({ where: { orderId: req.params.orderId } });
   if (!order) return res.status(404).json({ message: "Order not found" });
-  const up = await prisma.order.update({ where: { id: order.id }, data: { cancelledAt: null, cancelReason: "", lastUpdatedBy: req.user.id } });
-  await logProduction(req.user.id, up, "restored", up.productionStatus, up.productionStatus, "");
+  const up = await prisma.$transaction(async (tx) => {
+    const saved = await tx.order.update({ where: { id: order.id }, data: { cancelledAt: null, cancelReason: "", lastUpdatedBy: req.user.id } });
+    await logProduction(req.user.id, saved, "restored", saved.productionStatus, saved.productionStatus, "", tx);
+    return saved;
+  });
   await refreshStatisticSnapshot();
   res.json(await hydrateOrder(up));
 });

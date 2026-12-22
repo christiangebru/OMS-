@@ -113,7 +113,7 @@ export function UsersPage() {
       />
       <AccountCard />
       {err && <ErrorState message={err} />}
-      {ok && <p className="bg-accent-soft px-4 py-3 text-sm font-semibold text-accent">{ok}</p>}
+      {ok && <p className="glass-note glass-good rise rounded-2xl px-4 py-3 text-sm font-semibold text-accent">{ok}</p>}
 
       <form onSubmit={create} className="ui-card grid gap-3 p-5 sm:grid-cols-2">
         <p className="text-sm font-semibold text-ink sm:col-span-2">Add a login</p>

@@ -75,7 +75,7 @@ describe("send back, cancel, price reason, own fabric, waiting", () => {
     expect((await call("get", "/api/payments/owed")).body.rows).toEqual([]);
     expect((await call("get", "/api/dashboard/overview")).body.orders.open).toBe(0);
     expect((await call("post", "/api/production/scan", owner, { barcodeValue: `${made.orderId}-1`, stage: "SEWING_CUTTING" })).body.message).toMatch(/cancelled/);
-    await call("post", `/api/orders/${made.orderId}/restore`, owner);
+    expect((await call("post", `/api/orders/${made.orderId}/restore`, owner)).status).toBe(200);
     expect((await call("get", "/api/dashboard/overview")).body.orders.open).toBe(1);
   });
 

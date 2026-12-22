@@ -485,7 +485,7 @@ export function PriceListsPanel() {
         />
       </Section>
 
-      <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-[232px]">
+      <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line glass-bar px-4 py-3 lg:bottom-0 lg:left-[232px]">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 text-sm">
             {err ? (

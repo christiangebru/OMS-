@@ -82,7 +82,7 @@ export function RowActions({
           ref={menuRef}
           role="menu"
           className={clsx(
-            "menu-in absolute z-20 mt-1 min-w-[12rem] overflow-hidden rounded-2xl border border-line bg-surface py-1 shadow-lift",
+            "menu-in absolute z-20 mt-1 min-w-[12rem] overflow-hidden glass glass-panel rounded-2xl py-1",
             (align === "right") !== flip ? "right-0" : "left-0"
           )}
         >

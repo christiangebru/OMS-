@@ -53,11 +53,11 @@ export function PhoneMenu({ open, setOpen }: { open: boolean; setOpen: (v: boole
 
   return (
     <div className={`fixed inset-0 z-40 print:hidden lg:hidden ${open ? "" : "invisible"}`} style={{ transition: "visibility .2s" }}>
-      <div aria-hidden onClick={() => setOpen(false)} className={`absolute inset-0 bg-ink/40 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
+      <div aria-hidden onClick={() => setOpen(false)} className={`absolute inset-0 bg-ink/30 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
       <aside
         id="phone-menu"
         aria-label="Menu"
-        className={`absolute inset-y-0 left-0 flex w-[280px] max-w-[82vw] flex-col bg-surface shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`absolute inset-y-0 left-0 flex w-[280px] max-w-[82vw] flex-col glass-bar glass-panel shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
           <Logo className="w-36" />
