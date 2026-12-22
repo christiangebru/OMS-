@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useChangedCount } from "@/hooks/useChanged";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import type { Order, OrderGroup } from "@/lib/types";
@@ -110,6 +111,7 @@ export function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  const changed = useChangedCount();
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -136,7 +138,7 @@ export function OrdersPage() {
     return () => {
       cancelled = true;
     };
-  }, [q]);
+  }, [q, changed]);
 
   async function deleteOrder(orderId: string) {
     try {
@@ -221,7 +223,7 @@ export function OrdersPage() {
 
       {err && <ErrorState title="Could not load orders" message={err} />}
 
-      {!loading && !ungrouped.length && !groupsOnPage.length && (
+      {!loading && !err && !ungrouped.length && !groupsOnPage.length && (
         <EmptyState
           title="No orders match"
           body="Try clearing filters, or create a new order."

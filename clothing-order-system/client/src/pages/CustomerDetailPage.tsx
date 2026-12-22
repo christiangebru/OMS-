@@ -1,4 +1,5 @@
 import { GarmentTile } from "@/components/GarmentIcon";
+import { useChanged } from "@/hooks/useChanged";
 import { askConfirm } from "@/components/ui/Confirm";
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -77,6 +78,8 @@ export function CustomerDetailPage() {
   useEffect(() => {
     load();
   }, [id]);
+  // Only when nothing is on screen yet: a reload would wipe what is being typed.
+  useChanged(() => (customer ? undefined : load()));
 
   const garments = useMemo(() => {
     const list: Array<{

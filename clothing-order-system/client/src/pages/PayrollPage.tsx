@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useChanged } from "@/hooks/useChanged";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import { apiJson, describeApiError } from "@/lib/api";
@@ -128,10 +129,14 @@ function SummaryPanel({ scope, onPrices }: { scope: Scope; onPrices: () => void 
 
   const load = useCallback(() => {
     apiJson<Summary>(`/api/payroll/summary?scope=${scope}`)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        setErr("");
+      })
       .catch((e) => setErr(describeApiError(e, "Could not load payroll")));
   }, [scope]);
   useEffect(load, [load]);
+  useChanged(load);
 
   if (err) return <ErrorState message={err} />;
   if (!data) return <Skeleton className="h-40" />;
@@ -577,10 +582,14 @@ export function PayLogPage({ kind }: { kind: "staff" | "makers" }) {
 
   const load = useCallback(() => {
     apiJson<PayLog>(path)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        setErr("");
+      })
       .catch((e) => setErr(describeApiError(e, "Could not load the pay log")));
   }, [path]);
   useEffect(load, [load]);
+  useChanged(load);
 
   if (err) return <ErrorState message={err} />;
   if (!data) return <Skeleton className="h-60" />;

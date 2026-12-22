@@ -76,7 +76,7 @@ function Protected({ children }: { children: ReactElement }) {
       <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-6">
         <Logo className="w-40 animate-pulse" />
         <p className="mt-4 text-center text-sm text-ink-muted">
-          {stalled ? "Having trouble connecting to the server." : "Restoring your session…"}
+          {stalled ? "Cannot reach the server. Trying again…" : "Restoring your session…"}
         </p>
         {stalled && (
           <Button
@@ -84,7 +84,7 @@ function Protected({ children }: { children: ReactElement }) {
             variant="secondary"
             className="mt-6"
             onClick={() =>
-              logout("Having trouble connecting to the server. Please sign in again.")
+              logout()
             }
           >
             Return to sign in

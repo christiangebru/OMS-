@@ -416,4 +416,7 @@ Switch off => አጥፋ
 A new version is ready => አዲስ ስሪት ዝግጁ ነው
 Reload => እንደገና ጫን
 Later => በኋላ
+Cannot reach the server. Trying again… => ከሰርቨሩ ጋር መገናኘት አልተቻለም። እንደገና እየሞከረ ነው…
+Try now => አሁን ሞክር
+The server is not ready yet. Try again in a moment. => ሰርቨሩ ገና ዝግጁ አይደለም። ትንሽ ቆይተው ይሞክሩ።
 `;
