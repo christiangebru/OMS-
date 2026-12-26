@@ -144,10 +144,11 @@ export function ScanPage() {
     void lookupBarcode(decoded);
   }
 
-  function scanCall(stage: string, staffId?: string, extra: Record<string, unknown> = {}) {
+  /** `expect`: which way it is going, so a scan sent twice never does the opposite. */
+  function scanCall(expect: "check_in" | "check_out", stage: string, staffId?: string, extra: Record<string, unknown> = {}) {
     return apiJson<ScanResult>("/api/production/scan", {
       method: "POST",
-      body: JSON.stringify({ barcodeValue: barcode.trim(), stage, staffId: staffId || undefined, ...extra })
+      body: JSON.stringify({ barcodeValue: barcode.trim(), stage, expect, staffId: staffId || undefined, ...extra })
     });
   }
 
@@ -189,31 +190,31 @@ export function ScanPage() {
       if (outOnly && m.kind === "transfer") {
         const holder =
           m.holder?._id || details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
-        result = await scanCall(m.fromStage!, holder);
+        result = await scanCall("check_out", m.fromStage!, holder);
       } else if (outOnly && m.kind === "back") {
-        result = await scanCall("OFF_SITE");
+        result = await scanCall("check_out", "OFF_SITE");
       } else if (m.kind === "receive") {
         result = await apiJson(`/api/production/items/${details.item._id}/receive`, { method: "POST", body: "{}" });
       } else if (m.kind === "send" && offSitePage) {
         navigate(`/off-site?send=${encodeURIComponent(details.item._id)}`);
         return;
       } else if (m.kind === "send") {
-        result = await scanCall("OFF_SITE", undefined, trip());
+        result = await scanCall("check_in", "OFF_SITE", undefined, trip());
       } else if (m.kind === "back" && !m.toStage) {
-        result = await scanCall("OFF_SITE");
+        result = await scanCall("check_out", "OFF_SITE");
       } else if (m.kind === "start" || m.kind === "back") {
-        result = await scanCall(m.toStage!, workerId);
+        result = await scanCall("check_in", m.toStage!, workerId);
       } else if (m.kind === "transfer") {
         const holder =
           m.holder?._id || details.production?.currentWorker?._id || details.production?.assignment?.staff?._id || workerId;
         step = `Checked out of ${stageLabel(m.fromStage || "")}`;
-        result = await scanCall(m.fromStage!, holder);
+        result = await scanCall("check_out", m.fromStage!, holder);
         if (m.toOffSite && offSitePage) {
           navigate(`/off-site?send=${encodeURIComponent(details.item._id)}`);
           return;
         }
-        if (m.toOffSite) result = await scanCall("OFF_SITE", undefined, trip());
-        else if (m.toStage) result = await scanCall(m.toStage, m.needsWorker ? workerId : undefined);
+        if (m.toOffSite) result = await scanCall("check_in", "OFF_SITE", undefined, trip());
+        else if (m.toStage) result = await scanCall("check_in", m.toStage, m.needsWorker ? workerId : undefined);
         step = "";
       }
       if (result) {

@@ -98,7 +98,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
   let index = existingTop;
   const created = [];
   for (const payload of itemPayloads) {
-    const { _imageUrls, _selectedPartCodes, _partLabelMode, ...fields } = payload;
+    const { _imageUrls, _selectedPartCodes, _partLabelMode, _priceSent, ...fields } = payload;
     const itemId = newId();
     const now = new Date();
     const kind = fields.itemKind || "garment";
@@ -231,7 +231,7 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
 
   for (const payload of itemPayloads) {
     const id = payloadId(payload);
-    const { _imageUrls, _selectedPartCodes, _partLabelMode, ...fields } = payload;
+    const { _imageUrls, _selectedPartCodes, _partLabelMode, _priceSent, ...fields } = payload;
     if (id && existingById.has(id)) {
       const data = {
         clothingCode: fields.clothingCode,
@@ -245,10 +245,12 @@ export async function upsertItemsForOrder(order, itemPayloads, client, { partLab
         size: fields.size,
         measurements: fields.measurements,
         productionDays: fields.productionDays,
-        unitPrice: fields.unitPrice,
-        lineTotal: fields.lineTotal,
         difficultyLevel: fields.difficultyLevel
       };
+      // No price sent (a manager never sees one): the price stays.
+      const unitPrice = _priceSent ? fields.unitPrice : existingById.get(id).unitPrice;
+      data.unitPrice = unitPrice;
+      data.lineTotal = unitPrice * fields.quantity;
       if (fields.audience !== undefined) data.audience = fields.audience;
       if (fields.innerFabricColor !== undefined) data.innerFabricColor = fields.innerFabricColor;
       if (fields.length !== undefined) data.length = fields.length;

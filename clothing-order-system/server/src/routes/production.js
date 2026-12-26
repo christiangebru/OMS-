@@ -5,6 +5,7 @@ import { prisma } from "../db/prisma.js";
 import { startNextInPile, workerPile } from "../utils/workerPile.js";
 import { activeGarmentIds, autoPlan, loadFamily, planSteps, publicSteps, setPlanStep, upsertAssignment } from "../utils/workerPlan.js";
 import { s } from "../utils/serialize.js";
+import { lockUnmoved, scanState } from "../utils/orderLock.js";
 import { requireAuth } from "../middleware/auth.js";
 import { ProductionStage, stagesForUserRole } from "../constants/production.js";
 import { requireCapability } from "../middleware/permissions.js";
@@ -190,6 +191,7 @@ router.post(
   body("staffId").optional(optionalId).custom(isRecordId),
   body("notes").optional().isString(),
   body("adminOverride").optional().isBoolean(),
+  body("expect").optional().isIn(["check_in", "check_out"]),
   body("offSiteFor").optional(optionalId).isIn(ProductionStage),
   body("offSiteHandlerName").optional({ nullable: true }).isString().isLength({ max: 120 }),
   body("offSiteHandlerPhone").optional({ nullable: true }).isString().isLength({ max: 40 }),
@@ -260,6 +262,7 @@ router.post(
       }
 
       const item = target.item;
+      const seen = await scanState(prisma, item.id);
       const { stageSequence, offSiteStages: typeOffSite } = await resolveStageSequence(item.clothingType, item.clothingCode, item.skipStages);
       let offSiteStages = itemOffSiteStages(item, typeOffSite);
       const stage = resolveRequestedStage(req.body.stage, [...stageSequence, OFF_SITE_STAGE]);
@@ -281,6 +284,12 @@ router.post(
         where: { orderItemId: item.id, stage: { in: stepNames }, checkedOutAt: null }
       });
 
+      // The screen says which way it is going. When the answer to a scan was lost
+      // and it is sent again, it must not turn round and do the opposite.
+      if (req.body.expect && req.body.expect !== (openAtStage ? "check_out" : "check_in")) {
+        return res.status(409).json({ message: "This scan was already saved. Check where the garment is now." });
+      }
+
       let action;
       let checkpoint;
       let actor = null;
@@ -290,6 +299,7 @@ router.post(
         actor = await assertStaffForStage(staffId, stage, { requireOnDuty: false });
         const actorName = actor?.name || req.user?.name || "manager";
         checkpoint = await prisma.$transaction(async (tx) => {
+          await lockUnmoved(tx, item, seen);
           const cp = await tx.stageCheckpoint.update({
             where: { id: openAtStage.id },
             data: {
@@ -436,6 +446,7 @@ router.post(
           trip.coveredStages = pendingOffSiteWindow(cpsNow, stageSequence, offSiteStages)?.stages || [];
         }
         checkpoint = await prisma.$transaction(async (tx) => {
+          await lockUnmoved(tx, item, seen);
           if (routeChange) {
             await tx.orderItem.update({
               where: { id: item.id },
@@ -576,6 +587,7 @@ router.post(
     if (!errors.isEmpty()) return res.status(400).json({ message: "Choose the step and the worker, and say what to change." });
     const item = await prisma.orderItem.findUnique({ where: { id: req.params.id }, include: { orderRel: true, checkpoints: true } });
     if (!item || item.parentItemId) return res.status(404).json({ message: "Garment not found" });
+    const seen = await scanState(prisma, item.id);
     const order = item.orderRel;
     if (order.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
     const { stage, staffId } = req.body;
@@ -594,6 +606,7 @@ router.post(
       await assertStaffForStage(staffId, stage, { requireOnDuty: true });
       const { working } = await workerPile(staffId);
       await prisma.$transaction(async (tx) => {
+        await lockUnmoved(tx, item, seen);
         const now = new Date();
         await tx.stageCheckpoint.updateMany({
           where: { orderItemId: item.id, stage: { in: ["SHOWROOM", "RECEIVED"] }, checkedOutAt: null },

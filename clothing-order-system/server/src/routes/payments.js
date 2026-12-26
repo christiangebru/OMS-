@@ -4,6 +4,7 @@ import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { hasCapability, requireCapability } from "../middleware/permissions.js";
 import { PAYMENT_METHODS, ensurePaymentHistory, listPayments, recordPayment, serializePayment, syncPaidTotal } from "../utils/payments.js";
+import { lockOrder } from "../utils/orderLock.js";
 import { handOverItems } from "../utils/orderPack.js";
 import { isTopLevelItem } from "../utils/productionModel.js";
 
@@ -132,7 +133,8 @@ router.delete("/:id", requireCapability("payments.delete"), param("id").notEmpty
   const payment = await prisma.payment.findUnique({ where: { id: req.params.id } });
   if (!payment) return res.status(404).json({ message: "Payment not found" });
   await prisma.$transaction(async (tx) => {
-    await tx.payment.delete({ where: { id: payment.id } });
+    await lockOrder(tx, payment.orderId);
+    await tx.payment.deleteMany({ where: { id: payment.id } });
     await syncPaidTotal(payment.orderId, tx);
   });
   const order = await prisma.order.findUnique({ where: { id: payment.orderId } });

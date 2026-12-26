@@ -6,6 +6,7 @@
  */
 import crypto from "crypto";
 import { prisma } from "../db/prisma.js";
+import { lockOrder } from "./orderLock.js";
 import { isRecordId } from "./recordId.js";
 
 export const UNDO_MINUTES = 10;
@@ -15,12 +16,12 @@ const store = new Map();
 /** Order matters: rows are removed from the last table first. */
 const TABLES = ["order", "orderItem", "stageCheckpoint", "staffAssignment", "payLine"];
 
-async function snapshot({ orderDbId, workerIds }) {
-  const items = await prisma.orderItem.findMany({ where: { order: orderDbId } });
+async function snapshot({ orderDbId, workerIds }, client = prisma) {
+  const items = await client.orderItem.findMany({ where: { order: orderDbId } });
   const itemIds = items.map((i) => i.id);
   const [order, stageCheckpoint, staffAssignment, payLine] = await Promise.all([
-    prisma.order.findMany({ where: { id: orderDbId } }),
-    prisma.stageCheckpoint.findMany({
+    client.order.findMany({ where: { id: orderDbId } }),
+    client.stageCheckpoint.findMany({
       where: {
         OR: [
           { orderItemId: { in: itemIds } },
@@ -29,8 +30,8 @@ async function snapshot({ orderDbId, workerIds }) {
         ]
       }
     }),
-    prisma.staffAssignment.findMany({ where: { orderItemId: { in: itemIds } } }),
-    prisma.payLine.findMany({ where: { orderDbId } })
+    client.staffAssignment.findMany({ where: { orderItemId: { in: itemIds } } }),
+    client.payLine.findMany({ where: { orderDbId } })
   ]);
   // Plain values, so two copies can be compared.
   return JSON.parse(JSON.stringify({ order, orderItem: items, stageCheckpoint, staffAssignment, payLine }));
@@ -91,12 +92,13 @@ export async function undo(token, user) {
   const fail = (status, message) => Object.assign(new Error(message), { status });
   if (!entry || Date.now() - entry.at > UNDO_MINUTES * 60000) throw fail(410, "It is too late to undo this.");
   if (entry.userId !== user.id && user.role !== "owner") throw fail(403, "Only the person who did it can undo it.");
-  const now = await snapshot(entry);
-  if (stable(now) !== stable(entry.after)) throw fail(409, "Something changed since, so it cannot be undone.");
-  store.delete(token);
-
   const { before, after } = entry;
   await prisma.$transaction(async (tx) => {
+    await lockOrder(tx, entry.orderDbId);
+    const now = await snapshot(entry, tx);
+    if (stable(now) !== stable(after)) throw fail(409, "Something changed since, so it cannot be undone.");
+    // Pay lines are append-only; the database lets an undo take back the ones just written.
+    await tx.$executeRaw`SELECT set_config('app.undo', 'on', true)`;
     for (const table of [...TABLES].reverse()) {
       const old = new Set(before[table].map((r) => r.id));
       const made = after[table].filter((r) => !old.has(r.id)).map((r) => r.id);
@@ -118,5 +120,6 @@ export async function undo(token, user) {
       data: { orderId: order.orderId, mongoOrderId: order.id, userId: user.id, action: "undo", notes: "Last move undone" }
     });
   });
+  store.delete(token);
   for (const id of entry.workerIds) await entry.refresh?.(id);
 }

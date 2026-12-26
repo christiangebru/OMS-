@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { apiJson, describeApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import type { AuthUser } from "@/lib/types";
 import { canSee, isManagerRole, roleLabel } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/FilterChips";
@@ -52,7 +53,7 @@ function Card({ title, hint, children }: { title: string; hint?: string; childre
 
 /** Change your own username, email or password. */
 export function AccountCard() {
-  const { user, refreshMe } = useAuth();
+  const { user, refreshMe, begin } = useAuth();
   const [form, setForm] = useState({ username: user?.username || "", email: user?.email || "", current: "", next: "" });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +63,8 @@ export function AccountCard() {
     setBusy(true);
     setNote(null);
     try {
-      await apiJson("/api/auth/account", { method: "POST", body: JSON.stringify(form) });
+      const saved = await apiJson<{ user: AuthUser; token?: string }>("/api/auth/account", { method: "POST", body: JSON.stringify(form) });
+      if (saved.token) begin({ token: saved.token, user: saved.user });
       // A new password ends every passcode of this login.
       const ended = Boolean(form.next) && Boolean(user && passcodeFor(user.id));
       if (user && ended) forgetPasscode(user.id);
