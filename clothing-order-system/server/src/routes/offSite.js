@@ -2,6 +2,7 @@ import { Router } from "express";
 import { orderDisplayName } from "../utils/stock.js";
 import { body, param, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
+import { lockUnmoved, scanState } from "../utils/orderLock.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
@@ -227,6 +228,7 @@ router.post(
     });
     if (!item) return res.status(404).json({ message: "Garment not found" });
     if (item.orderRel.cancelledAt) return res.status(400).json({ message: "This order was cancelled." });
+    const seen = await scanState(prisma, item.id);
     const route = await routeFor(item);
     const cps = item.checkpoints;
     if (openOffSiteCheckpoint(cps)) {
@@ -259,6 +261,7 @@ router.post(
     }
 
     await prisma.$transaction(async (tx) => {
+      await lockUnmoved(tx, item, seen);
       await tx.stageCheckpoint.create({
         data: {
           orderItemId: item.id,
@@ -308,12 +311,14 @@ router.post("/items/:id/back", param("id").custom(isRecordId), async (req, res) 
   });
   if (!item) return res.status(404).json({ message: "Garment not found" });
   const route = await routeFor(item);
+  const seen = await scanState(prisma, item.id);
   const cps = await prisma.stageCheckpoint.findMany({ where: { orderItemId: item.id } });
   const trip = openOffSiteCheckpoint(cps);
   if (!trip) return res.status(400).json({ message: "This garment is not away." });
 
   let completed = false;
   await prisma.$transaction(async (tx) => {
+    await lockUnmoved(tx, item, seen);
     const now = new Date();
     await tx.stageCheckpoint.update({
       where: { id: trip.id },

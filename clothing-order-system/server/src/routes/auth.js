@@ -2,7 +2,8 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { body, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
-import { signToken } from "../utils/jwt.js";
+import { sessionToken } from "../utils/jwt.js";
+import { mayTryPassword, passwordWasRight } from "../utils/loginLimit.js";
 import { requireAuth } from "../middleware/auth.js";
 import { FRESH_SECONDS, checkPasscode, createPasscode, isCode, isObvious, removeAllPasscodes, removePasscode } from "../utils/passcode.js";
 import { USERNAME_RULE, cleanUsername, freeUsername, isUsername } from "../utils/username.js";
@@ -41,7 +42,7 @@ router.post(
         role: "owner"
       }
     });
-    const token = signToken({ sub: user.id, role: user.role });
+    const token = sessionToken(user);
     return res.status(201).json({
       token,
       user: publicSelf(user)
@@ -57,7 +58,8 @@ router.post(
     // "login" is a username or an email; older screens send "email".
     const login = cleanUsername(req.body.login || req.body.email);
     if (!errors.isEmpty() || !login) return res.status(400).json({ message: "Enter your username and password." });
-    const { password } = req.body;
+    const password = String(req.body.password);
+    if (!mayTryPassword(req, res, login)) return;
     const user = await prisma.user.findUnique({ where: login.includes("@") ? { email: login } : { username: login } });
     if (!user || user.active === false) {
       return res.status(401).json({ message: "Invalid credentials" });
@@ -66,7 +68,8 @@ router.post(
     if (!ok) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
-    const token = signToken({ sub: user.id, role: user.role, pw: true });
+    passwordWasRight(req, login);
+    const token = sessionToken(user, { pw: true });
     return res.json({
       token,
       user: publicSelf(user)
@@ -84,7 +87,7 @@ router.post("/login/passcode", async (req, res) => {
     return res.status(401).json({ message: `Wrong passcode. ${result.left} ${result.left === 1 ? "try" : "tries"} left.` });
   }
   const { user } = result;
-  res.json({ token: signToken({ sub: user.id, role: user.role }), user: publicSelf(user) });
+  res.json({ token: sessionToken(user), user: publicSelf(user) });
 });
 
 /** Make a passcode for this device. The password is asked for unless it was typed minutes ago. */
@@ -95,9 +98,11 @@ router.post("/passcode", requireAuth, async (req, res) => {
   const fresh = req.passwordAt && Date.now() / 1000 - req.passwordAt < FRESH_SECONDS;
   if (!fresh) {
     const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (password && !mayTryPassword(req, res, user.id)) return;
     if (!password || !(await bcrypt.compare(String(password), user.passwordHash))) {
       return res.status(400).json({ message: password ? "Your current password is not right." : "Type your password to confirm.", code: "need_password" });
     }
+    passwordWasRight(req, user.id);
   }
   res.status(201).json(await createPasscode(req.user.id, code));
 });
@@ -112,9 +117,11 @@ router.post("/passcode/remove", async (req, res) => {
 router.post("/account", requireAuth, body("current").notEmpty(), async (req, res) => {
   if (!validationResult(req).isEmpty()) return res.status(400).json({ message: "Type your current password." });
   const user = await prisma.user.findUnique({ where: { id: req.user.id } });
-  if (!(await bcrypt.compare(req.body.current, user.passwordHash))) {
+  if (!mayTryPassword(req, res, user.id)) return;
+  if (!(await bcrypt.compare(String(req.body.current), user.passwordHash))) {
     return res.status(400).json({ message: "Your current password is not right." });
   }
+  passwordWasRight(req, user.id);
   const data = {};
   const username = cleanUsername(req.body.username);
   if (username && username !== user.username) {
@@ -135,7 +142,8 @@ router.post("/account", requireAuth, body("current").notEmpty(), async (req, res
   if (!Object.keys(data).length) return res.status(400).json({ message: "Nothing to change" });
   const updated = await prisma.user.update({ where: { id: user.id }, data });
   if (data.passwordHash) await removeAllPasscodes(user.id);
-  res.json({ user: publicSelf(updated) });
+  // A new password ends every session; this one goes on with a new token.
+  res.json({ user: publicSelf(updated), ...(data.passwordHash ? { token: sessionToken(updated, { pw: true }) } : {}) });
 });
 
 router.get("/me", requireAuth, async (req, res) => {

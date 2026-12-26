@@ -1,4 +1,4 @@
-import { verifyToken } from "../utils/jwt.js";
+import { passwordMark, verifyToken } from "../utils/jwt.js";
 import { prisma } from "../db/prisma.js";
 import { hasCapability } from "./permissions.js";
 import { applyMoneyRedaction } from "../utils/redactMoney.js";
@@ -17,12 +17,16 @@ export async function requireAuth(req, res, next) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      select: { id: true, email: true, username: true, name: true, role: true, active: true }
+      select: { id: true, email: true, username: true, name: true, role: true, active: true, passwordHash: true }
     });
     if (!user || user.active === false) {
       return res.status(401).json({ message: "User not found" });
     }
-    const { active: _active, ...rest } = user;
+    // Sessions from before this check carry no mark; they run out within 7 days.
+    if (decoded.pm && decoded.pm !== passwordMark(user)) {
+      return res.status(401).json({ message: "Your password was changed. Sign in again." });
+    }
+    const { active: _active, passwordHash: _hash, ...rest } = user;
     req.user = rest;
     /** When the password itself was typed for this session (not a passcode), in seconds. */
     req.passwordAt = decoded.pw ? decoded.iat : null;

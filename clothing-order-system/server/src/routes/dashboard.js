@@ -426,7 +426,10 @@ router.get("/business", requireCapability("money.totals"), async (req, res) => {
 
 router.get("/production-logs", async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 200);
+  // A price change is money: only for those who see prices.
+  const where = hasCapability(req.user.role, "money.view") ? {} : { action: { not: "price_change" } };
   const logs = await prisma.productionLog.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     take: limit,
     include: { user: { select: { id: true, name: true, email: true } } }

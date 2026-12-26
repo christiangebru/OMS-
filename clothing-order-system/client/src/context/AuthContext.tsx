@@ -38,6 +38,8 @@ interface AuthState {
   closeOffer: () => void;
   logout: (message?: string) => void;
   refreshMe: () => Promise<void>;
+  /** Go on with a new token (the old one ended with the old password). */
+  begin: (data: { token: string; user: AuthUser }) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -183,8 +185,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const closeOffer = useCallback(() => setOfferPasscode(false), []);
 
   const value = useMemo(
-    () => ({ user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe }),
-    [user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe]
+    () => ({ user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe, begin }),
+    [user, token, loading, sessionError, offline, login, loginWithPasscode, offerPasscode, closeOffer, logout, refreshMe, begin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

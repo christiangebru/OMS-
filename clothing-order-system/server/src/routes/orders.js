@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { body, param, query, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
+import { lockOrder } from "../utils/orderLock.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
@@ -218,6 +219,7 @@ function normalizeItemPayload(item) {
         ? item.partCodes
         : [],
     _partLabelMode: item.partLabelMode || undefined,
+    _priceSent: item.unitPrice != null && item.unitPrice !== "",
     _imageUrls: Array.isArray(item.images)
       ? item.images
           .map((img) => (typeof img === "string" ? { imageUrl: img } : img))
@@ -549,6 +551,10 @@ router.post(
     const batchName = forStock ? String(req.body.batchName || "").trim() || batchTitle(req.body.items) : "";
     const idPrefix = forStock ? "RMD" : "ORD";
 
+    if ((req.body.productionStatus || "pending") !== "pending" && !hasCapability(req.user.role, "orders.delete")) {
+      return res.status(403).json({ message: "Only the owner or an admin can set the status by hand." });
+    }
+
     const itemCheck = validateItems(req.body.items);
     if (!itemCheck.ok) return res.status(400).json({ message: itemCheck.message });
     const setCheck = validateMensGarmentSet(req.body.mensGarmentSet, req.body.items);
@@ -719,8 +725,14 @@ router.put(
       if (!setCheck.ok) return res.status(400).json({ message: setCheck.message });
     }
 
+    // An order moves by scans. Setting its status by hand is for the owner and admins.
+    if (req.body.productionStatus && req.body.productionStatus !== order.productionStatus && !hasCapability(req.user.role, "orders.delete")) {
+      return res.status(403).json({ message: "Only the owner or an admin can set the status by hand." });
+    }
+
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        await lockOrder(tx, order.id);
         const data = { lastUpdatedBy: req.user.id };
 
         if (req.body.customerId || (req.body.customerName && req.body.customerPhone)) {
@@ -763,7 +775,11 @@ router.put(
         }
         // Money received is a list of payments: a changed total is recorded as a correction.
         if (req.body.depositPaid !== undefined) {
-          const diff = Math.round((Number(req.body.depositPaid) - (order.depositPaid || 0)) * 100) / 100;
+          const now = await tx.order.findUnique({ where: { id: order.id }, select: { depositPaid: true } });
+          const diff = Math.round((Number(req.body.depositPaid) - (now.depositPaid || 0)) * 100) / 100;
+          if (diff < 0 && !hasCapability(req.user.role, "payments.delete")) {
+            throw Object.assign(new Error("Only the owner or an admin can lower what has been paid."), { status: 403 });
+          }
           if (diff !== 0) {
             await recordPayment(
               order,
@@ -779,12 +795,18 @@ router.put(
         if (req.body.items) {
           const itemPayloads = req.body.items.map(normalizeItemPayload);
           const mode = req.body.partLabelMode || order.partLabelMode || "none";
+          // Garments sent without their IDs are made anew, so their prices must come with them.
+          const remade = req.body.replaceItems === true || itemPayloads.every((p) => !p.id);
+          if (remade && itemPayloads.some((p) => !p._priceSent) && (await tx.orderItem.count({ where: { order: order.id, unitPrice: { gt: 0 } } }))) {
+            throw Object.assign(new Error("This would remove the garments' prices. Open the order again and edit it."), { status: 409 });
+          }
           if (req.body.replaceItems === true) {
             await replaceItemsForOrder(order, itemPayloads, tx, { partLabelMode: mode });
           } else {
             await upsertItemsForOrder(order, itemPayloads, tx, { partLabelMode: mode });
           }
-          data.totalRevenue = itemPayloads.reduce((sum, i) => sum + i.lineTotal, 0);
+          const lines = await tx.orderItem.aggregate({ where: { order: order.id }, _sum: { lineTotal: true } });
+          data.totalRevenue = lines._sum.lineTotal || 0;
           data.estimatedProductionCompletion = computeEstimatedCompletion(
             order.createdAt,
             itemPayloads

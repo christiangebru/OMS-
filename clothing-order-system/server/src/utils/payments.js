@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { lockOrder } from "./orderLock.js";
 
 export const PAYMENT_METHODS = ["cash", "telebirr", "cbe_birr", "bank", "other"];
 
@@ -12,14 +13,26 @@ export async function syncPaidTotal(orderDbId, client = prisma) {
 
 /**
  * Money written straight onto the order (older orders, seed data) without a
- * payment row: add it as one earlier payment so the history adds up.
+ * payment row: add it as one earlier payment so the history adds up. A paid
+ * total that is lower than its payments is put right. Inside a transaction the
+ * caller holds the order's lock.
  */
 export async function ensurePaymentHistory(order, client = prisma) {
   const fresh = await client.order.findUnique({ where: { id: order.id }, select: { depositPaid: true, createdAt: true } });
   if (!fresh) return;
   const agg = await client.payment.aggregate({ where: { orderId: order.id }, _sum: { amount: true } });
   const gap = Math.round(((fresh.depositPaid || 0) - (agg._sum.amount || 0)) * 100) / 100;
-  if (gap > 0) {
+  if (!gap) return;
+  // Look again with the order locked: a payment may be on its way in or out.
+  if (client === prisma) {
+    return prisma.$transaction(async (tx) => {
+      await lockOrder(tx, order.id);
+      await ensurePaymentHistory(order, tx);
+    });
+  }
+  if (gap < 0) {
+    await syncPaidTotal(order.id, client);
+  } else {
     await client.payment.create({
       data: { orderId: order.id, amount: gap, method: "other", paidAt: fresh.createdAt, note: "Deposit (recorded before payment history)" }
     });
@@ -28,6 +41,7 @@ export async function ensurePaymentHistory(order, client = prisma) {
 
 /** Record one payment and update the order's paid total. */
 export async function recordPayment(order, { amount, method = "cash", paidAt, note = "", userId, clientRequestId }, client = prisma) {
+  await lockOrder(client, order.id);
   await ensurePaymentHistory(order, client);
   const value = Number(amount);
   if (!Number.isFinite(value) || value === 0) {

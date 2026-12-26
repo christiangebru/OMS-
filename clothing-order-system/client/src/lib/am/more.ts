@@ -420,4 +420,9 @@ Cannot reach the server. Trying again… => ከሰርቨሩ ጋር መገናኘ�
 Try now => አሁን ሞክር
 The server is not ready yet. Try again in a moment. => ሰርቨሩ ገና ዝግጁ አይደለም። ትንሽ ቆይተው ይሞክሩ።
 Sign in with your password once. Then you choose your 4 digits. => አንድ ጊዜ በይለፍ ቃልዎ ይግቡ። ከዚያ 4 አሃዝዎን ይመርጣሉ።
+This scan was already saved. Check where the garment is now. => ይህ ስካን አስቀድሞ ተመዝግቧል። ልብሱ አሁን የት እንዳለ ይመልከቱ።
+This garment was just scanned. Check where it is now. => ይህ ልብስ አሁን ስካን ተደርጓል። የት እንዳለ ይመልከቱ።
+Only the owner or an admin can lower what has been paid. => የተከፈለውን መቀነስ የሚችሉት ባለቤቱ ወይም አስተዳዳሪ ብቻ ናቸው።
+Your password was changed. Sign in again. => የይለፍ ቃልዎ ተቀይሯል። እንደገና ይግቡ።
+Too many wrong passwords. Try again in {0} minutes. => ብዙ የተሳሳተ የይለፍ ቃል ገብቷል። ከ{0} ደቂቃ በኋላ ይሞክሩ።
 `;
