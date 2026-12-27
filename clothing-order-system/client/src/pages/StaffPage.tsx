@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson, ApiError } from "@/lib/api";
@@ -163,18 +164,18 @@ export function StaffPage() {
         >
         <label className="block">
           <span className="ui-label">Role</span>
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="ui-input w-full" aria-label="Role">
+          <Select value={role} onChange={(e) => setRole(e.target.value)} className="ui-input w-full" aria-label="Role">
           <option value="">All roles</option>
           {ROLES.map((r) => (
             <option key={r} value={r}>
               {r}
             </option>
           ))}
-        </select>
+        </Select>
         </label>
         <label className="block">
           <span className="ui-label">Availability</span>
-          <select
+          <Select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           className="ui-input w-full"
@@ -186,11 +187,11 @@ export function StaffPage() {
               {s.replace("_", " ")}
             </option>
           ))}
-        </select>
+        </Select>
         </label>
         <label className="block">
           <span className="ui-label">Can do</span>
-          <select
+          <Select
           value={stage}
           onChange={(e) => setStage(e.target.value as ProductionStage | "")}
           className="ui-input w-full"
@@ -202,7 +203,7 @@ export function StaffPage() {
               {stageLabel(s)}
             </option>
           ))}
-        </select>
+        </Select>
         </label>
         <button
           type="button"
@@ -237,7 +238,7 @@ export function StaffPage() {
             onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
             className="ui-input mt-0"
           />
-          <select
+          <Select
             value={form.role}
             aria-label="Role"
             onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as StaffRole }))}
@@ -248,7 +249,7 @@ export function StaffPage() {
                 {r}
               </option>
             ))}
-          </select>
+          </Select>
           <Button type="submit">Create</Button>
           <fieldset className="sm:col-span-4">
             <legend className="ui-label">What can they do? (skill level can be set later on their page)</legend>

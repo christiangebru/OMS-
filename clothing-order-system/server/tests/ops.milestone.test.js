@@ -145,7 +145,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       .send({
         customerName: "Chris",
         customerPhone: "0911223344",
-        requiredCompletionDate: "2027-08-28",
+        requiredCompletionDate: "2099-08-28",
         items: [
           {
             clothingCode: "SH",
@@ -205,7 +205,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
         name: "St. Joseph Graduation 2027",
         responsibleName: "Christian",
         responsiblePhone: "+2519000000",
-        sharedDueDate: "2027-08-28",
+        sharedDueDate: "2099-08-28",
         sharedPriority: "VIP",
         notes: "School event"
       });
@@ -217,7 +217,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       .send({
         customerName: "Christian",
         customerPhone: "0911000001",
-        requiredCompletionDate: "2027-09-01",
+        requiredCompletionDate: "2099-09-01",
         groupId: group.body._id,
         useGroupDueDate: true,
         useGroupPriority: true,
@@ -237,7 +237,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       });
     expect(first.status).toBe(201);
     expect(first.body.group._id).toBe(group.body._id);
-    expect(new Date(first.body.requiredCompletionDate).toISOString().startsWith("2027-08-28")).toBe(
+    expect(new Date(first.body.requiredCompletionDate).toISOString().startsWith("2099-08-28")).toBe(
       true
     );
     expect(first.body.priority).toBe("VIP");
@@ -248,7 +248,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       .send({
         customerName: "Daniel",
         customerPhone: "0911000002",
-        requiredCompletionDate: "2027-10-15",
+        requiredCompletionDate: "2099-10-15",
         groupId: group.body._id,
         useGroupDueDate: false,
         items: [
@@ -267,7 +267,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       });
     expect(later.status).toBe(201);
     expect(later.body.group._id).toBe(group.body._id);
-    expect(new Date(later.body.requiredCompletionDate).toISOString().startsWith("2027-10-15")).toBe(
+    expect(new Date(later.body.requiredCompletionDate).toISOString().startsWith("2099-10-15")).toBe(
       true
     );
     expect(later.body._id).not.toBe(first.body._id);
@@ -327,7 +327,7 @@ describe("multi-assignment queues, scan flow, groups, barcodes", () => {
       .send({
         customerName: "Label Client",
         customerPhone: "0911999888",
-        requiredCompletionDate: "2027-11-01",
+        requiredCompletionDate: "2099-11-01",
         items: [
           {
             clothingCode: "SH",

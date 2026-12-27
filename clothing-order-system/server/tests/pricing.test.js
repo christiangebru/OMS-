@@ -97,7 +97,7 @@ describe("price estimator", () => {
       .send({
         customerName: "Test",
         customerPhone: "0911000000",
-        requiredCompletionDate: "2027-01-10",
+        requiredCompletionDate: "2099-01-10",
         items: [dress(item)],
         ...extra
       });

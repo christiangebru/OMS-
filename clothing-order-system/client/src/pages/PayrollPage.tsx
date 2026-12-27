@@ -1,3 +1,5 @@
+import { Select } from "@/components/ui/Select";
+import { MonthField } from "@/components/ui/DateField";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChanged } from "@/hooks/useChanged";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -268,7 +270,7 @@ function PersonRow({ r, base, scope, onChanged }: { r: SummaryRow; base: string;
       {piece && (
         <label className="flex items-center gap-1.5 text-xs text-ink-muted">
           Level
-          <select
+          <Select
             aria-label={`Sewing pay level for ${r.name}`}
             className={clsx(
               "min-h-11 rounded-control border bg-surface px-2 text-sm text-ink",
@@ -282,7 +284,7 @@ function PersonRow({ r, base, scope, onChanged }: { r: SummaryRow; base: string;
             <option value="A">A</option>
             <option value="B">B</option>
             <option value="C">C</option>
-          </select>
+          </Select>
         </label>
       )}
       <Link to={`${base}/${r._id}`} className="min-w-[6.5rem] py-1 text-right">
@@ -464,13 +466,13 @@ function PayRun({ data, onClose }: { data: Summary; onClose: () => void }) {
         </label>
         <label>
           <span className="ui-label block">Paying by</span>
-          <select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value)}>
-            <option value="cash">Cash</option>
-            <option value="bank">Bank</option>
-            <option value="telebirr">Telebirr</option>
-            <option value="cbe_birr">CBE Birr</option>
-            <option value="other">Other</option>
-          </select>
+          <Select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value)}>
+            <option value="cash" data-icon="payroll">Cash</option>
+            <option value="bank" data-icon="bank">Bank</option>
+            <option value="telebirr" data-icon="phone">Telebirr</option>
+            <option value="cbe_birr" data-icon="phone">CBE Birr</option>
+            <option value="other" data-icon="owed">Other</option>
+          </Select>
         </label>
         {Number(cash) > 0 && (
           <p className="text-sm text-ink-muted">
@@ -740,20 +742,20 @@ function PaySettings({ log, onSaved }: { log: PayLog; onSaved: (l: PayLog) => vo
       <div className="flex flex-wrap items-end gap-3 border-t border-line p-4">
         <label>
           <span className="ui-label block">Paid</span>
-          <select className="ui-input" value={payType} onChange={(e) => setPayType(e.target.value as "piece" | "salary")}>
+          <Select className="ui-input" value={payType} onChange={(e) => setPayType(e.target.value as "piece" | "salary")}>
             <option value="piece">Per piece (from the scans)</option>
             <option value="salary">Monthly salary</option>
-          </select>
+          </Select>
         </label>
         {payType === "piece" ? (
           <label>
             <span className="ui-label block">Sewing level</span>
-            <select className="ui-input" value={payLevel} onChange={(e) => setPayLevel(e.target.value)}>
+            <Select className="ui-input" value={payLevel} onChange={(e) => setPayLevel(e.target.value)}>
               <option value="">Not set</option>
               <option value="A">A</option>
               <option value="B">B</option>
               <option value="C">C</option>
-            </select>
+            </Select>
           </label>
         ) : (
           <label>
@@ -857,19 +859,19 @@ function AddLine({ kind, log, onSaved }: { kind: "staff" | "makers"; log: PayLog
         {(type === "payment" || type === "advance") && (
           <label>
             <span className="ui-label block">How</span>
-            <select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="cash">Cash</option>
-              <option value="bank">Bank</option>
-              <option value="telebirr">Telebirr</option>
-              <option value="cbe_birr">CBE Birr</option>
-              <option value="other">Other</option>
-            </select>
+            <Select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option value="cash" data-icon="payroll">Cash</option>
+              <option value="bank" data-icon="bank">Bank</option>
+              <option value="telebirr" data-icon="phone">Telebirr</option>
+              <option value="cbe_birr" data-icon="phone">CBE Birr</option>
+              <option value="other" data-icon="owed">Other</option>
+            </Select>
           </label>
         )}
         {type === "salary" && (
           <label>
             <span className="ui-label block">Month</span>
-            <input className="ui-input" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+            <MonthField className="ui-input" value={month} onChange={(e) => setMonth(e.target.value)} />
           </label>
         )}
         <label className="min-w-[12rem] flex-1">

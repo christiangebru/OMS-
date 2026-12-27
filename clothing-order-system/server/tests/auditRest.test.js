@@ -34,7 +34,7 @@ describe("send back, cancel, price reason, own fabric, waiting", () => {
     call("post", "/api/orders", owner, {
       customerName: "Almaz",
       customerPhone: "0911223344",
-      requiredCompletionDate: "2027-01-10",
+      requiredCompletionDate: "2099-01-10",
       totalAgreedPrice: 5000,
       depositPaid: 2000,
       items: [item()],
@@ -80,8 +80,8 @@ describe("send back, cancel, price reason, own fabric, waiting", () => {
   });
 
   it("keeps why a price changed, out of the manager's sight", async () => {
-    const made = (await save({ fittingDate: "2027-01-05" })).body;
-    expect(made.fittingDate).toMatch(/^2027-01-05/);
+    const made = (await save({ fittingDate: "2099-01-05" })).body;
+    expect(made.fittingDate).toMatch(/^2099-01-05/);
     await call("put", `/api/orders/${made.orderId}`, owner, { totalAgreedPrice: 5800, priceReason: "Extra embroidery" });
     const mine = (await call("get", `/api/orders/${made.orderId}`)).body;
     expect(mine.priceChanges.map((c) => [c.from, c.to, c.reason])).toEqual([[5000, 5800, "Extra embroidery"]]);

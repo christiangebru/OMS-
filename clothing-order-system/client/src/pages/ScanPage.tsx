@@ -1,3 +1,7 @@
+import { SuggestInput } from "@/components/ui/SuggestInput";
+import { today } from "@/lib/day";
+import { Select } from "@/components/ui/Select";
+import { DateField } from "@/components/ui/DateField";
 import { useChanged } from "@/hooks/useChanged";
 import { scanFailSound, scanOkSound } from "@/lib/sound";
 import { t } from "@/lib/i18n";
@@ -417,7 +421,7 @@ export function ScanPage() {
                       ) : workers.length ? (
                         <label className="block">
                           <span className="ui-label">{t("{step} worker", { step: stageLabel(toStage) })}</span>
-                          <select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="ui-input text-base">
+                          <Select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="ui-input text-base">
                             <option value="">{t("Choose…")}</option>
                             {move.worker && !workers.some((w) => w._id === move.worker!._id) && (
                               <option value={move.worker._id}>{move.worker.name} (planned) · no skill on record</option>
@@ -429,7 +433,7 @@ export function ScanPage() {
                                 {s.status === "BUSY" ? " · busy" : ""} · {s.activeAssignmentCount || 0} in queue
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </label>
                       ) : (
                         <p className="text-amber-900">
@@ -453,15 +457,10 @@ export function ScanPage() {
                   {goingOffSite && move.kind !== "receive" && !scanOutMode && !offSitePage && (
                     <div className="space-y-2 bg-amber-50 p-3">
                       <p className="text-xs font-semibold text-amber-900">Who is taking it? (optional)</p>
-                      <input value={tripName} onChange={(e) => setTripName(e.target.value)} className="ui-input mt-0" placeholder="Name" maxLength={120} list="scan-makers" />
-                      <datalist id="scan-makers">
-                        {makers.map((mk) => (
-                          <option key={mk._id} value={mk.name} />
-                        ))}
-                      </datalist>
+                      <SuggestInput names={makers.map((mk) => mk.name)} value={tripName} onValue={setTripName} className="ui-input mt-0" placeholder="Name" maxLength={120} />
                       <div className="grid grid-cols-2 gap-2">
                         <input value={tripPhone} onChange={(e) => setTripPhone(e.target.value)} className="ui-input mt-0" placeholder="Phone" inputMode="tel" maxLength={40} />
-                        <input type="date" value={tripDue} onChange={(e) => setTripDue(e.target.value)} className="ui-input mt-0" aria-label="Expected back" />
+                        <DateField value={tripDue} min={today()} onChange={(e) => setTripDue(e.target.value)} className="ui-input mt-0" aria-label="Expected back" />
                       </div>
                     </div>
                   )}
@@ -1090,30 +1089,30 @@ function EditReadyMade({
         </label>
         <label className="block">
           <span className="ui-label">For</span>
-          <select className="ui-input text-base" value={f.audience} onChange={set("audience")}>
+          <Select className="ui-input text-base" value={f.audience} onChange={set("audience")}>
             <option value="">—</option>
             {CLOTHING_AUDIENCE_OPTIONS.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label.replace(" clothing", "")}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="block">
           <span className="ui-label">Size</span>
-          <select className="ui-input text-base" value={f.size} onChange={set("size")}>
+          <Select className="ui-input text-base" value={f.size} onChange={set("size")}>
             <option value="adult">Adult</option>
             <option value="kids">Kids</option>
             <option value="baby">Baby</option>
-          </select>
+          </Select>
         </label>
         {item.length ? (
           <label className="block">
             <span className="ui-label">Length</span>
-            <select className="ui-input text-base" value={f.length} onChange={set("length")}>
+            <Select className="ui-input text-base" value={f.length} onChange={set("length")}>
               <option value="full">Full</option>
               <option value="short">Short</option>
-            </select>
+            </Select>
           </label>
         ) : null}
       </div>

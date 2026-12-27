@@ -35,7 +35,7 @@ describe("safe saving", () => {
       .send({
         customerName: "Almaz",
         customerPhone: "0911223344",
-        requiredCompletionDate: "2027-01-10",
+        requiredCompletionDate: "2099-01-10",
         totalAgreedPrice: 5000,
         depositPaid: 2000,
         items: [item()],

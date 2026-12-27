@@ -45,7 +45,7 @@ describe("GET /api/production/lookup", () => {
       .send({
         customerName: "Almaz",
         customerPhone: "0911777666",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [
           { clothingCode: "DRESS", clothingType: "Dress", fabricType: "Wool", color: "White", neckType: "oval", handType: "normal", size: "adult" }
         ]

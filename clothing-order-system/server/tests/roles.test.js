@@ -46,7 +46,7 @@ describe("what each login can see", () => {
       .send({
         customerName: "Almaz",
         customerPhone: "0911000111",
-        requiredCompletionDate: "2027-06-15",
+        requiredCompletionDate: "2099-06-15",
         totalAgreedPrice: 4000,
         depositPaid: 1000,
         items: [shirt]

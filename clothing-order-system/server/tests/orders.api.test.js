@@ -78,7 +78,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Maria Tailor",
         customerPhone: "5559876543",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         depositPaid: 30,
         items: [validItem]
       });
@@ -109,7 +109,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Bad Enum",
         customerPhone: "5551110000",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [{ ...validItem, neckType: "triangle" }]
       });
     expect(res.status).toBe(400);
@@ -123,7 +123,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "No Orphan",
         customerPhone: "5552220000",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [{ ...validItem, size: "giant" }]
       });
 
@@ -139,7 +139,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "List Me",
         customerPhone: "5553330000",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [validItem]
       });
 
@@ -156,7 +156,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Abebe",
         customerPhone: "0911223344",
-        requiredCompletionDate: "2027-02-01",
+        requiredCompletionDate: "2099-02-01",
         items: [validItem]
       });
     expect(first.status).toBe(201);
@@ -167,7 +167,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .set(auth(token))
       .send({
         customerId,
-        requiredCompletionDate: "2027-03-01",
+        requiredCompletionDate: "2099-03-01",
         items: [{ ...validItem, clothingType: "Thobe", clothingCode: "TH-1" }]
       });
     expect(second.status).toBe(201);
@@ -187,7 +187,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Worker Cannot",
         customerPhone: "5554440000",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [validItem]
       });
     expect(res.status).toBe(403);
@@ -201,7 +201,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Reception Client",
         customerPhone: "5555550000",
-        requiredCompletionDate: "2027-01-15",
+        requiredCompletionDate: "2099-01-15",
         items: [validItem]
       });
     expect(res.status).toBe(201);
@@ -215,7 +215,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Abebe Multi",
         customerPhone: "5556660000",
-        requiredCompletionDate: "2027-04-01",
+        requiredCompletionDate: "2099-04-01",
         depositPaid: 200,
         totalAgreedPrice: 900,
         items: [
@@ -240,7 +240,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Barcode Find",
         customerPhone: "5557770000",
-        requiredCompletionDate: "2027-05-01",
+        requiredCompletionDate: "2099-05-01",
         items: [validItem]
       });
     expect(created.status).toBe(201);
@@ -263,7 +263,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Mens Both",
         customerPhone: "5558880001",
-        requiredCompletionDate: "2027-06-01",
+        requiredCompletionDate: "2099-06-01",
         mensGarmentSet: "both",
         items: [shirt, trouser]
       });
@@ -276,7 +276,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Mens Shirt",
         customerPhone: "5558880002",
-        requiredCompletionDate: "2027-06-01",
+        requiredCompletionDate: "2099-06-01",
         mensGarmentSet: "shirt",
         items: [shirt]
       });
@@ -290,7 +290,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Mens Bad",
         customerPhone: "5558880003",
-        requiredCompletionDate: "2027-06-01",
+        requiredCompletionDate: "2099-06-01",
         mensGarmentSet: "shirt",
         items: [shirt, trouser]
       });
@@ -304,7 +304,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Header Edit",
         customerPhone: "5559990001",
-        requiredCompletionDate: "2027-07-01",
+        requiredCompletionDate: "2099-07-01",
         depositPaid: 10,
         items: [validItem]
       });
@@ -322,7 +322,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .put(`/api/orders/${created.body.orderId}`)
       .set(auth(token))
       .send({
-        requiredCompletionDate: "2027-08-15",
+        requiredCompletionDate: "2099-08-15",
         depositPaid: 40,
         notes: "Rush for wedding",
         totalAgreedPrice: 120
@@ -353,7 +353,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Upsert Edit",
         customerPhone: "5559990002",
-        requiredCompletionDate: "2027-07-01",
+        requiredCompletionDate: "2099-07-01",
         items: [validItem]
       });
     const itemId = created.body.items[0]._id;
@@ -394,7 +394,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Part Labels",
         customerPhone: "5559990003",
-        requiredCompletionDate: "2027-09-01",
+        requiredCompletionDate: "2099-09-01",
         partLabelMode: "all",
         items: [
           {
@@ -424,7 +424,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Mixed Category",
         customerPhone: "5558881001",
-        requiredCompletionDate: "2027-10-01",
+        requiredCompletionDate: "2099-10-01",
         items: [
           {
             ...validItem,
@@ -480,7 +480,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Kids Mix",
         customerPhone: "5558881002",
-        requiredCompletionDate: "2027-10-02",
+        requiredCompletionDate: "2099-10-02",
         items: [
           {
             ...validItem,
@@ -537,7 +537,7 @@ describe("Orders API (PostgreSQL/Prisma)", () => {
       .send({
         customerName: "Bad Audience",
         customerPhone: "5558881003",
-        requiredCompletionDate: "2027-10-03",
+        requiredCompletionDate: "2099-10-03",
         items: [{ ...validItem, audience: "toddler" }]
       });
     expect(res.status).toBe(400);

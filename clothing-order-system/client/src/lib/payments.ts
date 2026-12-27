@@ -1,11 +1,13 @@
+import type { IconName } from "@/components/Layout/NavIcon";
+
 export type PaymentMethod = "cash" | "telebirr" | "cbe_birr" | "bank" | "other";
 
-export const PAYMENT_METHODS: Array<{ value: PaymentMethod; label: string }> = [
-  { value: "cash", label: "Cash" },
-  { value: "telebirr", label: "Telebirr" },
-  { value: "cbe_birr", label: "CBE Birr" },
-  { value: "bank", label: "Bank transfer" },
-  { value: "other", label: "Other" }
+export const PAYMENT_METHODS: Array<{ value: PaymentMethod; label: string; icon: IconName }> = [
+  { value: "cash", label: "Cash", icon: "payroll" },
+  { value: "telebirr", label: "Telebirr", icon: "phone" },
+  { value: "cbe_birr", label: "CBE Birr", icon: "phone" },
+  { value: "bank", label: "Bank transfer", icon: "bank" },
+  { value: "other", label: "Other", icon: "owed" }
 ];
 
 export function methodLabel(m?: string) {
@@ -23,6 +25,7 @@ export type Payment = {
 
 export type MoneyState = {
   orderId: string;
+  orderedAt?: string;
   totalAgreedPrice: number;
   paid: number;
   balance: number;

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import type { OrderItem } from "@/lib/types";
 
 const MALE_FIELDS = [
@@ -65,7 +66,7 @@ export function ItemMeasurementFields({
           <label className="ui-label" htmlFor={`gender-${item._id || "new"}`}>
             Category
           </label>
-          <select
+          <Select
             id={`gender-${item._id || "new"}`}
             value={gender}
             onChange={(e) =>
@@ -79,7 +80,7 @@ export function ItemMeasurementFields({
             <option value="male">Male</option>
             <option value="female">Female</option>
             <option value="kids">Child / baby</option>
-          </select>
+          </Select>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

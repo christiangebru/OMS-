@@ -1,3 +1,4 @@
+import { DateField } from "@/components/ui/DateField";
 import { useCallback, useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { apiJson, describeApiError } from "@/lib/api";
@@ -499,8 +500,7 @@ export function PriceListsPanel() {
                   <span className="text-ink-muted">
                     {" "}
                     · changed prices apply to orders taken from{" "}
-                    <input
-                      type="date"
+                    <DateField
                       aria-label="Changed prices start on"
                       className="ml-1 min-h-11 rounded-control border border-line bg-surface px-2 text-sm"
                       value={from}

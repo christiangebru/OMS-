@@ -32,7 +32,7 @@ describe("families sharing a phone", () => {
     request(app)
       .post("/api/orders")
       .set(auth(owner.token))
-      .send({ customerName: name, customerPhone: phone, requiredCompletionDate: "2027-01-10", items: [item(extra)] });
+      .send({ customerName: name, customerPhone: phone, requiredCompletionDate: "2099-01-10", items: [item(extra)] });
 
   it("keeps the customer's name and records who the garments are for", async () => {
     const first = await order("Almaz", "0911223344");

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import clsx from "clsx";
 import type { PlanStep, Staff } from "@/lib/types";
 import { stageLabel } from "@/lib/format";
@@ -49,7 +50,7 @@ export function WorkerPlan({
             {step.offSite ? (
               <p className="text-sm italic text-ink-muted">Off-site</p>
             ) : editable && options.length ? (
-              <select
+              <Select
                 className="mt-0.5 w-full bg-transparent text-sm font-semibold text-ink"
                 value={step.staff?._id || ""}
                 disabled={busyStage === step.stage}
@@ -63,7 +64,7 @@ export function WorkerPlan({
                     {s.status === "OFF_DUTY" ? " · off" : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : (
               <p className={clsx("truncate text-sm", step.staff ? "font-semibold text-ink" : "text-amber-900")}>
                 {step.staff?.name || (editable ? `No one has this skill` : "No worker yet")}

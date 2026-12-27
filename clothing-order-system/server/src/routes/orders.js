@@ -2,6 +2,7 @@ import { Router } from "express";
 import { body, param, query, validationResult } from "express-validator";
 import { prisma } from "../db/prisma.js";
 import { lockOrder } from "../utils/orderLock.js";
+import { checkOrderDates } from "../utils/shopDate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCapability } from "../middleware/permissions.js";
 import { isRecordId } from "../utils/recordId.js";
@@ -620,6 +621,7 @@ router.post(
           group && req.body.useGroupDueDate && group.sharedDueDate
             ? group.sharedDueDate
             : new Date(req.body.requiredCompletionDate);
+        checkOrderDates({ due, fitting: req.body.fittingDate });
         const priority =
           group && req.body.useGroupPriority && group.sharedPriority
             ? group.sharedPriority
@@ -754,6 +756,12 @@ router.put(
         }
         if (req.body.priority) data.priority = req.body.priority;
         if (req.body.fittingDate !== undefined) data.fittingDate = req.body.fittingDate ? new Date(req.body.fittingDate) : null;
+        // Only a date that is being changed is checked, so older orders can still be edited.
+        const moved = (now, before) => (now && now.getTime() !== before?.getTime() ? now : null);
+        checkOrderDates(
+          { due: moved(data.requiredCompletionDate, order.requiredCompletionDate), fitting: moved(data.fittingDate, order.fittingDate) },
+          order.createdAt
+        );
         // Only the owner can take an order below the lowest prices it was quoted with.
         if (hasCapability(req.user.role, "money.view") && !hasCapability(req.user.role, "pricing")) {
           const kept = await tx.orderItem.findMany({ where: { order: order.id, parentItemId: null, lowestPrice: { not: null } } });

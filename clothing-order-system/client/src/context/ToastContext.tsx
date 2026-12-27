@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import clsx from "clsx";
 import { apiJson, ApiError } from "@/lib/api";
 import { doneMessage } from "@/lib/doneMessage";
+import { fieldName } from "@/components/ui/Floating";
 import { NavIcon, type IconName } from "@/components/Layout/NavIcon";
 
 type Undo = () => Promise<unknown>;
@@ -80,6 +81,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("loom:done", onDone);
     return () => window.removeEventListener("loom:done", onDone);
+  }, [show]);
+
+  // A field left empty is pointed out in LOOM's own message, not the browser's bubble.
+  useEffect(() => {
+    let told = false;
+    const onInvalid = (e: Event) => {
+      e.preventDefault();
+      if (told) return;
+      told = true;
+      window.setTimeout(() => (told = false), 50);
+      const input = e.target as HTMLInputElement;
+      // A drop-down or date keeps its value in a hidden box right after its button.
+      const field = (input.dataset.pick === undefined ? input : input.previousElementSibling) as HTMLElement;
+      field.focus();
+      field.classList.remove("shake");
+      void field.offsetWidth;
+      field.classList.add("shake");
+      const name = fieldName(field) || (input.placeholder ?? "");
+      show(input.validity.valueMissing ? (name ? `Fill in: ${name}` : "Fill in the marked field.") : input.validationMessage, "err");
+    };
+    document.addEventListener("invalid", onInvalid, true);
+    return () => document.removeEventListener("invalid", onInvalid, true);
   }, [show]);
 
   async function runUndo(toast: Toast) {

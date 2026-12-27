@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { body, param, validationResult } from "express-validator";
+import { checkPaidAt } from "../utils/shopDate.js";
 import { prisma } from "../db/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { hasCapability, requireCapability } from "../middleware/permissions.js";
@@ -27,6 +28,7 @@ async function moneyState(order) {
   const paid = order.depositPaid || 0;
   return {
     orderId: order.orderId,
+    orderedAt: order.createdAt,
     totalAgreedPrice: order.totalAgreedPrice || 0,
     paid,
     balance: Math.max(0, (order.totalAgreedPrice || 0) - paid),
@@ -118,6 +120,7 @@ router.post(
     };
     if (await replay()) return;
     try {
+      checkPaidAt(req.body.paidAt, order.createdAt);
       await prisma.$transaction((tx) => recordPayment(order, { ...req.body, clientRequestId: requestId, userId: req.user.id }, tx));
       const fresh = await findOrder(order.orderId);
       res.status(201).json(await moneyState(fresh));

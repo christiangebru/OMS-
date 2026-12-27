@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { formatMoney } from "@/lib/format";
 
 /** What /api/pricing/quote answers. Costs (breakdown) are sent to the owner only. */
@@ -49,7 +50,7 @@ export function GarmentPrice({
         {estimate?.sized && (
           <label className="block w-40">
             <span className="ui-label">Cut size</span>
-            <select
+            <Select
               className="ui-input mt-1"
               value={draft.fabricSize || ""}
               onChange={(e) => onChange({ fabricSize: e.target.value, fabricCost: null })}
@@ -61,7 +62,7 @@ export function GarmentPrice({
                 <option key={s} value={s}>{s}</option>
               ))}
               <option value="custom">Custom</option>
-            </select>
+            </Select>
           </label>
         )}
         {estimate?.sized && estimate.size === "custom" && (
