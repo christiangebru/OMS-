@@ -1,3 +1,6 @@
+import { dayOf, today } from "@/lib/day";
+import { Select } from "@/components/ui/Select";
+import { DateField } from "@/components/ui/DateField";
 import { askConfirm } from "@/components/ui/Confirm";
 import { newRequestId } from "@/lib/requestId";
 import { useEffect, useState } from "react";
@@ -90,6 +93,7 @@ export function PaymentsPanel({
               <PaymentForm
                 orderId={orderId}
                 suggested={money.balance}
+                orderedAt={money.orderedAt}
                 onSaved={(m) => {
                   update(m);
                   setOpen(false);
@@ -108,32 +112,31 @@ export function PaymentsPanel({
   );
 }
 
-function localDay(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** Today → the real time now; an earlier day → noon of that day. */
 function paidAtIso(day: string) {
-  return day === localDay(new Date()) ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString();
+  return day === today() ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString();
 }
 
 /** Amount (pre-filled with what is owed), method, date. Used on the order page and at delivery. */
 export function PaymentForm({
   orderId,
   suggested,
+  orderedAt,
   onSaved,
   onCancel,
   saveLabel = "Save payment"
 }: {
   orderId: string;
   suggested: number;
+  /** When the order was taken: no payment is earlier. */
+  orderedAt?: string;
   onSaved: (m: MoneyState) => void;
   onCancel?: () => void;
   saveLabel?: string;
 }) {
   const [amount, setAmount] = useState(suggested > 0 ? String(Math.round(suggested)) : "");
   const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [paidAt, setPaidAt] = useState(() => localDay(new Date()));
+  const [paidAt, setPaidAt] = useState(() => today());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -170,17 +173,17 @@ export function PaymentForm({
         </label>
         <label className="block">
           <span className="ui-label">Paid by</span>
-          <select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+          <Select className="ui-input" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
             {PAYMENT_METHODS.map((m) => (
-              <option key={m.value} value={m.value}>
+              <option key={m.value} value={m.value} data-icon={m.icon}>
                 {m.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="col-span-2 block lg:col-span-1">
           <span className="ui-label">Date</span>
-          <input className="ui-input" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+          <DateField className="ui-input" value={paidAt} required min={orderedAt ? dayOf(orderedAt) : undefined} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
         </label>
       </div>
       <label className="block">

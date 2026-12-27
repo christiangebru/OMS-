@@ -1,9 +1,13 @@
+import { dayDate, today } from "@/lib/day";
+import { Select } from "@/components/ui/Select";
+import { DateField } from "@/components/ui/DateField";
 import { GarmentIcon } from "@/components/GarmentIcon";
 import { askConfirm } from "@/components/ui/Confirm";
 import { ReuseMeasurements } from "@/components/ReuseMeasurements";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/payments";
 import { ColorPick } from "@/components/ColorPick";
 import { canHaveTilet } from "@/components/TiletFields";
+import { AccessoryPicker } from "@/components/AccessoryPicker";
 import { EmbroiderySpecsFields, isNetelaItem, typeHasEmbroidery, type EmbroiderySpecs } from "@/components/EmbroiderySpecs";
 import { useAuth } from "@/context/AuthContext";
 import { canSeeMoney } from "@/lib/roles";
@@ -110,11 +114,14 @@ type Draft = {
   sameAs?: string;
   /** Copied from another person's order in the same group (same design). */
   fromGroup?: boolean;
+  /** Part labels to print when only some are wanted; unset = every part. */
   selectedPartCodes?: string[];
   audience?: ClothingAudience;
   setChoice?: ItemSetChoice;
   measureScope?: MeasureScope;
   itemKind?: ItemKind;
+  /** Pieces picked together share this, so a dress knows its own netela and belt. */
+  outfit?: string;
 } & EmbroiderySpecs;
 
 const EDIT_LABELS = ["Type", "Reuse", "Fit", "Specs", "Photos"];
@@ -141,6 +148,20 @@ const NETELA_LENGTHS: Array<{ id: "full" | "short"; label: string }> = [
 
 function isNetela(d: { clothingCode?: string }) {
   return NETELA_KEYS.includes(String(d.clothingCode || "").toLowerCase() as AccessoryKey);
+}
+
+/** The belt and netela already in the order for this garment. */
+function accessoriesOf(drafts: Draft[], d: Draft) {
+  return drafts.filter((x) => x.itemKind === "accessory" && x.outfit === d.outfit);
+}
+
+/** Copied garments can lack the category; their measurements say it. */
+function audienceOf(d: Draft): ClothingAudience {
+  return d.audience || (d.category === "male" ? "men" : "women");
+}
+
+function accessoryKey(d: Draft) {
+  return String(d.clothingCode || "").toLowerCase() as AccessoryKey;
 }
 
 function newKey() {
@@ -259,8 +280,7 @@ function designFromItem(src: OrderItem): Draft {
       category: img.category || "other"
     })),
     copiedFromPrevious: false,
-    fromGroup: true,
-    selectedPartCodes: []
+    fromGroup: true
   };
 }
 
@@ -406,10 +426,12 @@ export function NewOrderPage() {
   const [pendingAudience, setPendingAudience] = useState<ClothingAudience | null>(null);
   const [pendingMaleSet, setPendingMaleSet] = useState<"" | "shirt" | "trouser" | "both">("");
   const [pendingAccessories, setPendingAccessories] = useState<AccessoryKey[]>([]);
+  /** Belt and netela chosen while changing a saved garment; null when not doing that. */
+  const [editAccessories, setEditAccessories] = useState<AccessoryKey[] | null>(null);
   const [collectQueue, setCollectQueue] = useState<Draft[]>([]);
   const [collectTotal, setCollectTotal] = useState(0);
   const [pendingFemaleType, setPendingFemaleType] = useState("");
-  const [partLabelMode, setPartLabelMode] = useState<"none" | "all" | "selected">("none");
+  const [partLabelMode, setPartLabelMode] = useState<"none" | "all" | "selected">("all");
   /** The chosen group with the people (orders) already in it. */
   const [group, setGroup] = useState<OrderGroup | null>(null);
   const [groupRefresh, setGroupRefresh] = useState(0);
@@ -508,6 +530,17 @@ export function NewOrderPage() {
 
   /** Editing an already-saved garment: let the type be changed too. */
   const includeType = Boolean(editing && drafts.some((d) => d.key === editing.key));
+  /** Belt or netela picked now that the garment did not have yet. */
+  const addedAccessories =
+    editing && editAccessories
+      ? editAccessories.filter((key) => !accessoriesOf(drafts, editing).some((d) => accessoryKey(d) === key))
+      : [];
+  const saveLabel =
+    editing?.itemKind === "accessory"
+      ? "Save accessory"
+      : collectQueue.length || addedAccessories.length
+        ? "Save and next"
+        : "Save garment";
   /** Other garments in this order whose design this one can follow. */
   const others = editing ? drafts.filter((d) => d.key !== editing.key && d.itemKind !== "accessory") : [];
   const followed = editing?.sameAs ? others.find((o) => o.key === editing.sameAs) : undefined;
@@ -569,7 +602,7 @@ export function NewOrderPage() {
   const kept = useRef(false);
   const [restored, setRestored] = useState(false);
   const snapshot = {
-    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, deposit, depositMethod, due, priority, fittingDate, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
+    phase, editStep, forWhom, customerId, customerName, customerPhone, drafts, editing, deposit, depositMethod, due, priority, fittingDate, orderKind, batchName, groupMode, groupId, newGroupName, newGroupPerson, newGroupPhone, newGroupNotes, useGroupDue, useGroupPriority, garmentWizard, pendingAudience, pendingMaleSet, pendingAccessories, editAccessories, collectQueue, collectTotal, pendingFemaleType, partLabelMode, savedThisVisit, designFrom, discountOn
   };
 
   useEffect(() => {
@@ -603,6 +636,7 @@ export function NewOrderPage() {
     setPendingAudience(saved.pendingAudience);
     setPendingMaleSet(saved.pendingMaleSet);
     setPendingAccessories(saved.pendingAccessories);
+    setEditAccessories(saved.editAccessories ?? null);
     setCollectQueue(saved.collectQueue);
     setCollectTotal(saved.collectTotal);
     setPendingFemaleType(saved.pendingFemaleType);
@@ -702,6 +736,7 @@ export function NewOrderPage() {
     if (!first) return;
     setCollectQueue(rest);
     setCollectTotal(items.length);
+    setEditAccessories(null);
     setEditing(first);
     setEditStep(firstEditStep(first, hasPrevious));
     setPhase("edit");
@@ -710,7 +745,8 @@ export function NewOrderPage() {
   function continueFromOptions() {
     const items = draftsForCurrentSelection();
     if (!items?.length) return;
-    startCollect(items);
+    const outfit = newKey();
+    startCollect(items.map((d) => ({ ...d, outfit })));
   }
 
   function optionsReady() {
@@ -723,6 +759,7 @@ export function NewOrderPage() {
   function beginEdit(d: Draft) {
     setCollectQueue([]);
     setCollectTotal(0);
+    setEditAccessories(d.itemKind === "accessory" ? null : accessoriesOf(drafts, d).map(accessoryKey));
     setEditing({ ...d, measureValues: { ...d.measureValues }, images: [...(d.images || [])] });
     setEditStep(firstEditStep(d, hasPrevious, true));
     setPhase("edit");
@@ -732,13 +769,33 @@ export function NewOrderPage() {
   function saveEditing() {
     if (!editing || !editing.clothingType.trim()) return;
     const idx = drafts.findIndex((d) => d.key === editing.key);
-    const saved = idx === -1 ? [...drafts, editing] : drafts.map((d, i) => (i === idx ? editing : d));
+    // A new piece goes right after the ones it belongs with.
+    const mates = drafts.map((d) => d.outfit).lastIndexOf(editing.outfit);
+    const at = mates === -1 ? drafts.length : mates + 1;
+    let saved =
+      idx === -1
+        ? [...drafts.slice(0, at), editing, ...drafts.slice(at)]
+        : drafts.map((d, i) => (i === idx ? editing : d));
+    let queue = collectQueue;
+    if (editAccessories) {
+      // Belt and netela follow what is picked now: taken off, or filled in next.
+      const had = accessoriesOf(saved, editing);
+      const off = had.filter((d) => !editAccessories.includes(accessoryKey(d)));
+      saved = saved.filter((d) => !off.includes(d));
+      queue = addedAccessories.map((key) => ({
+        ...draftFromType(types, key, audienceOf(editing), key === "belt" ? "belt" : "netela"),
+        outfit: editing.outfit,
+        wearerName: editing.wearerName
+      }));
+      setCollectTotal(queue.length ? queue.length + 1 : 0);
+      setEditAccessories(null);
+    }
     setDrafts(saved);
     push(`${typeName(editing.clothingType)} saved`, "ok");
-    if (collectQueue.length) {
-      const [rest0, ...rest] = collectQueue;
+    if (queue.length) {
+      const [rest0, ...rest] = queue;
       // A belt or netela ordered with a dress is made to match it.
-      const main = [...saved].reverse().find((d) => d.itemKind !== "accessory");
+      const main = editAccessories ? editing : [...saved].reverse().find((d) => d.itemKind !== "accessory" && d.outfit === rest0.outfit);
       const next =
         rest0.itemKind === "accessory" && main && !forStock
           ? { ...rest0, ...designOf(main, rest0, typeHasEmbroidery(types, main) && typeHasEmbroidery(types, rest0)) }
@@ -756,6 +813,7 @@ export function NewOrderPage() {
 
   function cancelEditing() {
     setEditing(null);
+    setEditAccessories(null);
     setCollectQueue([]);
     setCollectTotal(0);
     setGarmentWizard(drafts.length ? "list" : "category");
@@ -835,7 +893,7 @@ export function NewOrderPage() {
               ...toPayloadItem(d),
               wearerName: forStock ? "" : wearerOf(d),
               itemKind: d.itemKind || (cfg?.itemKind === "accessory" ? "accessory" : "garment"),
-              selectedPartCodes: d.selectedPartCodes || []
+              selectedPartCodes: d.selectedPartCodes || cfg?.partCodes || []
             };
           }),
           partLabelMode,
@@ -1045,14 +1103,14 @@ export function NewOrderPage() {
                   </Button>
                 </div>
                 {groupMode === "existing" ? (
-                  <select className="ui-input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  <Select className="ui-input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
                     <option value="">Select group…</option>
                     {groups.map((g) => (
                       <option key={g._id} value={g._id}>
                         {g.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <input
@@ -1203,13 +1261,13 @@ export function NewOrderPage() {
                 {groupMembers.length > 1 && (
                   <label className="mt-3 block text-xs text-ink-muted">
                     Copy from
-                    <select className="ui-input mt-1" value={designFrom} onChange={(e) => setDesignFrom(e.target.value)}>
+                    <Select className="ui-input mt-1" value={designFrom} onChange={(e) => setDesignFrom(e.target.value)}>
                       {groupMembers.map((o) => (
                         <option key={o._id} value={o._id}>
                           {personName(o)} · {o.orderId}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 )}
                 <ul className="mt-3 space-y-1 text-sm text-ink">
@@ -1296,24 +1354,7 @@ export function NewOrderPage() {
                     ) : (
                       <p className="max-sm:hidden mt-2 text-xs text-ink-muted">Pick one option, then continue to measurements.</p>
                     )}
-                    <p className="mt-4 text-xs font-semibold text-ink">Netela (optional)</p>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                      {FEMALE_ACCESSORY_OPTIONS.filter((opt) => NETELA_KEYS.includes(opt.id)).map((opt) => {
-                        const on = pendingAccessories.includes(opt.id);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={on}
-                            className={clsx("flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]", on ? "bg-accent text-white" : "bg-canvas text-ink-muted")}
-                            onClick={() => setPendingAccessories(on ? [] : [opt.id])}
-                          >
-                            <GarmentIcon type={opt.id} />
-                            {typeName(types.find((t) => t.key === opt.id)?.label || opt.label)}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <AccessoryPicker types={types} value={pendingAccessories} onChange={setPendingAccessories} netelaOnly />
                   </>
                 ) : (
                   <>
@@ -1338,35 +1379,7 @@ export function NewOrderPage() {
                         </div>
                       </>
                     )}
-                    <p className="mt-4 text-xs font-semibold text-ink">Accessories (optional)</p>
-                    <p className="max-sm:hidden mt-1 text-xs text-ink-muted">Each one is its own item with its own label.</p>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      {FEMALE_ACCESSORY_OPTIONS.map((opt) => {
-                        const on = pendingAccessories.includes(opt.id);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={clsx(
-                              "flex min-h-14 items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition active:scale-[0.98]",
-                              on ? "bg-accent text-white" : "bg-canvas text-ink-muted"
-                            )}
-                            onClick={() =>
-                              setPendingAccessories((list) => {
-                                if (on) return list.filter((id) => id !== opt.id);
-                                // One netela per order: picking a kind replaces another kind.
-                                const rest = NETELA_KEYS.includes(opt.id)
-                                  ? list.filter((id) => !NETELA_KEYS.includes(id))
-                                  : list;
-                                return [...rest, opt.id];
-                              })
-                            }
-                          >
-                            {typeName(types.find((t) => t.key === opt.id)?.label || opt.label)}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <AccessoryPicker types={types} value={pendingAccessories} onChange={setPendingAccessories} />
                     <p className="mt-2 text-xs text-ink-muted">
                       {pendingAccessories.length
                         ? `Selected accessories will be added as separate items${
@@ -1444,7 +1457,7 @@ export function NewOrderPage() {
                   types={
                     editing.audience && isFemaleAudience(editing.audience) && editing.itemKind !== "accessory"
                       ? femaleTypes
-                      : types.filter((t) => t.active !== false)
+                      : types.filter((t) => t.active !== false && (!editAccessories || t.itemKind !== "accessory"))
                   }
                   value={editing.clothingType}
                 onChange={(t) =>
@@ -1463,6 +1476,14 @@ export function NewOrderPage() {
                   )
                 }
                 />
+                {editAccessories && (
+                  <AccessoryPicker
+                    types={types}
+                    value={editAccessories}
+                    onChange={setEditAccessories}
+                    netelaOnly={isMaleAudience(audienceOf(editing))}
+                  />
+                )}
               </div>
             )}
 
@@ -1471,7 +1492,7 @@ export function NewOrderPage() {
                 {editing.audience ? (
                   <p className="text-sm font-semibold text-ink">{audienceShortLabel(editing.audience)}</p>
                 ) : (
-                  <select
+                  <Select
                     className="ui-input"
                     value={editing.category}
                     onChange={(e) =>
@@ -1482,7 +1503,7 @@ export function NewOrderPage() {
                     <option value="female">Adult female</option>
                     <option value="child">Child</option>
                     <option value="baby">Baby</option>
-                  </select>
+                  </Select>
                 )}
                 {!forStock && (
                   <ReuseMeasurements
@@ -1622,7 +1643,7 @@ export function NewOrderPage() {
                 {editing.itemKind === "accessory" || editing.measureScope === "lower" ? null : (
                   <>
                 <Labeled label="Collar / neck">
-                  <select
+                  <Select
                     className="ui-input"
                     value={editing.neckType}
                     onChange={(e) => setEditing((d) => (d ? { ...d, neckType: e.target.value as NeckType } : d))}
@@ -1630,17 +1651,17 @@ export function NewOrderPage() {
                     <option value="oval">Oval</option>
                     <option value="V-shape">V-shape</option>
                     <option value="square">Square</option>
-                  </select>
+                  </Select>
                 </Labeled>
                 <Labeled label="Sleeve / hand">
-                  <select
+                  <Select
                     className="ui-input"
                     value={editing.handType}
                     onChange={(e) => setEditing((d) => (d ? { ...d, handType: e.target.value as HandType } : d))}
                   >
                     <option value="normal">Normal</option>
                     <option value="wide">Wide</option>
-                  </select>
+                  </Select>
                 </Labeled>
                   </>
                 )}
@@ -1721,7 +1742,7 @@ export function NewOrderPage() {
               k={forStock ? "Batch" : "Customer"}
               v={forStock ? batchName.trim() || "Named from the pieces (RMD number)" : forWhom ? `${forWhom} (${customerName})` : customerName || customer?.name || "—"}
             />
-            <Row k="Due" v={`${due || "—"} · ${priority}`} />
+            <Row k="Due" v={`${due ? formatDate(dayDate(due)) : "—"} · ${priority === "VIP" ? "VIP" : priority === "RUSH" ? "Rush" : "Normal"}`} />
             {money && !forStock && <Row k="Deposit / balance" v={`${formatMoney(deposit)} / ${formatMoney(balance)}`} />}
             {drafts.some((d) => d.audience) ? (
               <Row
@@ -1839,7 +1860,8 @@ export function NewOrderPage() {
                         <p className="text-sm font-medium text-ink">{typeName(d.clothingType)}</p>
                         <div className="mt-1 flex flex-wrap gap-2">
                           {codes.map((code) => {
-                            const on = (d.selectedPartCodes || []).includes(code);
+                            const chosen = d.selectedPartCodes || codes;
+                            const on = chosen.includes(code);
                             return (
                               <button
                                 key={code}
@@ -1851,8 +1873,8 @@ export function NewOrderPage() {
                                         ? {
                                             ...row,
                                             selectedPartCodes: on
-                                              ? (row.selectedPartCodes || []).filter((c) => c !== code)
-                                              : [...(row.selectedPartCodes || []), code]
+                                              ? chosen.filter((c) => c !== code)
+                                              : [...chosen, code]
                                           }
                                         : row
                                     )
@@ -1880,19 +1902,19 @@ export function NewOrderPage() {
         {phase === "review" && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Labeled label={forStock ? "Ready by" : "Due date"}>
-              <input className="ui-input" type="date" required value={due} onChange={(e) => setDue(e.target.value)} />
+              <DateField className="ui-input" required value={due} min={today()} note="Days before the order date are closed." onChange={(e) => setDue(e.target.value)} />
             </Labeled>
             {!forStock && (
               <Labeled label="Fitting date (optional)">
-                <input className="ui-input" type="date" value={fittingDate} max={due || undefined} onChange={(e) => setFittingDate(e.target.value)} />
+                <DateField className="ui-input" value={fittingDate} min={today()} max={due || undefined} note="Between the order date and the due date." onChange={(e) => setFittingDate(e.target.value)} />
               </Labeled>
             )}
             <Labeled label="Priority">
-              <select className="ui-input" value={priority} onChange={(e) => setPriority(e.target.value as OrderPriority)}>
-                <option value="NORMAL">Normal</option>
-                <option value="RUSH">Rush</option>
-                <option value="VIP">VIP</option>
-              </select>
+              <Select className="ui-input" value={priority} onChange={(e) => setPriority(e.target.value as OrderPriority)}>
+                <option value="NORMAL" data-icon="clock">Normal</option>
+                <option value="RUSH" data-icon="bolt">Rush</option>
+                <option value="VIP" data-icon="star">VIP</option>
+              </Select>
             </Labeled>
             {orderKind === "group" && (
               <div className="sm:col-span-2 space-y-2 text-sm text-ink-muted">
@@ -1926,13 +1948,13 @@ export function NewOrderPage() {
             </Labeled>
             {deposit > 0 && (
               <Labeled label="Paid by">
-                <select className="ui-input" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}>
+                <Select className="ui-input" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as PaymentMethod)}>
                   {PAYMENT_METHODS.map((m) => (
-                    <option key={m.value} value={m.value}>
+                    <option key={m.value} value={m.value} data-icon={m.icon}>
                       {m.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Labeled>
             )}
             <div>
@@ -2018,22 +2040,23 @@ export function NewOrderPage() {
               Back
             </Button>
             {editStep < lastEditStep ? (
-              <Button
-                type="button"
-                disabled={!canEditNext()}
-                onClick={() => setEditStep(nextEditStep(editing, editStep, hasPrevious, includeType))}
-              >
-                Continue
-              </Button>
+              <div className="flex gap-2">
+                {includeType && (
+                  <Button type="button" variant="secondary" disabled={!canEditNext()} onClick={saveEditing}>
+                    {saveLabel}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  disabled={!canEditNext()}
+                  onClick={() => setEditStep(nextEditStep(editing, editStep, hasPrevious, includeType))}
+                >
+                  Continue
+                </Button>
+              </div>
             ) : (
               <Button type="button" onClick={saveEditing}>
-                {collectQueue.length
-                  ? editing.itemKind === "accessory"
-                    ? "Save accessory"
-                    : "Save and next"
-                  : editing.itemKind === "accessory"
-                    ? "Save accessory"
-                    : "Save garment"}
+                {saveLabel}
               </Button>
             )}
           </>

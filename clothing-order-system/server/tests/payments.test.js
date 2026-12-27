@@ -29,7 +29,7 @@ describe("payments and handing over", () => {
     request(app)
       .post("/api/orders")
       .set(auth(token))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-01-15", items, ...extra });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-01-15", items, ...extra });
   const money = (orderId) => request(app).get(`/api/payments/order/${orderId}`).set(auth(token));
   const pay = (orderId, body) => request(app).post(`/api/payments/order/${orderId}`).set(auth(token)).send(body);
   async function finishTrouser(id) {

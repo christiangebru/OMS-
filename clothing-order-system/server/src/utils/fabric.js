@@ -100,38 +100,45 @@ export function cutSize(item, key, plan) {
   return autoSize(chart, item.measurements, plan);
 }
 
+/** What is cut for one piece, before any price: size, meters of cloth and of geber (lining). */
+export function cutMeters(item, info, plan) {
+  if (info.key === "belt") return { size: "", meters: plan.beltMeters, lining: 0 };
+  const chart = chartFor(info.key, item.size);
+  if (!chart) return { size: "", meters: null, lining: 0, missing: `No fabric meters are set up for ${info.label}` };
+  const size = cutSize(item, info.key, plan);
+  if (!size) return { size, meters: null, lining: 0, missing: "Take the chest or breast and length measurements, or choose a size" };
+  if (size === "custom") {
+    const meters = Number(item.fabricMeters) > 0 ? Number(item.fabricMeters) : null;
+    // A custom cut needs as much geber as cloth.
+    const lining = CHARTS[chart].cuts.includes("lining") ? meters || 0 : 0;
+    return meters === null ? { size, meters, lining, missing: "Bigger than XL: type the meters for this cut" } : { size, meters, lining };
+  }
+  const row = plan.charts[chart].find((r) => r.size === size);
+  return { size, meters: row.meters, lining: row.lining ?? 0, ...(row.meters === null && { missing: `No meters set for size ${size}` }) };
+}
+
+/** The bought netela this piece starts as, or "" if it is cut in the shop or comes with the dress. */
+export function boughtAs(key, withDress = false) {
+  const bought = BOUGHT_AS[key] ?? key;
+  return BOUGHT.includes(bought) && !(withDress && bought === "netela_tilet") ? bought : "";
+}
+
 /** Fabric for one piece: cost (null if something is missing), size, meters and what is missing. */
 export function fabricFor(item, info, plan, { outsourced = false, withDress = false } = {}) {
   const sized = !outsourced && Boolean(chartFor(info.key, item.size));
   const none = { cost: 0, size: "", sized, meters: null, missing: [] };
   const fail = (why, extra = {}) => ({ ...none, ...extra, cost: null, missing: [why] });
   // Nor is the customer's own cloth charged.
-  if (outsourced || item.ownFabric) return { ...none, sized: sized && !outsourced };
-  const bought = BOUGHT_AS[info.key] ?? info.key;
-  if (withDress && bought === "netela_tilet") return none;
-  if (BOUGHT.includes(bought)) {
+  if (outsourced || item.ownFabric) return none;
+  if (BOUGHT.includes(BOUGHT_AS[info.key] ?? info.key)) {
+    const bought = boughtAs(info.key, withDress);
+    if (!bought) return none;
     const price = plan.bought[bought];
     return price === null ? fail(`No buying price for ${BOUGHT_LABELS[bought]}`) : { ...none, cost: price };
   }
 
-  const chart = chartFor(info.key, item.size);
-  const size = cutSize(item, info.key, plan);
-  let meters;
-  let lining = 0;
-  if (info.key === "belt") meters = plan.beltMeters;
-  else if (!chart) return fail(`No fabric meters are set up for ${info.label}`);
-  else if (!size) return fail("Take the chest or breast and length measurements, or choose a size");
-  else if (size === "custom") {
-    meters = Number(item.fabricMeters) > 0 ? Number(item.fabricMeters) : null;
-    // A custom cut needs as much geber as cloth.
-    lining = CHARTS[chart].cuts.includes("lining") ? meters : 0;
-    if (meters === null) return fail("Bigger than XL: type the meters for this cut", { size });
-  } else {
-    const row = plan.charts[chart].find((r) => r.size === size);
-    meters = row.meters;
-    lining = row.lining ?? 0;
-  }
-
+  const { size, meters, lining, missing } = cutMeters(item, info, plan);
+  if (missing) return fail(missing, size ? { size } : {});
   const price = plan.prices[item.fabricType] ?? null;
   if (meters === null) return fail(`No meters set for size ${size}`, { size });
   if (price === null) return fail(`No price per meter for ${item.fabricType || "this fabric"}`, { size, meters });

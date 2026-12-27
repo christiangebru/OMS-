@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { useEffect, useState } from "react";
 import { apiJson, ApiError } from "@/lib/api";
 import type { ScanDetails } from "@/lib/types";
@@ -91,25 +92,25 @@ export function GarmentActions({ details, onChange }: { details: ScanDetails; on
         <div className="space-y-2 rounded-lg border border-line bg-surface p-3">
           <label className="block">
             <span className="ui-label">{t("Redo which step?")}</span>
-            <select className="ui-input" value={stage} onChange={(e) => { setStage(e.target.value); setStaffId(""); }}>
+            <Select className="ui-input" value={stage} onChange={(e) => { setStage(e.target.value); setStaffId(""); }}>
               <option value="">{t("Choose…")}</option>
               {stages.map((s) => (
                 <option key={s} value={s}>
                   {stageLabel(s)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="ui-label">{t("Who will do it?")}</span>
-            <select className="ui-input" value={staffId} disabled={!stage} onChange={(e) => setStaffId(e.target.value)}>
+            <Select className="ui-input" value={staffId} disabled={!stage} onChange={(e) => setStaffId(e.target.value)}>
               <option value="">{t("Choose…")}</option>
               {workers.map((w) => (
                 <option key={w._id} value={w._id}>
                   {w.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="ui-label">{t("What needs changing?")}</span>

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { useRef, useState } from "react";
 import {
   imageUrlFromPath,
@@ -155,7 +156,7 @@ export function ImageGalleryUploader({ images, onChange, orderItemId, onError }:
               onClick={() => setPreview(img.imageUrl)}
             />
             <div className="space-y-1 p-2">
-              <select
+              <Select
                 value={img.category || "other"}
                 onChange={(e) => patch(i, { category: e.target.value })}
                 className="w-full rounded-control border border-line px-1 py-1 text-[11px] capitalize"
@@ -166,7 +167,7 @@ export function ImageGalleryUploader({ images, onChange, orderItemId, onError }:
                     {c}
                   </option>
                 ))}
-              </select>
+              </Select>
               <input
                 value={img.caption || ""}
                 onChange={(e) => patch(i, { caption: e.target.value })}

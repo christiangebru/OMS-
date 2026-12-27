@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { GarmentTile } from "@/components/GarmentIcon";
 import { useChanged } from "@/hooks/useChanged";
 import { askConfirm } from "@/components/ui/Confirm";
@@ -498,12 +499,12 @@ export function CustomerDetailPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <form onSubmit={onAddMeasurement} className="ui-card space-y-4 p-5">
             <h2 className="text-sm font-semibold">New measurement profile</h2>
-            <select className="ui-input" value={category} onChange={(e) => setCategory(e.target.value as Cat)}>
+            <Select className="ui-input" value={category} onChange={(e) => setCategory(e.target.value as Cat)}>
               <option value="male">Male</option>
               <option value="female">Female</option>
               <option value="child">Child</option>
               <option value="baby">Baby</option>
-            </select>
+            </Select>
             {MEASUREMENT_SCHEMAS[category].map((group) => (
               <div key={group.id}>
                 <p className="ui-label mb-2">{group.label}</p>

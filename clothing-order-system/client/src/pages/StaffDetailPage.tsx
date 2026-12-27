@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { askConfirm } from "@/components/ui/Confirm";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -287,13 +288,13 @@ export function StaffDetailPage() {
               </label>
               <label className="text-sm">
                 <span className="ui-label">Role</span>
-                <select name="staff-role" defaultValue={staff.role} className="ui-input">
+                <Select name="staff-role" defaultValue={staff.role} className="ui-input">
                   {(["TAILOR", "EMBROIDERER", "FINISHER", "CUTTER", "PACKER", "MANAGER"] as StaffRole[]).map((r) => (
                     <option key={r} value={r}>
                       {r}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <div className="sm:col-span-3">
                 <Button type="submit">Save profile</Button>

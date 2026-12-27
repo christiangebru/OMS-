@@ -1,3 +1,6 @@
+import { SuggestInput } from "@/components/ui/SuggestInput";
+import { today } from "@/lib/day";
+import { DateField } from "@/components/ui/DateField";
 import { tr } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -325,11 +328,11 @@ export function OffSitePage() {
                         <div className="grid gap-2 rounded-control bg-canvas p-3 sm:grid-cols-3">
                           <label className="text-xs text-ink-muted sm:col-span-1">
                             Maker
-                            <input
+                            <SuggestInput
                               className="ui-input mt-1"
-                              list="known-makers"
+                              names={[...makers.map((m) => m.name), ...knownMakers]}
                               value={form.name}
-                              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                              onValue={(name) => setForm((f) => ({ ...f, name }))}
                               placeholder="Name"
                               autoFocus
                             />
@@ -354,10 +357,10 @@ export function OffSitePage() {
                           </label>
                           <label className="text-xs text-ink-muted">
                             Due back
-                            <input
-                              type="date"
+                            <DateField
                               className="ui-input mt-1"
                               value={form.due}
+                              min={today()}
                               onChange={(e) => setForm((f) => ({ ...f, due: e.target.value }))}
                             />
                           </label>
@@ -416,12 +419,6 @@ export function OffSitePage() {
           </>
         )}
       </div>
-
-      <datalist id="known-makers">
-        {[...new Set([...makers.map((m) => m.name), ...knownMakers])].map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
 
       {messageFor && (
         <Dialog title={`Message for ${messageFor.trip?.handlerName || "the maker"}`} onClose={() => setMessageFor(null)}>

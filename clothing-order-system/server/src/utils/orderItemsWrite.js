@@ -81,6 +81,8 @@ async function createPartRows(order, parent, partCodes, client) {
   }
 }
 
+const positive = (v) => (Number(v) > 0 && Number(v) <= 100 ? Number(v) : null);
+
 /** Part labels carry a copy of their garment's specs: an edit has to reach them too. */
 const PART_FIELDS = [
   "clothingType", "fabricType", "color", "innerFabricColor", "neckType", "handType", "size",
@@ -147,6 +149,7 @@ export async function createItemsForOrder(order, itemPayloads, client, { partLab
         embroideryWidthCm: fields.embroideryWidthCm ?? null,
         embroideryLengthCm: fields.embroideryLengthCm ?? null,
         fabricSize: fields.fabricSize || null,
+        fabricMeters: fields.fabricSize === "custom" ? positive(fields.fabricMeters) : null,
         fabricCost: fields.fabricCost === "" ? null : (fields.fabricCost ?? null),
         listPrice: fields.listPrice ?? null,
         lowestPrice: fields.lowestPrice ?? null

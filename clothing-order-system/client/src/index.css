@@ -17,6 +17,42 @@
     @apply min-h-screen bg-canvas text-ink antialiased;
     font-feature-settings: "ss01" on, "cv11" on;
   }
+  /* LOOM's own tick box, number box and fold-out arrow, the same on every device. */
+  input[type="checkbox"] {
+    @apply h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md border-2 border-line-strong bg-surface transition duration-150 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50;
+    background: #fffdf8 center / 0 no-repeat
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500l4.500 4.500L19 7.500'/%3E%3C/svg%3E");
+  }
+  input[type="checkbox"]:checked {
+    border-color: #3e5c48;
+    background-color: #3e5c48;
+    background-size: 100%;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  input::-webkit-inner-spin-button,
+  input::-webkit-outer-spin-button,
+  input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(.list-none)::before {
+    content: "›";
+    display: inline-block;
+    margin-right: 0.5rem;
+    transition: transform 0.2s;
+  }
+  details[open] > summary:not(.list-none)::before {
+    transform: rotate(90deg);
+  }
   :focus-visible {
     outline: 2px solid #3e5c48;
     outline-offset: 2px;
@@ -30,6 +66,13 @@
   .ui-input {
     @apply mt-1 w-full min-h-12 rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink
       placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 sm:min-h-11;
+  }
+  .ui-pick {
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
+  .ui-pick--open {
+    @apply border-accent ring-2 ring-accent/20;
   }
   .ui-card {
     @apply rounded-2xl border border-line bg-surface shadow-card;
@@ -100,7 +143,7 @@ body {
 }
 @media screen and (max-width: 1023px) {
   input,
-  select,
+  .ui-input.ui-pick,
   textarea {
     font-size: 16px !important;
   }
@@ -472,6 +515,11 @@ body {
 @keyframes pop-in { 0% { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
 @keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes float-in { from { opacity: 0; transform: scale(0.96, 0.9); } }
+@keyframes row-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes cal-next { from { opacity: 0; transform: translateX(28px); } }
+@keyframes cal-back { from { opacity: 0; transform: translateX(-28px); } }
 @keyframes box-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-18px) scale(0.96); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(-14px) scale(0.97); } }
@@ -493,6 +541,14 @@ body {
 .menu-in { animation: menu-in 0.16s ease-out; }
 .overlay-in { animation: scrim-in 0.18s ease-out; }
 .overlay-in > * { animation: box-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.scrim { animation: scrim-in 0.18s ease-out; }
+.float-in { animation: float-in 0.17s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.float-out { animation: float-in 0.14s ease-in reverse forwards; }
+.drop-in { animation: sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.drop-out { animation: sheet-out 0.14s ease-in forwards; }
+.row-in { animation: row-in 0.2s ease-out backwards; }
+.cal-next { animation: cal-next 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cal-back { animation: cal-back 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .toast-in { animation: toast-in 0.34s cubic-bezier(0.2, 1.1, 0.3, 1); }
 .toast-out { animation: toast-out 0.18s ease-in forwards; }
 .time-left { transform-origin: left; animation: time-left linear forwards; }

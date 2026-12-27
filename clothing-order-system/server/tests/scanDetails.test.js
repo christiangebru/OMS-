@@ -78,7 +78,7 @@ describe("GET /api/order-items/:id/scan-details", () => {
       .send({
         customerName: "Scan Parts",
         customerPhone: `09${Date.now().toString().slice(-8)}`,
-        requiredCompletionDate: "2027-09-01",
+        requiredCompletionDate: "2099-09-01",
         partLabelMode: "all",
         items: [
           {

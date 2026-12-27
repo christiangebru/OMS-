@@ -27,7 +27,7 @@ describe("real production routes", () => {
     request(app)
       .post("/api/orders")
       .set(auth(token))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-01-15", items, ...extra });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-01-15", items, ...extra });
   const lookup = (code) =>
     request(app).get("/api/production/lookup").query({ barcodeValue: code }).set(auth(token));
   const scan = (barcodeValue, stage, staffId) =>
@@ -527,9 +527,9 @@ describe("real production routes", () => {
 
     it("a busy worker can be given more; they wait in a pile and the most urgent starts next", async () => {
       const sara = await createStaff({ name: "Sara", stages: ["SEWING_CUTTING"] });
-      const a = (await createOrder([dress], { requiredCompletionDate: "2027-03-01" })).body.items[0];
-      const b = (await createOrder([dress], { requiredCompletionDate: "2027-02-01" })).body.items[0];
-      const c = (await createOrder([dress], { requiredCompletionDate: "2027-01-20" })).body.items[0];
+      const a = (await createOrder([dress], { requiredCompletionDate: "2099-03-01" })).body.items[0];
+      const b = (await createOrder([dress], { requiredCompletionDate: "2099-02-01" })).body.items[0];
+      const c = (await createOrder([dress], { requiredCompletionDate: "2099-01-20" })).body.items[0];
       for (const it of [a, b, c]) {
         expect((await scan(it.labelBarcode, "SEWING_CUTTING", sara._id)).status).toBe(200);
       }

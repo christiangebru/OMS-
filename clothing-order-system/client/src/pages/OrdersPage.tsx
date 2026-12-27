@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { useEffect, useMemo, useState } from "react";
 import { useChangedCount } from "@/hooks/useChanged";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -193,13 +194,13 @@ export function OrdersPage() {
         >
           <label className="block">
             <span className="ui-label">Sort by</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="ui-input">
+            <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="ui-input">
               {SORTS.filter((s) => money || s.id !== "owed").map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {[
             { title: "Status", lanes: STATUS_LANES },

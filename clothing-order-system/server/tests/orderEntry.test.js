@@ -39,7 +39,7 @@ describe("order entry", () => {
     request(app)
       .post("/api/orders")
       .set(auth(token))
-      .send({ customerName: "Almaz", customerPhone: "0911777666", requiredCompletionDate: "2027-01-15", items });
+      .send({ customerName: "Almaz", customerPhone: "0911777666", requiredCompletionDate: "2099-01-15", items });
 
   it("saves and returns the inner fabric (Geber) colour", async () => {
     const res = await create([item()]);

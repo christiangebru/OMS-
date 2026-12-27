@@ -234,6 +234,8 @@ model OrderItem {
   /// Estimator snapshot at order time (per piece): fabric cost used, starting price and lowest price.
   /// Pre-cut size the cutter takes: S, M, L, XL or custom.
   fabricSize         String?
+  /// Meters typed for a cut bigger than XL (null for S–XL: the size table has them).
+  fabricMeters       Float?
   fabricCost         Float?
   listPrice          Float?
   lowestPrice        Float?

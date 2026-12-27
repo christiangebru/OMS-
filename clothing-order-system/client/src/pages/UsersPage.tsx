@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { askConfirm } from "@/components/ui/Confirm";
 import { AccountCard } from "@/pages/SettingsPage";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -151,7 +152,7 @@ export function UsersPage() {
         </label>
         <label className="text-sm">
           <span className="ui-label">Role</span>
-          <select
+          <Select
             className="ui-input"
             value={form.role}
             onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as LoginRole }))}
@@ -161,7 +162,7 @@ export function UsersPage() {
                 {r.label} — {r.hint}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="text-sm">
           <span className="ui-label">Starting password (8+ characters)</span>
@@ -202,7 +203,7 @@ export function UsersPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     {!u.active && <Badge tone="urgent">Switched off</Badge>}
-                    <select
+                    <Select
                       aria-label={`Role for ${u.name}`}
                       className="ui-input mt-0 w-auto"
                       value={u.role}
@@ -215,7 +216,7 @@ export function UsersPage() {
                           {r.label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 </div>
                 {locked ? (

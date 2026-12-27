@@ -1,3 +1,6 @@
+import { dayOf, today } from "@/lib/day";
+import { Select } from "@/components/ui/Select";
+import { DateField } from "@/components/ui/DateField";
 import { askConfirm } from "@/components/ui/Confirm";
 import { FormEvent, type ReactNode, useEffect, useState, useRef } from "react";
 import { ColorPick } from "@/components/ColorPick";
@@ -51,7 +54,7 @@ function ChoiceSelect({
   const legacy =
     value && value !== "unspecified" && !options.some((o) => o.toLowerCase() === value.toLowerCase());
   return (
-    <select
+    <Select
       required={required}
       className="ui-input mt-0"
       value={legacy || !value || value === "unspecified" ? value : options.find((o) => o.toLowerCase() === value.toLowerCase())}
@@ -64,7 +67,7 @@ function ChoiceSelect({
           {o}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -140,6 +143,8 @@ export function OrderEditPage() {
   const [notes, setNotes] = useState("");
   const [barcodeValue, setBarcodeValue] = useState("");
   const [fittingDate, setFittingDate] = useState("");
+  /** The day the order was taken: no date can be earlier. */
+  const [takenOn, setTakenOn] = useState(today());
   const [priceReason, setPriceReason] = useState("");
   const savedPrice = useRef<number | null>(null);
   const [items, setItems] = useState<OrderItem[]>([emptyItem()]);
@@ -177,6 +182,7 @@ export function OrderEditPage() {
         setPriority(o.priority || "NORMAL");
         setTotalAgreedPrice(o.totalAgreedPrice ?? o.totalRevenue ?? 0);
         savedPrice.current = o.totalAgreedPrice ?? o.totalRevenue ?? 0;
+        if (o.createdAt) setTakenOn(dayOf(o.createdAt));
         setFittingDate(o.fittingDate?.slice(0, 10) || "");
         setDepositPaid(o.depositPaid ?? 0);
         setNotes(o.notes || "");
@@ -498,11 +504,12 @@ export function OrderEditPage() {
             <label className="ui-label" htmlFor="due">
               Required completion date
             </label>
-            <input
+            <DateField
               id="due"
-              type="date"
               required
               value={requiredDate}
+              min={takenOn}
+              note="Days before the order date are closed."
               onChange={(e) => setRequiredDate(e.target.value)}
               className="ui-input"
             />
@@ -511,7 +518,7 @@ export function OrderEditPage() {
             <label className="ui-label" htmlFor="priority">
               Priority
             </label>
-            <select
+            <Select
               id="priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as OrderPriority)}
@@ -522,7 +529,7 @@ export function OrderEditPage() {
                   {p === "NORMAL" ? "Normal" : p === "RUSH" ? "Rush" : p}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           {money && (
           <>
@@ -561,7 +568,7 @@ export function OrderEditPage() {
             <label className="ui-label" htmlFor="fitting-date">
               Fitting date
             </label>
-            <input id="fitting-date" type="date" value={fittingDate} onChange={(e) => setFittingDate(e.target.value)} className="ui-input" />
+            <DateField id="fitting-date" value={fittingDate} min={takenOn} max={requiredDate >= takenOn ? requiredDate : undefined} note="Between the order date and the due date." onChange={(e) => setFittingDate(e.target.value)} className="ui-input" />
           </div>
           <div>
             <label className="ui-label" htmlFor="order-notes">
@@ -724,7 +731,7 @@ export function OrderEditPage() {
                   />
                 </Field>
                 <Field label="Neck type" small>
-                  <select
+                  <Select
                     value={it.neckType}
                     onChange={(e) => updateItem(index, { neckType: e.target.value as NeckType })}
                     className="ui-input mt-0"
@@ -734,10 +741,10 @@ export function OrderEditPage() {
                         {n}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Hand type" small>
-                  <select
+                  <Select
                     value={it.handType}
                     onChange={(e) => updateItem(index, { handType: e.target.value as HandType })}
                     className="ui-input mt-0"
@@ -747,10 +754,10 @@ export function OrderEditPage() {
                         {n}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Size category" small>
-                  <select
+                  <Select
                     value={it.size}
                     onChange={(e) => updateItem(index, { size: e.target.value as SizeCategory })}
                     className="ui-input mt-0"
@@ -760,7 +767,7 @@ export function OrderEditPage() {
                         {n}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
 
                 <div className="sm:col-span-2 lg:col-span-3">

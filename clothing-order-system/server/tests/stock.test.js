@@ -31,7 +31,7 @@ describe("ready-made stock", () => {
     request(app)
       .post("/api/orders")
       .set(auth(tok[role]))
-      .send({ forStock: true, requiredCompletionDate: "2027-02-01", depositPaid: 500, items });
+      .send({ forStock: true, requiredCompletionDate: "2099-02-01", depositPaid: 500, items });
 
   it("one piece per label, no customer, no money owed", async () => {
     const res = await makeStock("owner", [{ ...shirt, quantity: 3, unitPrice: 1800 }]);
@@ -61,7 +61,7 @@ describe("ready-made stock", () => {
     const custom = await request(app)
       .post("/api/orders")
       .set(auth(tok.owner))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-02-01", totalAgreedPrice: 3000, items: [shirt] });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-02-01", totalAgreedPrice: 3000, items: [shirt] });
 
     const look = (role, code) =>
       request(app).get(`/api/production/lookup?barcodeValue=${encodeURIComponent(code)}`).set(auth(tok[role]));
@@ -115,7 +115,7 @@ describe("ready-made stock", () => {
     const custom = await request(app)
       .post("/api/orders")
       .set(auth(tok.owner))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-02-01", items: [shirt] });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-02-01", items: [shirt] });
     expect((await patch("owner", { unitPrice: 5 }, custom.body.items[0]._id)).status).toBe(400);
   });
 
@@ -123,7 +123,7 @@ describe("ready-made stock", () => {
     const cust = await request(app)
       .post("/api/orders")
       .set(auth(tok.owner))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-02-01", items: [shirt] });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-02-01", items: [shirt] });
     expect(cust.body.orderId).toBe("ORD-1001");
 
     const auto = await makeStock("owner", [{ ...shirt, audience: "men", quantity: 3, unitPrice: 1800 }]);
@@ -138,13 +138,13 @@ describe("ready-made stock", () => {
     const named = await request(app)
       .post("/api/orders")
       .set(auth(tok.owner))
-      .send({ forStock: true, batchName: "  Timket collection ", requiredCompletionDate: "2027-02-01", items: [{ ...trouser, quantity: 1 }] });
+      .send({ forStock: true, batchName: "  Timket collection ", requiredCompletionDate: "2099-02-01", items: [{ ...trouser, quantity: 1 }] });
     expect(named.body).toMatchObject({ orderId: "RMD-1003", batchName: "Timket collection" });
 
     const next = await request(app)
       .post("/api/orders")
       .set(auth(tok.owner))
-      .send({ customerName: "Sara", customerPhone: "0911000222", requiredCompletionDate: "2027-02-01", items: [shirt] });
+      .send({ customerName: "Sara", customerPhone: "0911000222", requiredCompletionDate: "2099-02-01", items: [shirt] });
     expect(next.body.orderId).toBe("ORD-1004");
 
     const look = (code) => request(app).get(`/api/production/lookup?barcodeValue=${encodeURIComponent(code)}`).set(auth(tok.owner));

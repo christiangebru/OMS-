@@ -31,7 +31,7 @@ describe("owner overview", () => {
     request(app)
       .post("/api/orders")
       .set(auth(token))
-      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2027-06-15", items, ...extra });
+      .send({ customerName: "Almaz", customerPhone: "0911000111", requiredCompletionDate: "2099-06-15", items, ...extra });
   const overview = () => request(app).get("/api/dashboard/overview").set(auth(token));
 
   it("counts orders (not garments) as late, due, ready, with money owed", async () => {
